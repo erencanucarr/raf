@@ -8,6 +8,7 @@ repository = "https://github.com/erencanucarr/raf"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
+gdk-wayland = { package = "gdk4-wayland", version = "0.11" }
 async-channel = "2"
 glib-unix = "0.22"
 toml_edit = "0.25"

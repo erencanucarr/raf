@@ -201,17 +201,17 @@ msgstr ""
 msgid "{size}, modified {date}"
 msgstr ""
 
-#: src/ui/conflict.rs
+#: src/ui/conflict.rs src/ui/picker.rs
 #, python-brace-format
 msgid "A folder named “{name}” is already in “{folder}”"
 msgstr ""
 
-#: src/ui/conflict.rs
+#: src/ui/conflict.rs src/ui/picker.rs
 #, python-brace-format
 msgid "A file named “{name}” is already in “{folder}”"
 msgstr ""
 
-#: src/ui/conflict.rs
+#: src/ui/conflict.rs src/ui/picker.rs
 msgid "Replace"
 msgstr ""
 
@@ -231,7 +231,7 @@ msgstr ""
 msgid "Stop"
 msgstr ""
 
-#: src/ui/conflict.rs
+#: src/ui/conflict.rs src/ui/picker.rs
 msgid "File already exists"
 msgstr ""
 
@@ -537,6 +537,23 @@ msgstr ""
 msgid "History"
 msgstr ""
 
+#: src/ui/picker.rs src/ui/views.rs src/config/settings.rs
+msgid "Name"
+msgstr ""
+
+#: src/ui/picker.rs src/ui/preview.rs src/ui/tab.rs
+msgid "Open"
+msgstr ""
+
+#: src/ui/picker.rs src/ui/preferences.rs
+msgid "Save"
+msgstr ""
+
+#: src/ui/picker.rs src/ui/tab.rs src/ui/window.rs
+#, python-brace-format
+msgid "{first} (and {count} more)"
+msgstr ""
+
 #: src/ui/preferences.rs
 msgid "View"
 msgstr ""
@@ -735,10 +752,6 @@ msgid "Preferences"
 msgstr ""
 
 #: src/ui/preferences.rs
-msgid "Save"
-msgstr ""
-
-#: src/ui/preferences.rs
 msgid "Tabs"
 msgstr ""
 
@@ -898,10 +911,6 @@ msgstr ""
 msgid "The image is empty."
 msgstr ""
 
-#: src/ui/preview.rs src/ui/tab.rs
-msgid "Open"
-msgstr ""
-
 #: src/ui/preview.rs src/ui/views.rs src/config/settings.rs
 msgid "Type"
 msgstr ""
@@ -1048,11 +1057,6 @@ msgstr[1] ""
 msgid "A folder cannot go inside itself"
 msgstr ""
 
-#: src/ui/tab.rs src/ui/window.rs
-#, python-brace-format
-msgid "{first} (and {count} more)"
-msgstr ""
-
 #: src/ui/tab.rs
 #, python-brace-format
 msgid "{count} item matches “{filter}” · Esc shows all"
@@ -1077,10 +1081,6 @@ msgstr[1] ""
 #: src/ui/tab.rs
 #, python-brace-format
 msgid "Could not open {name}: {reason}"
-msgstr ""
-
-#: src/ui/views.rs src/config/settings.rs
-msgid "Name"
 msgstr ""
 
 #: src/ui/window.rs

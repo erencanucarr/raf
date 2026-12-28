@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::OsString;
 use std::rc::Rc;
 
@@ -16,6 +16,7 @@ use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
 use crate::service::runtime::Runtime;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
+use crate::ui::picker::Picker;
 use crate::ui::pins;
 use crate::ui::sidebar::{ConnectServer, DropOnPlace, OpenPlace, Sidebar, Unpin};
 use crate::ui::tab::Tab;
@@ -84,6 +85,7 @@ pub struct Window {
     pages: RefCell<Vec<Rc<Page>>>,
     tooltips: Vec<(gtk::Button, &'static str)>,
     shown_location: RefCell<Option<gio::File>>,
+    picker: OnceCell<Rc<Picker>>,
     id: u64,
     _live: crate::diagnostics::census::WindowCount,
 }
@@ -404,6 +406,7 @@ impl Window {
                 pages: RefCell::default(),
                 tooltips,
                 shown_location: RefCell::default(),
+                picker: OnceCell::new(),
             }
         });
         this.set_titlebar(config.window.titlebar);
@@ -416,6 +419,27 @@ impl Window {
 
     pub fn widget(&self) -> &gtk::ApplicationWindow {
         &self.window
+    }
+
+    pub fn become_picker(&self, picker: Rc<Picker>, bar: &gtk::Box) {
+        self.content.append(bar);
+        self.set_action_enabled("toggle-split", false);
+        for tab in self.all_tabs() {
+            tab.set_picker(&picker);
+        }
+        let _ = self.picker.set(picker);
+        self.refilter();
+    }
+
+    pub fn is_picker(&self) -> bool {
+        self.picker.get().is_some()
+    }
+
+    pub fn refilter(&self) {
+        for tab in self.all_tabs() {
+            tab.refilter();
+        }
+        self.refresh();
     }
 
     fn action(
@@ -526,7 +550,12 @@ impl Window {
                 window.location.grab_focus();
             }),
             self.action("close-window", |window| window.window.close()),
-            self.action("undo", |window| window.undo()),
+            self.action("undo", |window| match window.editing() {
+                Some(text) => {
+                    let _ = text.activate_action("text.undo", None);
+                }
+                None => window.undo(),
+            }),
             self.action("history", |window| window.show_history()),
             self.edit_action("copy", "clipboard.copy", |tab| tab.copy_selected(false)),
             self.edit_action("cut", "clipboard.cut", |tab| tab.copy_selected(true)),
@@ -910,6 +939,10 @@ impl Window {
         show_hidden: bool,
     ) -> Rc<Tab> {
         let tab = Tab::new(&self.runtime, location, view_mode, spec, show_hidden);
+        if let Some(picker) = self.picker.get() {
+            tab.set_picker(picker);
+            tab.refilter();
+        }
         tab.connect_changed(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -1153,6 +1186,9 @@ impl Window {
         if let Some(tab) = self.current_tab() {
             tab.request_focus();
         }
+        if let Some(picker) = self.picker.get() {
+            picker.focus_name();
+        }
     }
 
     fn open_in(self: &Rc<Self>, location: &gio::File, new_tab: bool) {
@@ -1292,8 +1328,10 @@ impl Window {
         if !already_shown {
             self.location.set_text(&display_location(&location));
             self.sidebar.show_location(&location);
-            self.window
-                .set_title(Some(&format!("{} — Raf", tab.title())));
+            if !self.is_picker() {
+                self.window
+                    .set_title(Some(&format!("{} — Raf", tab.title())));
+            }
             self.shown_location.replace(Some(location));
         }
         self.status.set_text(&tab.status_text());
@@ -1315,6 +1353,9 @@ impl Window {
                 }
                 _ => {}
             }
+        }
+        if let Some(picker) = self.picker.get() {
+            picker.refresh();
         }
     }
 }

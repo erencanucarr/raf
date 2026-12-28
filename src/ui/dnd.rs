@@ -12,6 +12,7 @@ use crate::locale::{noop, tr};
 use crate::operations::{self, Asker, Kind, Report, Request};
 use crate::service::runtime::Runtime;
 use crate::ui::conflict;
+use crate::ui::picker;
 
 const SPRING_DELAY: Duration = Duration::from_millis(800);
 const DROPPED_TEXT: &str = noop("Dropped text.txt");
@@ -342,6 +343,7 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
 
     let accepting = Rc::clone(&site);
     target.connect_accept(move |target, _| match (accepting.resolve)() {
+        _ if picker::is_picker(target.widget()) => false,
         Some(Destination::Folder(folder)) => local_files(target).is_none_or(|files| {
             operations::can_drop_into(&files, &folder, Kind::Move)
                 || operations::only_in(&files, &folder) && !files.is_empty()
