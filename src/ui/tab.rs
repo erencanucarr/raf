@@ -9,7 +9,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::{Config, Typing, ViewMode, config_file, edit as config_edit, store};
+use crate::config::settings::{self, Kind as SettingKind};
+use crate::config::{Config, Typing, ViewMode, config_file, store};
 use crate::diagnostics::timing;
 use crate::folder::entry::Entry;
 use crate::folder::entry_list::{EntryListModel, Filter};
@@ -35,6 +36,7 @@ const LIST_PAGE: &str = "list";
 const GRID_PAGE: &str = "grid";
 const MESSAGE_PAGE: &str = "message";
 const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
+const ZOOM_SAVE_DELAY: Duration = Duration::from_millis(1000);
 
 struct Subscription {
     folder: Rc<Folder>,
@@ -65,6 +67,7 @@ pub struct Tab {
     filter_typed_at: Cell<Option<Instant>>,
     notice: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
+    zoom_save: Cell<Option<(&'static str, glib::SourceId)>>,
     _live: crate::diagnostics::census::TabCount,
 }
 
@@ -124,6 +127,7 @@ impl Tab {
             filter_typed_at: Cell::new(None),
             notice: RefCell::default(),
             changed: RefCell::default(),
+            zoom_save: Cell::default(),
         });
         this.replace(Rc::downgrade(&tab));
         tab.connect_list_signals();
@@ -769,24 +773,45 @@ impl Tab {
                 {
                     return glib::Propagation::Proceed;
                 }
-                if let Err(problem) = tab.zoom(-dy as i32) {
-                    tab.show_notice(problem);
-                }
+                tab.zoom(-dy as i32);
                 glib::Propagation::Stop
             }
         ));
         scroll
     }
 
-    fn zoom(&self, steps: i32) -> Result<(), String> {
-        let (key, step) = match self.view_mode.get() {
-            ViewMode::List => ("view.list_icon_size", 4),
-            ViewMode::Grid => ("view.grid_icon_size", 16),
+    fn zoom(self: &Rc<Self>, steps: i32) {
+        let mut config = (*self.runtime.config()).clone();
+        let (key, size, step) = match self.view_mode.get() {
+            ViewMode::List => ("view.list_icon_size", &mut config.view.list_icon_size, 4),
+            ViewMode::Grid => ("view.grid_icon_size", &mut config.view.grid_icon_size, 16),
         };
-        let path = config_file();
-        let size = config_edit::get(&store::read(&path)?, key)?;
-        let size = size.parse::<i32>().unwrap_or_default() + steps * step;
-        store::set(&path, key, &size.to_string()).map(|_| ())
+        let wanted = *size + steps * step;
+        *size = match settings::find(key).map(|setting| setting.kind) {
+            Some(SettingKind::Int { min, max }) => wanted.clamp(min as i32, max as i32),
+            _ => wanted,
+        };
+        let size = size.to_string();
+        self.runtime.replace_config(config);
+        let _ = self.stack.activate_action("app.restyle", None);
+        let save = glib::timeout_add_local_once(
+            ZOOM_SAVE_DELAY,
+            glib::clone!(
+                #[strong(rename_to = tab)]
+                self,
+                move || {
+                    tab.zoom_save.take();
+                    if let Err(problem) = store::set(&config_file(), key, &size) {
+                        tab.show_notice(problem);
+                    }
+                }
+            ),
+        );
+        if let Some((earlier_key, earlier)) = self.zoom_save.replace(Some((key, save)))
+            && earlier_key == key
+        {
+            earlier.remove();
+        }
     }
 
     fn grid_view(self: &Rc<Self>) -> &gtk::GridView {

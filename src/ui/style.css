@@ -221,10 +221,12 @@ gridview.raf-grid:focus-within > child:focus-visible {
 
 .raf-list-icon {
   -gtk-icon-size: var(--raf-list-icon-size);
+  transition: -gtk-icon-size 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .raf-grid-icon {
   -gtk-icon-size: var(--raf-grid-icon-size);
+  transition: -gtk-icon-size 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 rubberband {
