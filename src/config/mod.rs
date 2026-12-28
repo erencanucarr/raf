@@ -324,6 +324,7 @@ impl Config {
                 radius: read.number("theme.radius"),
                 row_spacing: read.number("theme.row_spacing"),
                 icon_theme: read.text("theme.icon_theme").to_string(),
+                blur: read.flag("theme.blur"),
             },
         }
     }
@@ -611,6 +612,7 @@ mod tests {
             "radius",
             "row_spacing",
             "icon_theme",
+            "blur",
         ]
         .map(String::from);
         plain.chain(keys).chain(tokens).chain(metrics).collect()

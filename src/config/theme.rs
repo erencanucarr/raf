@@ -148,6 +148,7 @@ pub struct Theme {
     pub radius: i64,
     pub row_spacing: i64,
     pub icon_theme: String,
+    pub blur: bool,
 }
 
 impl Default for Theme {
@@ -163,6 +164,7 @@ impl Default for Theme {
             radius: 8,
             row_spacing: 6,
             icon_theme: super::icon_themes::SYSTEM.to_string(),
+            blur: false,
         }
     }
 }
@@ -220,6 +222,9 @@ impl Theme {
                 let _ = writeln!(css, "  font-size: {}pt;", self.font_size);
             }
             css.push_str("}\n");
+        }
+        if self.blur {
+            css.push_str("window.raf-window { backdrop-filter: blur(40px); }\n");
         }
         css
     }

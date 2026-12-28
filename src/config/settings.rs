@@ -322,6 +322,12 @@ const THEME_METRICS: &[(&str, Kind, Preset, &str)] = &[
         Preset::Text("system"),
         "Icon theme of Raf's windows: the name of an installed icon theme; \"system\" follows the desktop.",
     ),
+    (
+        "theme.blur",
+        Kind::Bool,
+        Preset::Bool(false),
+        "Blur what is behind the window where its colours are transparent. The desktop has to support it and decides how strong the blur is.",
+    ),
 ];
 
 fn plain(entries: &[(&str, Kind, Preset, &str)]) -> impl Iterator<Item = Setting> {

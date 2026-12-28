@@ -141,10 +141,11 @@ const PAGES: &[PageSpec] = &[
         summary: noop("Pick a palette, then change any colour on top of it. Changes show at once."),
         holds: |key| {
             key == "theme.palette"
+                || key == "theme.blur"
                 || key.starts_with("theme.dark.")
                 || key.starts_with("theme.light.")
         },
-        groups: &[],
+        groups: &[group(noop("Window"), &["theme.blur"])],
     },
     PageSpec {
         id: "keys",
@@ -818,6 +819,12 @@ impl Preferences {
 
     fn build_colours(self: &Rc<Self>, body: &gtk::Box, header: &gtk::Box) {
         self.build_palettes(body);
+        self.append_group(
+            body,
+            "Window",
+            settings::find("theme.blur").as_slice(),
+            false,
+        );
         let variants = gtk::Stack::new();
         variants.set_transition_type(gtk::StackTransitionType::Crossfade);
         variants.set_transition_duration(140);
