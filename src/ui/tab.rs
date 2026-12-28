@@ -9,7 +9,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::{Config, Typing, ViewMode};
+use crate::config::{Config, Typing, ViewMode, config_file, edit as config_edit, store};
 use crate::diagnostics::timing;
 use crate::folder::entry::Entry;
 use crate::folder::entry_list::{EntryListModel, Filter};
@@ -128,6 +128,7 @@ impl Tab {
         this.replace(Rc::downgrade(&tab));
         tab.connect_list_signals();
         tab.stack.add_controller(tab.empty_view_keys());
+        tab.stack.add_controller(tab.zoom_controller());
         tab.accept_drops();
         tab.set_view_mode(view_mode);
         tab.show_folder(location, Vec::new());
@@ -749,6 +750,43 @@ impl Tab {
             }
         ));
         keys
+    }
+
+    fn zoom_controller(self: &Rc<Self>) -> gtk::EventControllerScroll {
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
+        );
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |scroll, _, dy| {
+                if !scroll
+                    .current_event_state()
+                    .contains(gdk::ModifierType::CONTROL_MASK)
+                {
+                    return glib::Propagation::Proceed;
+                }
+                if let Err(problem) = tab.zoom(-dy as i32) {
+                    tab.show_notice(problem);
+                }
+                glib::Propagation::Stop
+            }
+        ));
+        scroll
+    }
+
+    fn zoom(&self, steps: i32) -> Result<(), String> {
+        let (key, step) = match self.view_mode.get() {
+            ViewMode::List => ("view.list_icon_size", 4),
+            ViewMode::Grid => ("view.grid_icon_size", 16),
+        };
+        let path = config_file();
+        let size = config_edit::get(&store::read(&path)?, key)?;
+        let size = size.parse::<i32>().unwrap_or_default() + steps * step;
+        store::set(&path, key, &size.to_string()).map(|_| ())
     }
 
     fn grid_view(self: &Rc<Self>) -> &gtk::GridView {
