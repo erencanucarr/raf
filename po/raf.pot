@@ -66,7 +66,7 @@ msgstr ""
 msgid "Raf cannot open {scheme}:// addresses."
 msgstr ""
 
-#: src/ui/archive.rs src/ui/dnd.rs src/ui/preferences.rs
+#: src/ui/archive.rs src/ui/dnd.rs src/ui/mount_dialog.rs src/ui/preferences.rs
 msgid "Cancel"
 msgstr ""
 
@@ -78,7 +78,7 @@ msgstr ""
 msgid "Compress with a password"
 msgstr ""
 
-#: src/ui/archive.rs
+#: src/ui/archive.rs src/ui/mount_dialog.rs
 msgid "Password"
 msgstr ""
 
@@ -559,6 +559,46 @@ msgstr ""
 
 #: src/ui/history.rs src/ui/preferences.rs src/ui/window.rs src/config/settings.rs
 msgid "History"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Forget the password at once"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Remember it until you log out"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Remember it for good"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Sign in"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Connect"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Anonymous"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Registered user"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "User name"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Domain"
+msgstr ""
+
+#: src/ui/mount_dialog.rs
+msgid "Please confirm"
 msgstr ""
 
 #: src/ui/preferences.rs

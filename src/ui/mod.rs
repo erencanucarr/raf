@@ -9,6 +9,7 @@ mod history;
 mod icons;
 pub mod location;
 pub mod motion;
+pub mod mount_dialog;
 mod pins;
 pub mod preferences;
 mod preview;

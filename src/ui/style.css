@@ -1309,19 +1309,22 @@ headerbar.raf-titlebar windowcontrols button:disabled {
   opacity: 0.35;
 }
 
-window.raf-colour-dialog {
+window.raf-colour-dialog,
+window.raf-mount-dialog {
   background-color: var(--raf-panel);
   color: var(--raf-text);
 }
 
-window.raf-colour-dialog headerbar {
+window.raf-colour-dialog headerbar,
+window.raf-mount-dialog headerbar {
   background: var(--raf-panel);
   color: var(--raf-text);
   border-bottom: 1px solid var(--raf-rule);
   box-shadow: none;
 }
 
-window.raf-colour-dialog headerbar button {
+window.raf-colour-dialog headerbar button,
+window.raf-mount-dialog headerbar button {
   background: var(--raf-raised);
   color: var(--raf-text);
   border: 1px solid var(--raf-edge);
@@ -1331,11 +1334,13 @@ window.raf-colour-dialog headerbar button {
   padding: 0 12px;
 }
 
-window.raf-colour-dialog headerbar button:hover {
+window.raf-colour-dialog headerbar button:hover,
+window.raf-mount-dialog headerbar button:hover {
   border-color: color-mix(in srgb, var(--raf-dim) 55%, var(--raf-edge));
 }
 
-window.raf-colour-dialog headerbar button.suggested-action {
+window.raf-colour-dialog headerbar button.suggested-action,
+window.raf-mount-dialog headerbar button.suggested-action {
   background: var(--raf-accent);
   color: var(--raf-ground);
   border-color: var(--raf-accent);
@@ -1394,4 +1399,88 @@ searchbar.raf-search button.close {
 searchbar.raf-search button.close:hover {
   background-color: var(--raf-select);
   color: var(--raf-text);
+}
+
+window.raf-mount-dialog headerbar button.suggested-action:hover {
+  background: color-mix(in srgb, var(--raf-accent) 88%, var(--raf-bright));
+}
+
+window.raf-mount-dialog headerbar button:focus-visible,
+window.raf-mount-dialog .raf-mount-kinds button:focus-visible,
+window.raf-mount-dialog checkbutton:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--raf-accent) 72%, transparent);
+  outline-offset: 1px;
+}
+
+.raf-mount-body {
+  padding: 20px 24px 22px 24px;
+  min-width: 380px;
+}
+
+.raf-mount-heading {
+  color: var(--raf-bright);
+  font-weight: 500;
+}
+
+.raf-mount-detail {
+  color: var(--raf-dim);
+  margin-top: 8px;
+}
+
+.raf-mount-kinds {
+  margin-top: 16px;
+}
+
+.raf-mount-kinds button {
+  background: var(--raf-raised);
+  color: var(--raf-text);
+  border: 1px solid var(--raf-edge);
+  box-shadow: none;
+  min-height: 28px;
+  padding: 0 14px;
+}
+
+.raf-mount-kinds button:first-child {
+  border-radius: var(--raf-radius) 0 0 var(--raf-radius);
+}
+
+.raf-mount-kinds button:last-child {
+  border-radius: 0 var(--raf-radius) var(--raf-radius) 0;
+}
+
+.raf-mount-kinds button:checked {
+  background: var(--raf-accent);
+  border-color: var(--raf-accent);
+  color: var(--raf-ground);
+}
+
+.raf-mount-fields {
+  margin-top: 16px;
+}
+
+.raf-mount-label {
+  color: var(--raf-dim);
+}
+
+.raf-mount-saving {
+  margin-top: 14px;
+}
+
+window.raf-mount-dialog checkbutton {
+  color: var(--raf-text);
+}
+
+window.raf-mount-dialog check,
+window.raf-mount-dialog radio {
+  background: var(--raf-raised);
+  border: 1px solid var(--raf-edge);
+  box-shadow: none;
+  color: transparent;
+}
+
+window.raf-mount-dialog check:checked,
+window.raf-mount-dialog radio:checked {
+  background: var(--raf-accent);
+  border-color: var(--raf-accent);
+  color: var(--raf-ground);
 }

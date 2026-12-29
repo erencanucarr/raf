@@ -1108,6 +1108,7 @@ msgstr[0] "ve {count} tane daha"
 #: src/ui/bulk.rs
 msgid "Changed names show up here."
 msgstr "Değişen adlar burada görünür."
+
 msgid "Preview"
 msgstr "Önizleme"
 
@@ -1398,3 +1399,43 @@ msgstr "Klasör"
 #: src/config/settings.rs
 msgid "Search"
 msgstr "Ara"
+
+#: src/ui/mount_dialog.rs
+msgid "Forget the password at once"
+msgstr "Parolayı hemen unut"
+
+#: src/ui/mount_dialog.rs
+msgid "Remember it until you log out"
+msgstr "Oturum kapanana kadar hatırla"
+
+#: src/ui/mount_dialog.rs
+msgid "Remember it for good"
+msgstr "Her zaman hatırla"
+
+#: src/ui/mount_dialog.rs
+msgid "Sign in"
+msgstr "Oturum aç"
+
+#: src/ui/mount_dialog.rs
+msgid "Connect"
+msgstr "Bağlan"
+
+#: src/ui/mount_dialog.rs
+msgid "Anonymous"
+msgstr "Anonim"
+
+#: src/ui/mount_dialog.rs
+msgid "Registered user"
+msgstr "Kayıtlı kullanıcı"
+
+#: src/ui/mount_dialog.rs
+msgid "User name"
+msgstr "Kullanıcı adı"
+
+#: src/ui/mount_dialog.rs
+msgid "Domain"
+msgstr "Etki alanı"
+
+#: src/ui/mount_dialog.rs
+msgid "Please confirm"
+msgstr "Onaylayın"
