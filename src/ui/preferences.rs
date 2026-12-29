@@ -19,6 +19,7 @@ use crate::ui::reorder::{self, Moved};
 
 const SPIN_DELAY: Duration = Duration::from_millis(400);
 const PREVIEW_DELAY: Duration = Duration::from_millis(120);
+const PICKED_FROM_A_LIST: &[&str] = &["language", "window.titlebar"];
 
 struct Group {
     title: &'static str,
@@ -456,6 +457,14 @@ fn icon_theme_control() -> Control {
 fn control_for(setting: &Setting) -> Control {
     if setting.key == "theme.icon_theme" {
         return icon_theme_control();
+    }
+    if let Kind::Choice(choices) = setting.kind
+        && PICKED_FROM_A_LIST.contains(&setting.key.as_str())
+    {
+        let names: Vec<String> = choices.iter().map(|choice| choice_label(choice)).collect();
+        let shown: Vec<&str> = names.iter().map(String::as_str).collect();
+        let ids = choices.iter().map(|choice| choice.to_string()).collect();
+        return Control::Pick(gtk::DropDown::from_strings(&shown), ids);
     }
     match setting.kind {
         Kind::Bool => Control::Switch(gtk::Switch::new()),
