@@ -1447,6 +1447,7 @@ impl Tab {
         }
         self.view_mode.set(mode);
         self.refresh_page();
+        crate::service::memory::release_soon();
         self.request_focus();
         self.notify_changed();
     }
@@ -1975,6 +1976,7 @@ impl Tab {
             self.search_entry.set_text("");
         }
         views::show_folder_column(&self.column_view, &self.folder_column, false);
+        crate::service::memory::release_soon();
         had
     }
 

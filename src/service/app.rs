@@ -489,6 +489,7 @@ impl Service {
             move |_| {
                 forget(&mut service.windows.borrow_mut(), &closing);
                 service.runtime.folders.trim();
+                super::memory::release_soon();
                 glib::Propagation::Proceed
             }
         ));

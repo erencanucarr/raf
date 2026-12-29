@@ -3,6 +3,7 @@ mod file_chooser;
 mod file_manager1;
 pub mod launcher;
 pub mod media;
+pub mod memory;
 mod reload;
 pub mod renderer;
 mod restart;

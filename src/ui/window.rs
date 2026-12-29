@@ -1118,6 +1118,7 @@ impl Window {
         page.panes.borrow_mut().clear();
         drop(page);
         self.runtime.folders.trim();
+        crate::service::memory::release_soon();
         if self.notebook.n_pages() == 0 {
             self.window.close();
             return;

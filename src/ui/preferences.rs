@@ -2000,6 +2000,7 @@ pub fn present(
             if let Some(holder) = holder.upgrade() {
                 holder.replace(None);
             }
+            crate::service::memory::release_soon();
             glib::Propagation::Proceed
         });
         shared.replace(Some(Rc::clone(&created)));
