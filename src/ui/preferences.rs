@@ -162,10 +162,15 @@ const PAGES: &[PageSpec] = &[
         holds: |key| {
             key == "theme.palette"
                 || key == "theme.blur"
+                || key == "theme.blur_areas"
+                || key == "theme.blur_opacity"
                 || key.starts_with("theme.dark.")
                 || key.starts_with("theme.light.")
         },
-        groups: &[group(noop("Window"), &["theme.blur"])],
+        groups: &[group(
+            noop("Window"),
+            &["theme.blur", "theme.blur_areas", "theme.blur_opacity"],
+        )],
     },
     PageSpec {
         id: "keys",
@@ -270,6 +275,8 @@ const TITLES: &[(&str, &str)] = &[
     ("sidebar.show", noop("Show the sidebar")),
     ("theme.font_family", noop("Font")),
     ("theme.radius", noop("Corner radius")),
+    ("theme.blur_areas", noop("Blur behind")),
+    ("theme.blur_opacity", noop("Opacity of blurred areas")),
     ("cache.max_folders", noop("Cached folders")),
     ("cache.max_entries", noop("Cached entries")),
     ("cache.thumbnail_memory", noop("Picture memory")),
@@ -893,7 +900,10 @@ impl Preferences {
             self.append_group(
                 body,
                 "Window",
-                settings::find("theme.blur").as_slice(),
+                &["theme.blur", "theme.blur_areas", "theme.blur_opacity"]
+                    .into_iter()
+                    .filter_map(settings::find)
+                    .collect::<Vec<_>>(),
                 false,
             );
         }

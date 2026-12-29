@@ -638,7 +638,7 @@ msgstr ""
 msgid "Sorting"
 msgstr ""
 
-#: src/ui/preferences.rs
+#: src/ui/preferences.rs src/config/settings.rs
 msgid "Sidebar"
 msgstr ""
 
@@ -686,7 +686,7 @@ msgstr ""
 msgid "Motion"
 msgstr ""
 
-#: src/ui/preferences.rs
+#: src/ui/preferences.rs src/config/settings.rs
 msgid "Colours"
 msgstr ""
 
@@ -784,6 +784,14 @@ msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
 msgid "Corner radius"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Blur behind"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Opacity of blurred areas"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
@@ -1757,6 +1765,22 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Blur what is behind the window where its colours are transparent. The desktop has to support it and decides how strong the blur is."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Content"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Both"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through."
 msgstr ""
 
 #: src/config/settings.rs

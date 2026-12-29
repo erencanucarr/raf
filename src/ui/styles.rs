@@ -12,6 +12,7 @@ pub struct Styles {
     tokens: gtk::CssProvider,
     base: gtk::CssProvider,
     motion: gtk::CssProvider,
+    blur: gtk::CssProvider,
     user: gtk::CssProvider,
     shown_tokens: RefCell<String>,
     shown_density: Cell<Option<Density>>,
@@ -29,6 +30,7 @@ impl Styles {
         let tokens = gtk::CssProvider::new();
         let base = gtk::CssProvider::new();
         let motion = gtk::CssProvider::new();
+        let blur = gtk::CssProvider::new();
         let user = gtk::CssProvider::new();
         let plain = gtk::CssProvider::new();
         plain.load_from_string(PLAIN);
@@ -36,6 +38,7 @@ impl Styles {
             (&tokens, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION),
             (&base, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION),
             (&motion, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1),
+            (&blur, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1),
             (&plain, gtk::STYLE_PROVIDER_PRIORITY_USER),
             (&user, gtk::STYLE_PROVIDER_PRIORITY_USER),
         ] {
@@ -45,6 +48,7 @@ impl Styles {
             tokens,
             base,
             motion,
+            blur,
             user,
             shown_tokens: RefCell::default(),
             shown_density: Cell::new(None),
@@ -68,6 +72,10 @@ impl Styles {
 
     pub fn set_motion(&self, css: &str) {
         self.motion.load_from_string(css);
+    }
+
+    pub fn set_blur(&self, css: &str) {
+        self.blur.load_from_string(css);
     }
 
     pub fn set_user_styles(&self, css: &str) {

@@ -149,6 +149,35 @@ pub struct Theme {
     pub row_spacing: i64,
     pub icon_theme: String,
     pub blur: bool,
+    pub blur_areas: BlurAreas,
+    pub blur_opacity: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlurAreas {
+    Colours,
+    Content,
+    Sidebar,
+    Both,
+}
+
+impl BlurAreas {
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "content" => Self::Content,
+            "sidebar" => Self::Sidebar,
+            "both" => Self::Both,
+            _ => Self::Colours,
+        }
+    }
+
+    fn content(self) -> bool {
+        matches!(self, Self::Content | Self::Both)
+    }
+
+    fn sidebar(self) -> bool {
+        matches!(self, Self::Sidebar | Self::Both)
+    }
 }
 
 impl Default for Theme {
@@ -165,6 +194,8 @@ impl Default for Theme {
             row_spacing: 6,
             icon_theme: super::icon_themes::SYSTEM.to_string(),
             blur: false,
+            blur_areas: BlurAreas::Colours,
+            blur_opacity: 70,
         }
     }
 }
@@ -224,6 +255,25 @@ impl Theme {
             css.push_str("}\n");
         }
         css
+    }
+
+    pub fn blur_css(&self) -> String {
+        if !self.blur || self.blur_areas == BlurAreas::Colours {
+            return String::new();
+        }
+        let opacity = self.blur_opacity.clamp(10, 100);
+        let fill = |token: &str, see_through: bool| {
+            if see_through {
+                format!("color-mix(in srgb, var(--raf-{token}) {opacity}%, transparent)")
+            } else {
+                format!("var(--raf-{token})")
+            }
+        };
+        format!(
+            "window.raf-window {{\n  background-color: transparent;\n}}\nnotebook.raf-tabs > stack {{\n  background-color: {};\n}}\nscrolledwindow.raf-sidebar,\nscrolledwindow.raf-sidebar > viewport {{\n  background-color: {};\n}}\n",
+            fill("ground", self.blur_areas.content()),
+            fill("panel", self.blur_areas.sidebar()),
+        )
     }
 }
 
@@ -293,6 +343,31 @@ mod tests {
         for dark in [false, true] {
             assert_eq!(plain.css(dark), blurred.css(dark));
         }
+    }
+
+    #[test]
+    fn blur_areas_turn_only_their_part_see_through() {
+        let sidebar = Theme {
+            blur: true,
+            blur_areas: BlurAreas::from_name("sidebar"),
+            blur_opacity: 60,
+            ..Theme::default()
+        };
+        let css = sidebar.blur_css();
+        assert!(css.contains("window.raf-window {\n  background-color: transparent;"));
+        assert!(css.contains("stack {\n  background-color: var(--raf-ground);"));
+        assert!(css.contains("color-mix(in srgb, var(--raf-panel) 60%, transparent)"));
+        let off = Theme {
+            blur: false,
+            ..sidebar.clone()
+        };
+        assert!(off.blur_css().is_empty());
+        let both = Theme {
+            blur_areas: BlurAreas::Both,
+            ..sidebar
+        };
+        assert_eq!(both.blur_css().matches("color-mix").count(), 2);
+        assert_eq!(BlurAreas::from_name("nonsense"), BlurAreas::Colours);
     }
 
     #[test]

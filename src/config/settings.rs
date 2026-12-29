@@ -52,6 +52,7 @@ pub const THEME_VARIANTS: [&str; 2] = ["light", "dark"];
 pub const DENSITIES: &[&str] = &["modern", "compact"];
 pub const TYPING_MODES: &[&str] = &["select", "filter"];
 pub const TITLEBARS: &[&str] = &["system", "toolbar", "raf"];
+pub const BLUR_AREAS: &[&str] = &["colours", "content", "sidebar", "both"];
 pub const MODERN: &str = "modern";
 pub const COMPACT: &str = "compact";
 
@@ -405,6 +406,18 @@ const THEME_METRICS: &[(&str, Kind, Preset, &str)] = &[
         Kind::Bool,
         Preset::Bool(false),
         "Blur what is behind the window where its colours are transparent. The desktop has to support it and decides how strong the blur is.",
+    ),
+    (
+        "theme.blur_areas",
+        Kind::Choice(BLUR_AREAS),
+        Preset::Text("colours"),
+        "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on.",
+    ),
+    (
+        "theme.blur_opacity",
+        int(10, 100),
+        Preset::Int(70),
+        "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through.",
     ),
 ];
 

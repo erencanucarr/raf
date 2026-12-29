@@ -265,6 +265,7 @@ impl Service {
         crate::ui::blur::set_enabled(config.theme.blur);
         styles.set_density(config.view.density);
         styles.set_tokens(&format!("{css}{}", config.view.css()));
+        styles.set_blur(&config.theme.blur_css());
     }
 
     fn read_desktop_colours(&self, settings: &gtk::Settings) -> Option<Found> {

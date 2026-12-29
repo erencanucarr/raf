@@ -1535,3 +1535,27 @@ msgstr "Arşiv adı"
 #: src/config/settings.rs
 msgid "Name a new archive of several items after the folder they are in. When off, it is called Archive. A name typed in the Compress menu wins either way."
 msgstr "Birden çok öğeden yapılan yeni arşive içinde bulundukları klasörün adını ver. Kapalıyken adı Arşiv olur. Sıkıştır menüsüne yazılan ad her durumda geçerlidir."
+
+#: src/ui/preferences.rs
+msgid "Blur behind"
+msgstr "Bulanıklık yeri"
+
+#: src/ui/preferences.rs
+msgid "Opacity of blurred areas"
+msgstr "Bulanık alanların opaklığı"
+
+#: src/config/settings.rs
+msgid "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on."
+msgstr "Bulanıklığın görüneceği yer: \"colours\" önceden olduğu gibi yalnızca renklerin saydam olduğu yerlerde; \"content\" dosyaların arkasında; \"sidebar\" kenar çubuğunun arkasında; \"both\" ikisinin de arkasında. Yalnızca bulanıklık açıkken."
+
+#: src/config/settings.rs
+msgid "Content"
+msgstr "İçerik"
+
+#: src/config/settings.rs
+msgid "Both"
+msgstr "İkisi"
+
+#: src/config/settings.rs
+msgid "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through."
+msgstr "Bulanık alanların yüzde kaç opak kalacağı. Düşük değer bulanıklığı daha çok gösterir."
