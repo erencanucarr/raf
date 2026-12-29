@@ -116,6 +116,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "List folders before files.",
     ),
     (
+        "view.thumbnails",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Show a small picture of images, videos and PDFs in place of their icon. Folders on other computers always show icons.",
+    ),
+    (
         "view.list_icon_size",
         int(12, 64),
         Preset::Int(20),

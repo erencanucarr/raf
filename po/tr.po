@@ -545,6 +545,14 @@ msgid "List folders before files."
 msgstr "Klasörleri dosyalardan önce listeler."
 
 #: src/config/settings.rs
+msgid "Thumbnails"
+msgstr "Küçük resimler"
+
+#: src/config/settings.rs
+msgid "Show a small picture of images, videos and PDFs in place of their icon. Folders on other computers always show icons."
+msgstr "Resimlerin, videoların ve PDF'lerin simgesi yerine küçük bir resmini gösterir. Başka bilgisayarlardaki klasörlerde her zaman simge görünür."
+
+#: src/config/settings.rs
 msgid "Icon size in the list view, in pixels. Its default depends on the density."
 msgstr "Liste görünümündeki simge boyutu, piksel olarak. Varsayılanı yoğunluğa bağlıdır."
 

@@ -13,6 +13,7 @@ use crate::locale::{noop, tr};
 use crate::service::runtime::Runtime;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::icons::icon_for;
+use crate::ui::thumbnails;
 
 const NAME_COLUMN: &str = "name";
 const SIZE_COLUMN: &str = "size";
@@ -69,6 +70,7 @@ fn modified_text(entry: &Entry) -> String {
 pub type MenuAt = dyn Fn(u32, &gtk::Widget, gtk::graphene::Point);
 
 pub struct ViewHooks {
+    pub location: Box<dyn Fn() -> Option<gio::File>>,
     pub drag: Box<dyn Fn(u32) -> Option<dnd::Dragged>>,
     pub folder_at: Box<dyn Fn(u32) -> Option<gio::File>>,
     pub spring: Box<dyn Fn(gio::File)>,
@@ -184,12 +186,20 @@ fn set_child(item: &glib::Object, child: &impl IsA<gtk::Widget>) {
     }
 }
 
-fn bind_icon_and_name(item: &glib::Object) {
+fn bind_icon_and_name(item: &glib::Object, runtime: &Runtime, hooks: &ViewHooks) {
+    thumbnails::set_shown(runtime.config().view.thumbnails);
     let (Some(object), Some(cell)) = (entry_of(item), child_of(item)) else {
         return;
     };
     let entry = object.entry();
-    if let Some(image) = cell.first_child().and_downcast::<gtk::Image>() {
+    if let Some(image) = cell.first_child().and_downcast::<gtk::Image>()
+        && !thumbnails::show(
+            &image,
+            entry,
+            object.place().map(|place| place.folder.clone()),
+            &hooks.location,
+        )
+    {
         image.set_from_gicon(&icon_for(entry.content_type()));
     }
     let name = cell.first_child().and_then(|image| image.next_sibling());
@@ -225,7 +235,9 @@ fn name_factory(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::SignalList
         attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &cell);
     });
-    factory.connect_bind(|_, item| bind_icon_and_name(item));
+    let bind_runtime = Rc::clone(runtime);
+    let bind_hooks = Rc::clone(hooks);
+    factory.connect_bind(move |_, item| bind_icon_and_name(item, &bind_runtime, &bind_hooks));
     factory
 }
 
@@ -411,7 +423,9 @@ pub fn build_grid_view(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::Gri
         attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &cell);
     });
-    factory.connect_bind(|_, item| bind_icon_and_name(item));
+    let bind_runtime = Rc::clone(runtime);
+    let bind_hooks = Rc::clone(hooks);
+    factory.connect_bind(move |_, item| bind_icon_and_name(item, &bind_runtime, &bind_hooks));
     let view = gtk::GridView::new(None::<gtk::MultiSelection>, Some(factory));
     view.add_css_class("raf-grid");
     view.set_enable_rubberband(true);

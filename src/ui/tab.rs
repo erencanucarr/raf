@@ -33,6 +33,7 @@ use crate::ui::motion;
 use crate::ui::pins;
 use crate::ui::preview;
 use crate::ui::smooth;
+use crate::ui::thumbnails;
 use crate::ui::typeahead::{self, Typeahead};
 use crate::ui::views::{self, ViewHooks};
 
@@ -221,6 +222,7 @@ impl Tab {
 
     fn hooks(this: &Rc<RefCell<Weak<Tab>>>) -> ViewHooks {
         let tab = |this: &Rc<RefCell<Weak<Tab>>>| this.borrow().upgrade();
+        let listed = Rc::clone(this);
         let dragging = Rc::clone(this);
         let folders = Rc::clone(this);
         let springing = Rc::clone(this);
@@ -232,6 +234,7 @@ impl Tab {
                     tab.show_menu(position, widget, f64::from(point.x()), f64::from(point.y()));
                 }
             }),
+            location: Box::new(move || Some(tab(&listed)?.location())),
             drag: Box::new(move |position| tab(&dragging)?.drag_files(position)),
             folder_at: Box::new(move |position| tab(&folders)?.folder_at(position)),
             spring: Box::new(move |folder| {
@@ -1090,11 +1093,11 @@ impl Tab {
             self,
             move |event| tab.handle_folder_event(event)
         ));
-        self.model.reset(&folder.entries());
         self.subscription.replace(Some(Subscription {
             folder: Rc::clone(&folder),
             observer,
         }));
+        self.model.reset(&folder.entries());
         self.runtime.folders.trim();
 
         self.pending_selection.replace(selection);
@@ -1398,6 +1401,7 @@ impl Tab {
     }
 
     pub fn apply_config(self: &Rc<Self>, previous: &Config, current: &Config) {
+        thumbnails::set_shown(current.view.thumbnails);
         if previous.view.typing != current.view.typing {
             self.typeahead.borrow_mut().clear();
             if !self.filter.borrow().is_empty() {
