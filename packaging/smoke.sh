@@ -6,6 +6,8 @@ test -e /usr/share/applications/dev.erencan.Raf.desktop
 test -e /usr/share/icons/hicolor/scalable/apps/dev.erencan.Raf.svg
 grep -q "^Exec=/usr/bin/raf --gapplication-service$" /usr/share/dbus-1/services/dev.erencan.Raf.service
 grep -q "^Name=org.freedesktop.FileManager1$" /usr/share/dbus-1/services/dev.erencan.Raf.FileManager1.service
+grep -q "^Exec=/usr/bin/raf --gapplication-service$" /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.raf.service
+grep -q "^DBusName=org.freedesktop.impl.portal.desktop.raf$" /usr/share/xdg-desktop-portal/portals/raf.portal
 grep -q "^ExecStart=/usr/bin/raf --gapplication-service$" /usr/lib/systemd/user/raf.service
 command -v bsdtar
 

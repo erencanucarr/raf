@@ -51,7 +51,7 @@ jobs:
           name="raf-${version}-${{ matrix.arch }}-linux"
           mkdir -p "$name/data"
           cp target/release/raf LICENSE README.md "$name/"
-          cp data/dev.erencan.Raf.desktop data/dev.erencan.Raf.svg target/dist/*.service "$name/data/"
+          cp data/dev.erencan.Raf.desktop data/dev.erencan.Raf.svg data/raf.portal target/dist/*.service "$name/data/"
           tar -czf "$name.tar.gz" "$name"
           cargo deb --no-build --output .
           cargo generate-rpm --output .

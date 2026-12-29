@@ -271,6 +271,7 @@ install -Dm755 target/release/raf ~/.local/bin/raf</pre></div>
       <tr><td><code>share/applications/dev.erencan.Raf.desktop</code></td><td>launcher entry and default file manager</td></tr>
       <tr><td><code>share/dbus-1/services/dev.erencan.Raf.service</code></td><td>lets the session bus start Raf on demand</td></tr>
       <tr><td><code>share/dbus-1/services/org.freedesktop.FileManager1.service</code></td><td>"Show in folder" from other apps; the Arch package names it <code>dev.erencan.Raf.FileManager1.service</code> so it does not clash with the file Nautilus installs</td></tr>
+      <tr><td><code>share/xdg-desktop-portal/portals/raf.portal</code>, <code>share/dbus-1/services/org.freedesktop.impl.portal.desktop.raf.service</code></td><td>offer Raf as the <a href="#file-picker">file picker of other apps</a></td></tr>
       <tr><td><code>lib/systemd/user/raf.service</code></td><td>starts the service with your session</td></tr>
       <tr><td><code>share/icons/hicolor/scalable/apps/dev.erencan.Raf.svg</code></td><td>the application icon</td></tr>
     </table></div>
@@ -450,6 +451,12 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
       <tr><td><code>ShowItemProperties</code></td><td>for now the same as <code>ShowItems</code></td></tr>
     </table></div>
     <p>Only one program can own the name. If another file manager runs at login, it may answer first; remove its D-Bus service file or stop it.</p>
+    <h3 id="file-picker">The file picker of other apps</h3>
+    <p>Apps that ask the desktop portal for a file, a folder or a place to save can get a Raf window, with its tabs, views, sidebar and preview. Your desktop keeps its own picker until you choose Raf in <code>~/.config/xdg-desktop-portal/kde-portals.conf</code>, named after your desktop: <code>hyprland-portals.conf</code> on Hyprland.</p>
+    <div class="card"><div class="code"><pre>[preferred]
+org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
+    <p>Then run <code>systemctl --user restart xdg-desktop-portal</code>. Deleting the line brings the old picker back.</p>
+    <p>Drop a file on the picker to go to its folder with the file selected; while saving, the name you typed stays. Drop a folder to open it, or to select it when the app asks for a folder. Nothing is moved or copied, wherever in the window you drop it.</p>
   </section>
 
   <section id="speed" data-related="service config">
@@ -869,6 +876,7 @@ raf config set language de</pre></div></div>
             <li>Typing a server address that is not connected yet connects to it and opens the folder; <code>fish://</code> addresses open as <code>sftp://</code>; and when gvfs or one of its backends is missing, Raf names the package to install. Passwords and host-key questions for servers are asked in Raf's own dialogs.</li>
             <li>Turn animations off one by one with the <a href="#cfg-motion-selection"><code>[motion]</code></a> settings: the selection highlight, smooth scrolling, and page and button fades. Also in Preferences under Appearance.</li>
             <li>The language and the title bar are picked from a drop-down in Preferences, and the search bar matches the location field.</li>
+            <li>Raf as the <a href="#file-picker">file picker of other apps</a>, through the desktop portal: they open files, choose folders and save in a Raf window, and a file or folder dropped on it is where it goes.</li>
           </ul></div>
         </div>
       </li>

@@ -41,6 +41,8 @@ assets = [
   ["data/dev.erencan.Raf.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
   ["target/dist/dev.erencan.Raf.service", "usr/share/dbus-1/services/", "644"],
   ["target/dist/dev.erencan.Raf.FileManager1.service", "usr/share/dbus-1/services/", "644"],
+  ["target/dist/org.freedesktop.impl.portal.desktop.raf.service", "usr/share/dbus-1/services/", "644"],
+  ["data/raf.portal", "usr/share/xdg-desktop-portal/portals/", "644"],
   ["target/dist/raf.service", "usr/lib/systemd/user/", "644"],
   ["README.md", "usr/share/doc/raf/", "644"],
 ]
@@ -54,6 +56,8 @@ assets = [
   { source = "data/dev.erencan.Raf.svg", dest = "/usr/share/icons/hicolor/scalable/apps/dev.erencan.Raf.svg", mode = "644" },
   { source = "target/dist/dev.erencan.Raf.service", dest = "/usr/share/dbus-1/services/dev.erencan.Raf.service", mode = "644" },
   { source = "target/dist/dev.erencan.Raf.FileManager1.service", dest = "/usr/share/dbus-1/services/dev.erencan.Raf.FileManager1.service", mode = "644" },
+  { source = "target/dist/org.freedesktop.impl.portal.desktop.raf.service", dest = "/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.raf.service", mode = "644" },
+  { source = "data/raf.portal", dest = "/usr/share/xdg-desktop-portal/portals/raf.portal", mode = "644" },
   { source = "target/dist/raf.service", dest = "/usr/lib/systemd/user/raf.service", mode = "644" },
   { source = "LICENSE", dest = "/usr/share/licenses/raf/LICENSE", mode = "644", doc = true },
   { source = "README.md", dest = "/usr/share/doc/raf/README.md", mode = "644", doc = true },

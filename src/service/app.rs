@@ -4,6 +4,7 @@ use std::ops::ControlFlow;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
+use async_channel::Receiver;
 use gtk::gdk;
 use gtk::gio;
 use gtk::glib;
@@ -19,6 +20,7 @@ use crate::diagnostics::log;
 use crate::diagnostics::timing;
 use crate::folder::folders::FolderCache;
 use crate::locale;
+use crate::service::file_chooser;
 use crate::service::file_manager1;
 use crate::service::launcher;
 use crate::service::reload::{self, Snapshot};
@@ -27,6 +29,7 @@ use crate::service::restart;
 use crate::service::runtime::Runtime;
 use crate::ui::desktop::Desktop;
 use crate::ui::motion;
+use crate::ui::picker::{Call, Picker};
 use crate::ui::preferences;
 use crate::ui::styles::Styles;
 use crate::ui::window::Window;
@@ -99,7 +102,7 @@ fn forget<T>(open: &mut Vec<Rc<T>>, closing: &Weak<T>) {
 }
 
 impl Service {
-    fn start(application: &gtk::Application, as_service: bool) -> Rc<Self> {
+    fn start(application: &gtk::Application, as_service: bool, calls: Receiver<Call>) -> Rc<Self> {
         timing::mark("service-startup");
         log::write_to_file();
         let directory = config::config_directory();
@@ -147,6 +150,7 @@ impl Service {
         service.follow_desktop_appearance();
         service.follow_config_files(directory);
         service.export_file_manager();
+        service.serve_pickers(calls);
         service.follow_operations();
         service.set_staying(service.stays_running());
         log::info(
@@ -184,6 +188,7 @@ impl Service {
                         .windows
                         .borrow()
                         .iter()
+                        .filter(|window| !window.is_picker())
                         .map(|window| window.locations())
                         .collect();
                     restart::request(&windows);
@@ -468,6 +473,20 @@ impl Service {
         }
     }
 
+    fn serve_pickers(self: &Rc<Self>, calls: Receiver<Call>) {
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            async move {
+                while let Ok(call) = calls.recv().await {
+                    let window = service.next_window();
+                    Picker::attach(&window, call);
+                    service.present(window, None);
+                }
+            }
+        ));
+    }
+
     fn build_window(self: &Rc<Self>) -> Rc<Window> {
         let window = Window::new(&self.application, &self.runtime);
         let closing = Rc::downgrade(&window);
@@ -543,9 +562,17 @@ impl Service {
     }
 
     fn show(self: &Rc<Self>, locations: Locations, startup_id: Option<&str>) {
-        let spare = self.spare.take();
-        let window = spare.unwrap_or_else(|| self.build_window());
+        let window = self.next_window();
         window.show_locations(locations);
+        self.present(window, startup_id);
+    }
+
+    fn next_window(self: &Rc<Self>) -> Rc<Window> {
+        let spare = self.spare.take();
+        spare.unwrap_or_else(|| self.build_window())
+    }
+
+    fn present(self: &Rc<Self>, window: Rc<Window>, startup_id: Option<&str>) {
         window.present(startup_id);
         self.windows.borrow_mut().push(window);
         self.prepare_spare_window(SPARE_WINDOW_DELAY);
@@ -593,14 +620,21 @@ pub fn run(arguments: &[OsString], as_service: bool) -> glib::ExitCode {
         "Stop the running service",
         None,
     );
-    application.connect_handle_local_options(handle_local_options);
+    let (asked, calls) = async_channel::unbounded();
+    application.connect_handle_local_options(move |application, options| {
+        let next = handle_local_options(application, options);
+        if next.is_continue() {
+            file_chooser::start(asked.clone());
+        }
+        next
+    });
 
     let service: Rc<OnceCell<Rc<Service>>> = Rc::default();
     application.connect_startup(glib::clone!(
         #[strong]
         service,
         move |application| {
-            let started = Service::start(application, as_service);
+            let started = Service::start(application, as_service, calls.clone());
             for tabs in restart::take_reopen() {
                 let (locations, seconds): (Locations, Vec<Option<gio::File>>) = tabs
                     .iter()

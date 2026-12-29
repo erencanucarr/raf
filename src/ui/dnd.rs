@@ -11,6 +11,7 @@ use gtk::prelude::*;
 use crate::locale::{noop, tr};
 use crate::operations::{self, Asker, Kind, Report, Request};
 use crate::service::runtime::Runtime;
+use crate::ui::picker;
 use crate::ui::{conflict, reorder};
 
 const SPRING_DELAY: Duration = Duration::from_millis(800);
@@ -441,7 +442,7 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
 
     let accepting = Rc::clone(&site);
     target.connect_accept(move |target, drop| {
-        if reorder::is_reorder(drop) {
+        if picker::is_picker(target.widget()) || reorder::is_reorder(drop) {
             return false;
         }
         let folders = local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false);

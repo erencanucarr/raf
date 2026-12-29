@@ -30,6 +30,7 @@ use crate::ui::edit;
 use crate::ui::icons::icon_for;
 use crate::ui::location::{display_location, short_title};
 use crate::ui::motion;
+use crate::ui::picker::Picker;
 use crate::ui::pins;
 use crate::ui::preview;
 use crate::ui::smooth;
@@ -103,6 +104,8 @@ pub struct Tab {
     typeahead: RefCell<Typeahead>,
     filter: RefCell<String>,
     filter_typed_at: Cell<Option<Instant>>,
+    picker: OnceCell<Rc<Picker>>,
+    asked_for: RefCell<Vec<OsString>>,
     notice: RefCell<Option<String>>,
     connection: RefCell<Option<gio::Cancellable>>,
     connect_tried: Cell<bool>,
@@ -201,6 +204,8 @@ impl Tab {
             typeahead: RefCell::default(),
             filter: RefCell::default(),
             filter_typed_at: Cell::new(None),
+            picker: OnceCell::new(),
+            asked_for: RefCell::default(),
             notice: RefCell::default(),
             connection: RefCell::default(),
             connect_tried: Cell::new(false),
@@ -265,11 +270,7 @@ impl Tab {
                 Site {
                     resolve: Rc::new(move || {
                         let tab = weak.upgrade()?;
-                        let failed = matches!(
-                            tab.folder().map(|folder| folder.state()),
-                            Some(LoadState::Failed(_))
-                        );
-                        (!failed).then(|| Destination::Folder(tab.location()))
+                        (!tab.has_failed()).then(|| Destination::Folder(tab.location()))
                     }),
                     spring: None,
                     edge: None,
@@ -356,7 +357,7 @@ impl Tab {
         })
     }
 
-    fn selected_entries(&self) -> Vec<(gio::File, bool)> {
+    pub fn selected_entries(&self) -> Vec<(gio::File, bool)> {
         let chosen = self.selection.selection();
         (0..chosen.size())
             .filter_map(|index| self.model.entry_at(chosen.nth(index as u32)))
@@ -834,7 +835,8 @@ impl Tab {
         self.selection.connect_selection_changed(glib::clone!(
             #[weak(rename_to = tab)]
             self,
-            move |_, _, _| {
+            move |_, position, count| {
+                tab.keep_one_selected(position, count);
                 tab.notice.replace(None);
                 tab.notify_changed();
             }
@@ -1005,6 +1007,11 @@ impl Tab {
         self.connection.borrow().is_some()
     }
 
+    pub fn has_failed(&self) -> bool {
+        self.folder()
+            .is_some_and(|folder| matches!(folder.state(), LoadState::Failed(_)))
+    }
+
     pub fn can_go_back(&self) -> bool {
         !self.back.borrow().is_empty()
     }
@@ -1084,8 +1091,9 @@ impl Tab {
         let folder = self.runtime.folders.open(location);
         self.filter.borrow_mut().clear();
         self.filter_typed_at.set(None);
+        self.asked_for.replace(selection.clone());
         if self.model.is_filtered() {
-            self.model.set_filter(None, &[]);
+            self.model.set_filter(self.shown_filter(), &[]);
         }
         self.stack.set_focusable(false);
         let observer = folder.observe(glib::clone!(
@@ -1349,6 +1357,10 @@ impl Tab {
         self.focus_view();
     }
 
+    pub fn leave_focus(&self) {
+        self.wants_focus.set(false);
+    }
+
     pub fn set_view_mode(self: &Rc<Self>, mode: ViewMode) {
         match mode {
             ViewMode::List => {
@@ -1511,7 +1523,7 @@ impl Tab {
         views::retranslate(&self.column_view);
     }
 
-    fn show_notice(&self, notice: String) {
+    pub fn show_notice(&self, notice: String) {
         self.notice.replace(Some(notice));
         self.notify_changed();
     }
@@ -1535,6 +1547,10 @@ impl Tab {
     fn open(self: &Rc<Self>, (target, is_directory, name): (gio::File, bool, String)) {
         if is_directory {
             self.navigate(&target);
+            return;
+        }
+        if let Some(picker) = self.picker.get() {
+            picker.open(&target);
             return;
         }
         let launch_context = gdk::Display::default().map(|display| display.app_launch_context());
@@ -1683,21 +1699,58 @@ impl Tab {
         Some(object.entry().file_name().to_os_string())
     }
 
+    fn shown_filter(&self) -> Option<Filter> {
+        let wanted = typeahead::loosened(&self.filter.borrow());
+        let is_typed = !wanted.is_empty();
+        let typed = move |entry: &Entry| {
+            wanted.is_empty() || typeahead::contains_loosely(&entry.display_name(), &wanted)
+        };
+        if let Some(picker) = self.picker.get() {
+            let picker = Rc::clone(picker);
+            let asked_for = self.asked_for.borrow().clone();
+            return Some(Rc::new(move |entry| {
+                let asked = asked_for.iter().any(|name| name == entry.file_name());
+                (asked || picker.shows(entry)) && typed(entry)
+            }));
+        }
+        is_typed.then(|| Rc::new(typed) as Filter)
+    }
+
+    pub fn refilter(&self) {
+        let filter = self.shown_filter();
+        if let Some(search) = self.search.borrow().as_ref() {
+            self.model.set_filter(filter, &search.found);
+            return;
+        }
+        match self.folder() {
+            Some(folder) => self.model.set_filter(filter, &folder.entries()),
+            None => self.model.set_filter(filter, &[]),
+        }
+    }
+
+    pub fn set_picker(&self, picker: &Rc<Picker>) {
+        let _ = self.picker.set(Rc::clone(picker));
+    }
+
+    fn keep_one_selected(&self, position: u32, count: u32) {
+        let one = self
+            .picker
+            .get()
+            .is_some_and(|picker| !picker.is_multiple());
+        if one && self.selection.selection().size() > 1 {
+            let added = (position..position + count).find(|at| self.selection.is_selected(*at));
+            if let Some(added) = added {
+                self.selection.select_item(added, true);
+            }
+        }
+    }
+
     fn apply_filter(&self) {
         if self.is_searching() {
             return;
         }
         let kept = self.chosen_name();
-        let wanted = typeahead::loosened(&self.filter.borrow());
-        let filter = (!wanted.is_empty()).then(|| {
-            Rc::new(move |entry: &Entry| {
-                typeahead::contains_loosely(&entry.display_name(), &wanted)
-            }) as Filter
-        });
-        match self.folder() {
-            Some(folder) => self.model.set_filter(filter, &folder.entries()),
-            None => self.model.set_filter(filter, &[]),
-        }
+        self.refilter();
         let position = kept
             .and_then(|name| self.model.position_of_name(&name))
             .or((self.model.n_items() > 0).then_some(0));
@@ -1898,7 +1951,7 @@ impl Tab {
         self.filter_typed_at.set(None);
         self.typeahead.borrow_mut().clear();
         self.notice.replace(None);
-        self.model.set_filter(None, &[]);
+        self.model.set_filter(self.shown_filter(), &[]);
         views::show_folder_column(&self.column_view, true);
         let (sender, receiver) = async_channel::unbounded();
         let started = std::thread::Builder::new()
