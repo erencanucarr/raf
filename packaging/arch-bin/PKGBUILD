@@ -1,6 +1,6 @@
 pkgname=raf-bin
 _pkgname=raf
-pkgver=0.1.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Fast desktop-integrated Linux file manager (prebuilt)'
 arch=('x86_64' 'aarch64')
@@ -24,8 +24,8 @@ conflicts=("$_pkgname" "$_pkgname-git")
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-v$pkgver-x86_64-linux.tar.gz")
 source_aarch64=("$url/releases/download/v$pkgver/$_pkgname-v$pkgver-aarch64-linux.tar.gz")
-sha256sums_x86_64=('0865d43dd30342e2b3e2d5e3c2e5bc85d8c682fe7bb8866a8b9cb3a16084b2b6')
-sha256sums_aarch64=('c9e30b913aac4953acacc3a541869ff1dc249f6a2d68ac0b1eba989e77a35bd1')
+sha256sums_x86_64=('d976f22d71ba116d2155ad00938ec532c564e9d1a623d19e398ee3e878d72eca')
+sha256sums_aarch64=('99d91d7c4413d86e725263e3f751a8da07b58446c9b38e019c88e91baaa4fd99')
 
 package() {
   cd "$_pkgname-v$pkgver-$CARCH-linux"
@@ -35,5 +35,7 @@ package() {
   install -Dm644 data/dev.erencan.Raf.service "$pkgdir/usr/share/dbus-1/services/dev.erencan.Raf.service"
   install -Dm644 data/dev.erencan.Raf.FileManager1.service "$pkgdir/usr/share/dbus-1/services/dev.erencan.Raf.FileManager1.service"
   install -Dm644 data/raf.service "$pkgdir/usr/lib/systemd/user/raf.service"
+  install -Dm644 data/org.freedesktop.impl.portal.desktop.raf.service "$pkgdir/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.raf.service"
+  install -Dm644 data/raf.portal "$pkgdir/usr/share/xdg-desktop-portal/portals/raf.portal"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
