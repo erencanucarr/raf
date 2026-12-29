@@ -1345,3 +1345,53 @@ window.raf-colour-dialog headerbar button.suggested-action {
   outline: 2px solid color-mix(in srgb, var(--raf-accent) 72%, transparent);
   outline-offset: 1px;
 }
+
+searchbar.raf-search > revealer > box {
+  background-color: var(--raf-panel);
+  border-bottom: 1px solid var(--raf-rule);
+  box-shadow: none;
+  padding: 6px 10px;
+}
+
+searchbar.raf-search entry {
+  background-color: var(--raf-raised);
+  color: var(--raf-text);
+  caret-color: var(--raf-accent);
+  border: 1px solid var(--raf-edge);
+  border-radius: var(--raf-radius);
+  box-shadow: none;
+  outline: none;
+  min-height: 28px;
+  padding: 0 8px;
+}
+
+searchbar.raf-search entry:focus-within {
+  border-color: var(--raf-accent);
+}
+
+searchbar.raf-search entry image {
+  color: var(--raf-dim);
+}
+
+searchbar.raf-search entry selection {
+  background-color: var(--raf-select-raised);
+  color: var(--raf-bright);
+}
+
+searchbar.raf-search button.close {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  border-radius: var(--raf-radius);
+  color: var(--raf-dim);
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  margin-left: 6px;
+}
+
+searchbar.raf-search button.close:hover {
+  background-color: var(--raf-select);
+  color: var(--raf-text);
+}

@@ -339,3 +339,19 @@ popover.raf-drop-menu separator {
   background-color: var(--raf-raised);
   border: 1px solid color-mix(in srgb, var(--raf-edge) 85%, transparent);
 }
+
+searchbar.raf-search > revealer > box {
+  padding: 8px 18px;
+}
+
+searchbar.raf-search entry {
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: calc(var(--raf-radius) * 1.75);
+  border-color: color-mix(in srgb, var(--raf-edge) 80%, transparent);
+}
+
+searchbar.raf-search entry:focus-within {
+  border-color: var(--raf-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--raf-accent) 22%, transparent);
+}

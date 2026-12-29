@@ -154,6 +154,7 @@ impl Tab {
         search_entry.set_width_chars(40);
         search_entry.set_placeholder_text(Some(tr("Search here and in every folder below")));
         let search_bar = gtk::SearchBar::new();
+        search_bar.add_css_class("raf-search");
         search_bar.set_child(Some(&search_entry));
         search_bar.connect_entry(&search_entry);
         search_bar.set_show_close_button(true);
