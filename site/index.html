@@ -1217,7 +1217,7 @@ raf config set language de</pre></div></div>
     ["radius", "corner radius in pixels, 0 to 24; the default follows view.density", "8, compact 4"],
     ["row_spacing", "space above and below each list row, in pixels, 0 to 24; the default follows view.density", "6, compact 2"],
     ["icon_theme", "icon theme of Raf's windows: the folder name of an installed icon theme; \"system\" follows the desktop", '"system"'],
-    ["blur", "blur what is behind the window where its colours are transparent; the desktop has to support it and decides how strong the blur is", "false"],
+    ["blur", "ask the Wayland compositor to blur the background behind transparent colours. The desktop controls the strength. The switch is hidden on X11", "false"],
   ];
   document.getElementById("tokens").insertAdjacentHTML("beforeend", tokens.map(([k, d, dark, light]) =>
     `<tr id="cfg-theme-${k}"><td><code>${k}</code></td><td>${d}</td><td>${swatch(dark)}</td><td>${swatch(light)}</td></tr>`).join(""));

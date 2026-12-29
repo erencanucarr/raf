@@ -223,9 +223,6 @@ impl Theme {
             }
             css.push_str("}\n");
         }
-        if self.blur {
-            css.push_str("window.raf-window { backdrop-filter: blur(40px); }\n");
-        }
         css
     }
 }
@@ -284,6 +281,18 @@ mod tests {
         assert!(dark.contains("--raf-row-spacing: 6px;"));
         assert!(!dark.contains("font-family"));
         assert!(theme.css(false).contains("--raf-ground: #f7f7f8;"));
+    }
+
+    #[test]
+    fn blur_does_not_add_a_client_side_filter() {
+        let plain = Theme::default();
+        let blurred = Theme {
+            blur: true,
+            ..Theme::default()
+        };
+        for dark in [false, true] {
+            assert_eq!(plain.css(dark), blurred.css(dark));
+        }
     }
 
     #[test]

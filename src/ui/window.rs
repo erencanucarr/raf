@@ -265,7 +265,7 @@ impl Window {
     pub fn new(application: &gtk::Application, runtime: &Rc<Runtime>) -> Rc<Self> {
         let window = gtk::ApplicationWindow::new(application);
         window.set_title(Some("Raf"));
-        window.add_css_class("raf-window");
+        crate::ui::blur::register(&window);
         window.connect_realize(timing::log_frame_costs);
         window.set_icon_name(Some(crate::service::app::APPLICATION_ID));
         let config = runtime.config();

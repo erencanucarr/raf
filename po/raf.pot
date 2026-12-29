@@ -819,6 +819,10 @@ msgid "Right-click a folder and choose Pin to sidebar."
 msgstr ""
 
 #: src/ui/preferences.rs
+msgid "This desktop does not currently offer background blur. Transparent colours still work."
+msgstr ""
+
+#: src/ui/preferences.rs
 msgid "Use the default"
 msgstr ""
 

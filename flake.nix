@@ -33,6 +33,7 @@
           ];
           buildInputs = [
             pkgs.gtk4
+            pkgs.wayland
             pkgs.gst_all_1.gst-plugins-base
             pkgs.gst_all_1.gst-plugins-good
           ];
@@ -107,7 +108,10 @@
           pkgs.pkg-config
         ]
         ++ tools;
-        buildInputs = [ pkgs.gtk4 ];
+        buildInputs = [
+          pkgs.gtk4
+          pkgs.wayland
+        ];
         RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
       };
 

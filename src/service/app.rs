@@ -257,6 +257,7 @@ impl Service {
         } else {
             config.theme.css(wants_dark(config.appearance, &settings))
         };
+        crate::ui::blur::set_enabled(config.theme.blur);
         styles.set_density(config.view.density);
         styles.set_tokens(&format!("{css}{}", config.view.css()));
     }

@@ -582,7 +582,7 @@ impl Preferences {
     pub fn new(path: PathBuf, palettes: Rc<Palettes>, places: Rc<Places>) -> Rc<Self> {
         let window = gtk::Window::new();
         window.set_title(Some(tr("Raf Preferences")));
-        window.add_css_class("raf-window");
+        crate::ui::blur::register(&window);
         window.add_css_class("raf-preferences");
         window.set_default_size(880, 640);
 
@@ -819,12 +819,14 @@ impl Preferences {
 
     fn build_colours(self: &Rc<Self>, body: &gtk::Box, header: &gtk::Box) {
         self.build_palettes(body);
-        self.append_group(
-            body,
-            "Window",
-            settings::find("theme.blur").as_slice(),
-            false,
-        );
+        if crate::ui::blur::is_wayland() {
+            self.append_group(
+                body,
+                "Window",
+                settings::find("theme.blur").as_slice(),
+                false,
+            );
+        }
         let variants = gtk::Stack::new();
         variants.set_transition_type(gtk::StackTransitionType::Crossfade);
         variants.set_transition_duration(140);
@@ -1359,8 +1361,18 @@ impl Preferences {
         text.set_hexpand(true);
         text.set_valign(gtk::Align::Center);
         text.append(&label(&title_of(setting), "raf-pref-title"));
+        let unavailable = setting.key == "theme.blur" && !crate::ui::blur::supported();
         if !compact {
-            let summary = label(tr(&setting.summary), "raf-pref-summary");
+            let summary = label(
+                if unavailable {
+                    tr(
+                        "This desktop does not currently offer background blur. Transparent colours still work.",
+                    )
+                } else {
+                    tr(&setting.summary)
+                },
+                "raf-pref-summary",
+            );
             summary.set_wrap(true);
             text.append(&summary);
         }
@@ -1374,6 +1386,9 @@ impl Preferences {
 
         let control = control_for(setting);
         let widget = control.widget();
+        if unavailable {
+            widget.set_sensitive(false);
+        }
         widget.set_valign(gtk::Align::Center);
         line.append(&widget);
 
@@ -1835,7 +1850,7 @@ fn confirm(parent: &gtk::Window, answer: impl Fn(bool) + 'static) {
     dialog.set_transient_for(Some(parent));
     dialog.set_resizable(false);
     dialog.set_title(Some(tr("Apply the configuration")));
-    dialog.add_css_class("raf-window");
+    crate::ui::blur::register(&dialog);
     dialog.add_css_class("raf-preferences");
     dialog.add_css_class("raf-confirm");
 
