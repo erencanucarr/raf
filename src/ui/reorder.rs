@@ -70,11 +70,22 @@ pub fn reorderable(
     name: String,
     on_move: &Moved,
 ) {
+    reorderable_when(line, list, name, on_move, || true);
+}
+
+pub fn reorderable_when(
+    line: &impl IsA<gtk::Widget>,
+    list: &'static str,
+    name: String,
+    on_move: &Moved,
+    allowed: fn() -> bool,
+) {
     let source = gtk::DragSource::new();
     source.set_actions(gdk::DragAction::MOVE);
     let offered = payload(list, &name);
-    source
-        .connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&offered.to_value())));
+    source.connect_prepare(move |_, _, _| {
+        allowed().then(|| gdk::ContentProvider::for_value(&offered.to_value()))
+    });
     let line = line.upcast_ref::<gtk::Widget>();
     let dragged = line.downgrade();
     source.connect_drag_begin(move |source, drag| {

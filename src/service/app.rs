@@ -147,6 +147,7 @@ impl Service {
         service.apply_motion();
         service.apply_icon_theme();
         service.apply_keys();
+        crate::ui::dnd::set_pins_by_drag(service.runtime.config().sidebar.drag_to_pin);
         service.follow_desktop_appearance();
         service.follow_config_files(directory);
         service.export_file_manager();
@@ -423,6 +424,7 @@ impl Service {
         self.apply_icon_theme();
         self.apply_keys();
         self.runtime.places.set_sidebar(&current.sidebar);
+        crate::ui::dnd::set_pins_by_drag(current.sidebar.drag_to_pin);
         self.runtime
             .folders
             .set_limits(current.cache.max_folders, current.cache.max_entries);

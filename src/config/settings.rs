@@ -122,6 +122,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Show a small picture of images, videos and PDFs in place of their icon. Folders on other computers always show icons.",
     ),
     (
+        "view.wheel_zoom",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Change the icon size by holding Ctrl and turning the mouse wheel over a folder. When off, Ctrl and the wheel do nothing special.",
+    ),
+    (
         "view.list_icon_size",
         int(12, 64),
         Preset::Int(20),
@@ -144,6 +150,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         Kind::Choice(SORT_ORDERS),
         Preset::Text("ascending"),
         "Sort direction.",
+    ),
+    (
+        "sort.keep_scroll",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Keep the scroll position when a click on a column header sorts the list. When off, the list is sorted without holding its place.",
     ),
     (
         "cache.max_folders",
@@ -284,6 +296,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Show the Devices section in the sidebar.",
     ),
     (
+        "sidebar.drag_to_pin",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Pin folders by dragging them onto Pinned, and change the order of pinned folders by dragging them in the sidebar. When off, a folder dropped on a pinned folder is copied or moved into it, as on any other place.",
+    ),
+    (
         "history.enabled",
         Kind::Bool,
         Preset::Bool(true),
@@ -300,6 +318,24 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         Kind::Text,
         Preset::Text(""),
         "Terminal that Open in terminal starts in the folder, with any arguments it needs, like \"foot\" or \"kitty --single-instance\". Empty or \"auto\" picks one: $TERMINAL, then xdg-terminal-exec, then the first common terminal found.",
+    ),
+    (
+        "terminal.menu",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Show Open in terminal when you right-click empty space in a folder or a single local folder. Its key works either way.",
+    ),
+    (
+        "network.auto_connect",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Connect at once to a typed server address that is not connected yet, then open it. When off, the tab says the location is not mounted.",
+    ),
+    (
+        "network.own_dialogs",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Ask for server passwords and new host keys in Raf's own dialogs. When off, GTK's standard dialogs ask instead.",
     ),
     (
         "service.renderer",
@@ -517,7 +553,10 @@ impl Setting {
             Kind::Choice(choices) => choice_list(choices),
             Kind::Text => "a string".to_string(),
             Kind::Colour => "a colour such as \"#e5ae52\"".to_string(),
-            Kind::Keys => "a key such as \"<Control>t\", or a list of keys; [] unbinds".to_string(),
+            Kind::Keys => {
+                "a key such as \"<Control>t\", or a list of keys; \"\" or [] means no shortcut"
+                    .to_string()
+            }
             Kind::Order(names) => format!("a list of {}", choice_list(names)),
             Kind::Paths => "a list of folders, such as [\"~/Projects\"]".to_string(),
         }
@@ -554,6 +593,9 @@ impl Setting {
             (Kind::Colour, Raw::Text(value)) => theme::parse_colour(value)
                 .map(|colour| (Value::Text(colour), None))
                 .map_err(|problem| format!("{}: {problem}", self.key)),
+            (Kind::Keys, Raw::Text(value)) if value.trim().is_empty() => {
+                Ok((Value::List(Vec::new()), None))
+            }
             (Kind::Keys, Raw::Text(value)) => {
                 self.coerce(&Raw::List(vec![Raw::Text(value.clone())]))
             }
@@ -881,6 +923,13 @@ mod tests {
             reload.coerce(&Raw::List(Vec::new())),
             Ok((Value::List(Vec::new()), None))
         );
+        for empty in ["", "  "] {
+            assert_eq!(
+                reload.coerce(&text(empty)),
+                Ok((Value::List(Vec::new()), None))
+            );
+        }
+        assert!(reload.coerce(&Raw::List(vec![text("")])).is_err());
         assert!(
             reload
                 .coerce(&text("r"))

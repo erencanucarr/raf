@@ -1,10 +1,12 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use gtk::gio;
 use gtk::glib;
+use gtk::prelude::*;
 
 use super::renderer;
 use super::restart::RENDERER_MARKER;
@@ -38,6 +40,10 @@ fn words(text: &str) -> Option<Vec<OsString>> {
     glib::shell_parse_argv(text)
         .ok()
         .filter(|words| !words.is_empty())
+}
+
+pub fn local_folder(location: &gio::File) -> Option<PathBuf> {
+    location.path().filter(|_| location.has_uri_scheme("file"))
 }
 
 pub fn is_automatic(setting: &str) -> bool {

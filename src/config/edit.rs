@@ -292,14 +292,23 @@ mod tests {
             .unwrap(),
             "[\"F5\", \"<Control><Shift>r\"]"
         );
-        assert_eq!(
-            get(
-                &set("", "keys.new_window", "[]").unwrap().text,
-                "keys.new_window"
-            )
-            .unwrap(),
-            "[]"
-        );
+        for cleared in ["[]", "", "\"\""] {
+            assert_eq!(
+                get(
+                    &set(
+                        "[keys]\nnew_window = \"<Control>n\"\n",
+                        "keys.new_window",
+                        cleared
+                    )
+                    .unwrap()
+                    .text,
+                    "keys.new_window"
+                )
+                .unwrap(),
+                "[]",
+                "{cleared}"
+            );
+        }
     }
 
     #[test]

@@ -525,7 +525,18 @@ impl Window {
                 }
             })
             .build();
-        self.window.add_action_entries([open_in_tab]);
+        let weak = Rc::downgrade(self);
+        let open_terminal_in = gio::ActionEntry::builder("open-terminal-in")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |_, _, parameter| {
+                let uri = parameter.and_then(|value| value.get::<String>());
+                if let (Some(window), Some(uri)) = (weak.upgrade(), uri) {
+                    window.open_terminal_in(&gio::File::for_uri(&uri));
+                }
+            })
+            .build();
+        self.window
+            .add_action_entries([open_in_tab, open_terminal_in]);
         self.window.add_action_entries([
             self.tab_action("go-back", Tab::go_back),
             self.tab_action("go-forward", Tab::go_forward),
@@ -848,11 +859,13 @@ impl Window {
     }
 
     fn open_terminal(&self) {
-        let Some(tab) = self.current_tab() else {
-            return;
-        };
-        let location = tab.location();
-        let Some(folder) = location.path().filter(|_| location.has_uri_scheme("file")) else {
+        if let Some(tab) = self.current_tab() {
+            self.open_terminal_in(&tab.location());
+        }
+    }
+
+    fn open_terminal_in(&self, location: &gio::File) {
+        let Some(folder) = terminal::local_folder(location) else {
             self.status
                 .set_text(tr("Only local folders can be opened in a terminal"));
             return;
@@ -1305,7 +1318,11 @@ impl Window {
         if let Some(mount) = volume.get_mount() {
             return self.open_in(&mount.root(), new_tab);
         }
-        let attempt = Attempt::start(&self.window, MOUNT_TIMEOUT);
+        let attempt = Attempt::start(
+            &self.window,
+            MOUNT_TIMEOUT,
+            self.runtime.config().network.own_dialogs,
+        );
         let (operation, cancellable) = (attempt.operation.clone(), attempt.cancellable.clone());
         let weak = Rc::downgrade(self);
         let mounted = volume.clone();
@@ -1347,7 +1364,11 @@ impl Window {
                 &unsupported.shown,
             );
         }
-        let attempt = Attempt::start(&self.window, MOUNT_TIMEOUT);
+        let attempt = Attempt::start(
+            &self.window,
+            MOUNT_TIMEOUT,
+            self.runtime.config().network.own_dialogs,
+        );
         let (operation, cancellable) = (attempt.operation.clone(), attempt.cancellable.clone());
         let weak = Rc::downgrade(self);
         let target = location.clone();

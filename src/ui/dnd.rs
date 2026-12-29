@@ -29,6 +29,7 @@ type Watcher = Box<dyn Fn(bool) -> bool>;
 thread_local! {
     static DRAGGING: RefCell<Option<LocalDrag>> = const { RefCell::new(None) };
     static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
+    static PINS_BY_DRAG: Cell<bool> = const { Cell::new(true) };
 }
 
 fn local_drag<T>(drop: Option<gdk::Drop>, read: impl FnOnce(&LocalDrag) -> T) -> Option<T> {
@@ -55,6 +56,14 @@ fn local_folders(target: &gtk::DropTarget) -> Option<Vec<gio::File>> {
         (local.folders && !local.files.is_empty()).then(|| local.files.clone())
     })
     .flatten()
+}
+
+pub fn set_pins_by_drag(allowed: bool) {
+    PINS_BY_DRAG.set(allowed);
+}
+
+pub fn pins_by_drag() -> bool {
+    PINS_BY_DRAG.get()
 }
 
 pub fn watch_folder_drags(watch: impl Fn(bool) -> bool + 'static) {
@@ -345,6 +354,9 @@ fn may_drop(files: &[gio::File], folder: &gio::File) -> bool {
 }
 
 fn pin_side(target: &gtk::DropTarget, site: &Site, y: f64) -> Option<bool> {
+    if !pins_by_drag() {
+        return None;
+    }
     let edge = site.edge.as_ref()?;
     local_folders(target)?;
     (edge.side)(y)
@@ -370,7 +382,7 @@ pub fn pin_target(pin: Rc<dyn Fn(Vec<gio::File>)>) -> gtk::DropTarget {
         gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK,
     );
     target.connect_accept(|_, drop| {
-        local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false)
+        pins_by_drag() && local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false)
     });
     let light = |target: &gtk::DropTarget, on: bool| {
         if let Some(widget) = target.widget() {
@@ -446,7 +458,7 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
             return false;
         }
         let folders = local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false);
-        if accepting.edge.is_some() && folders {
+        if accepting.edge.is_some() && folders && pins_by_drag() {
             return true;
         }
         match (accepting.resolve)() {

@@ -70,10 +70,12 @@ restart for it.
 | `view.show_hidden` | boolean | `false` | Show hidden files |
 | `view.folders_first` | boolean | `true` | List folders before files |
 | `view.thumbnails` | boolean | `true` | Show a small picture of images, videos and PDFs in place of their icon; folders on other computers always show icons |
+| `view.wheel_zoom` | boolean | `true` | <kbd>Ctrl</kbd> and the mouse wheel over a folder change the icon size, saved to `view.list_icon_size` or `view.grid_icon_size` once the wheel stops; off, they do nothing special |
 | `view.list_icon_size` | 12 to 64 | `20`, compact `16` | Pixels; the default follows `view.density` |
 | `view.grid_icon_size` | 24 to 256 | `64`, compact `48` | Pixels; the default follows `view.density` |
 | `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | |
 | `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | |
+| `sort.keep_scroll` | boolean | `true` | Keep the scroll position when a click on a column header sorts the list; off, the list is sorted without holding its place |
 | `cache.max_folders` | 1 to 512 | `24` | Folder listings kept in memory |
 | `cache.max_entries` | 1000 to 5000000 | `120000` | Entries kept in memory across those folders |
 | `window.width` | 320 to 7680 | `960` | Size of a new window |
@@ -97,18 +99,23 @@ restart for it.
 | `sidebar.trash` | boolean | `true` | Show the trash |
 | `sidebar.network` | boolean | `true` | Show the Network section |
 | `sidebar.devices` | boolean | `true` | Show the Devices section |
+| `sidebar.drag_to_pin` | boolean | `true` | Pin folders by dragging them onto Pinned, and reorder pinned folders by dragging them in the sidebar; off, a folder dropped on a pinned folder is copied or moved into it, as on any other place |
 | `sidebar.order` | list of names | the order above | Order of the places: `home`, `desktop`, `downloads`, `templates`, `public`, `documents`, `music`, `pictures`, `videos`, `bookmarks`, `trash`; names you leave out keep their place at the end |
 | `sidebar.pinned` | list of folders | `[]` | Folders pinned to the sidebar, as full paths, `~/...` or URIs. A folder that cannot be reached, such as one on a network share that is down, is hidden until it answers again |
 | `history.enabled` | boolean | `true` | Keep a history of file operations on disk; see [History](#history) |
 | `history.keep_days` | 1 to 90 | `7` | Days a finished operation stays in the history |
 | `terminal.command` | a command | `""` | Terminal that `open_terminal` (<kbd>F4</kbd>) and Open in terminal start in the folder, with any arguments, like `"foot"` or `"kitty --single-instance"`. Empty or `"auto"` picks one; see [Terminal](#terminal) |
+| `terminal.menu` | boolean | `true` | Show Open in terminal when you right-click empty space in a folder or a single local folder; off, the item is hidden and the `open_terminal` key still works |
+| `network.auto_connect` | boolean | `true` | Connect at once to a typed server address that is not connected yet, then open it; off, the tab says the location is not mounted |
+| `network.own_dialogs` | boolean | `true` | Ask for server passwords and new host keys in Raf's own dialogs; off, GTK's standard dialogs ask instead |
 | `service.renderer` | `"cairo"`, `"gl"`, `"vulkan"`, `"auto"` | `"cairo"` | What GTK draws with; see [Renderer](#renderer) |
 | `service.stay_running` | boolean | `true` | Keep running after the last window closes. Off, Raf quits when its last window closes, once no copy or move runs and nothing it copied is on the clipboard. A service started with the session, by D-Bus or by `raf daemon` always stays |
 
 ## Terminal
 
 <kbd>F4</kbd>, or Open in terminal when you right-click empty space in a folder, starts a
-terminal in the folder you are looking at. Only local folders can be opened this way.
+terminal in the folder you are looking at; Open in terminal on a single folder starts it
+in that folder. `terminal.menu = false` hides the menu item. Only local folders can be opened this way.
 With `terminal.command` empty or `"auto"`, Raf takes `$TERMINAL` if it names a program
 it can find, then `xdg-terminal-exec`, then the first of foot, kitty, Alacritty,
 WezTerm, Ghostty, Konsole, GNOME Terminal, Console (`kgx`), Ptyxis, Xfce Terminal,
@@ -247,7 +254,8 @@ English and Turkish; [TRANSLATING.md](TRANSLATING.md) explains how to add a lang
 
 ## Keys
 
-Each action takes one key or a list of keys; `[]` unbinds it. A key is written as
+Each action takes one key or a list of keys; `""` or `[]` leaves it without a shortcut,
+as does the clear button next to it in Preferences under Shortcuts. A key is written as
 modifiers in angle brackets followed by a key name: `"<Control>t"`,
 `"<Control><Shift>Tab"`, `"<Alt>Left"`, `"F5"`. The modifiers are `<Control>`,
 `<Shift>`, `<Alt>`, `<Super>` and `<Meta>`; `<Ctrl>` and `<Primary>` are accepted for
@@ -258,7 +266,7 @@ plain letters jump to a name in the list.
 [keys]
 reload = "F5"
 new_tab = ["<Control>t", "<Control><Shift>n"]
-toggle_hidden = []
+toggle_hidden = ""
 ```
 
 | Action | Default |

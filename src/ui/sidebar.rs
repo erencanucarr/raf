@@ -110,7 +110,13 @@ fn pinned_row(
         return;
     };
     made.add_controller(drops(target, Some(pin_edge(made, folder, pin))));
-    reorder::reorderable(made, "sidebar", folder.uri().to_string(), on_move);
+    reorder::reorderable_when(
+        made,
+        "sidebar",
+        folder.uri().to_string(),
+        on_move,
+        dnd::pins_by_drag,
+    );
 }
 
 fn target_at(store: &gio::ListStore, index: i32) -> Option<Target> {
@@ -284,7 +290,7 @@ impl Sidebar {
                     let Some(heading) = dragged_heading.upgrade() else {
                         return false;
                     };
-                    heading.set_visible(dragging || pins.n_items() > 0);
+                    heading.set_visible(dragging && dnd::pins_by_drag() || pins.n_items() > 0);
                     true
                 });
                 let weak_heading = head.downgrade();

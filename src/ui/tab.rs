@@ -23,6 +23,7 @@ use crate::operations::tools::{self, ARCHIVES, Source};
 use crate::operations::{self, Kind, Report, Request};
 use crate::places::mounting::{Attempt, MOUNT_TIMEOUT, Outcome, outcome_of};
 use crate::service::runtime::Runtime;
+use crate::service::terminal;
 use crate::ui::archive;
 use crate::ui::clipboard;
 use crate::ui::dnd::{self, Destination, Site};
@@ -290,6 +291,9 @@ impl Tab {
             };
             gesture.set_state(gtk::EventSequenceState::Claimed);
             tab.selection.unselect_all();
+            if widget.root().and_then(|root| root.focus()).is_none() {
+                tab.request_focus();
+            }
             let popover = gtk::Popover::new();
             popover.add_css_class("raf-drop-menu");
             popover.set_has_arrow(false);
@@ -328,7 +332,9 @@ impl Tab {
             });
             let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
             column.append(&paste);
-            column.append(&terminal);
+            if tab.runtime.config().terminal.menu {
+                column.append(&terminal);
+            }
             popover.set_child(Some(&column));
             popover.connect_closed(|popover| {
                 let popover = popover.clone();
@@ -430,6 +436,19 @@ impl Tab {
                     }
                 }),
             );
+            if self.runtime.config().terminal.menu && terminal::local_folder(folder).is_some() {
+                let uri = folder.uri().to_string();
+                let source = widget.downgrade();
+                add(
+                    tr("Open in terminal"),
+                    Box::new(move || {
+                        if let Some(widget) = source.upgrade() {
+                            let _ = widget
+                                .activate_action("win.open-terminal-in", Some(&uri.to_variant()));
+                        }
+                    }),
+                );
+            }
         }
         if only_folders {
             let all_pinned = folders
@@ -884,9 +903,10 @@ impl Tab {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |scroll, _, dy| {
-                if !scroll
-                    .current_event_state()
-                    .contains(gdk::ModifierType::CONTROL_MASK)
+                if !tab.runtime.config().view.wheel_zoom
+                    || !scroll
+                        .current_event_state()
+                        .contains(gdk::ModifierType::CONTROL_MASK)
                 {
                     return glib::Propagation::Proceed;
                 }
@@ -1187,14 +1207,22 @@ impl Tab {
         let Some(folder) = self.folder() else {
             return;
         };
-        if !folder.needs_mount() || self.connect_tried.get() || self.is_connecting() {
+        if !self.runtime.config().network.auto_connect
+            || !folder.needs_mount()
+            || self.connect_tried.get()
+            || self.is_connecting()
+        {
             return;
         }
         let Some(window) = self.parent_window() else {
             return;
         };
         self.connect_tried.set(true);
-        let attempt = Attempt::start(&window, MOUNT_TIMEOUT);
+        let attempt = Attempt::start(
+            &window,
+            MOUNT_TIMEOUT,
+            self.runtime.config().network.own_dialogs,
+        );
         let (operation, cancellable) = (attempt.operation.clone(), attempt.cancellable.clone());
         self.connection.replace(Some(cancellable.clone()));
         let tab = Rc::downgrade(self);
@@ -1444,6 +1472,9 @@ impl Tab {
         if spec != self.model.sort_spec() {
             self.reconfigure(spec, self.model.show_hidden());
             self.request_focus();
+            if !self.runtime.config().sort.keep_scroll {
+                return;
+            }
             let view = &self.column_view;
             if let Some(adjustment) = view.vadjustment() {
                 let value = adjustment.value();

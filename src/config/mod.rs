@@ -59,6 +59,7 @@ pub struct ViewConfig {
     pub show_hidden: bool,
     pub folders_first: bool,
     pub thumbnails: bool,
+    pub wheel_zoom: bool,
     pub list_icon_size: i32,
     pub grid_icon_size: i32,
 }
@@ -98,6 +99,7 @@ impl MotionConfig {
 pub struct SortConfig {
     pub by: SortKey,
     pub order: SortOrder,
+    pub keep_scroll: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -150,6 +152,7 @@ pub struct SidebarConfig {
     pub hidden: Vec<&'static str>,
     pub order: Vec<&'static str>,
     pub pinned: Vec<String>,
+    pub drag_to_pin: bool,
 }
 
 impl SidebarConfig {
@@ -173,6 +176,13 @@ pub struct HistoryConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalConfig {
     pub command: String,
+    pub menu: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NetworkConfig {
+    pub auto_connect: bool,
+    pub own_dialogs: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,6 +204,7 @@ pub struct Config {
     pub service: ServiceConfig,
     pub history: HistoryConfig,
     pub terminal: TerminalConfig,
+    pub network: NetworkConfig,
     pub keys: Vec<KeyBinding>,
     pub theme: Theme,
 }
@@ -295,12 +306,14 @@ impl Config {
                 show_hidden: read.flag("view.show_hidden"),
                 folders_first: read.flag("view.folders_first"),
                 thumbnails: read.flag("view.thumbnails"),
+                wheel_zoom: read.flag("view.wheel_zoom"),
                 list_icon_size: read.pixels("view.list_icon_size"),
                 grid_icon_size: read.pixels("view.grid_icon_size"),
             },
             sort: SortConfig {
                 by: SortKey::from_name(read.text("sort.by")),
                 order: SortOrder::from_name(read.text("sort.order")),
+                keep_scroll: read.flag("sort.keep_scroll"),
             },
             cache: CacheConfig {
                 max_folders: read.count("cache.max_folders"),
@@ -333,6 +346,7 @@ impl Config {
                     .filter_map(|name| PLACE_ENTRIES.iter().find(|entry| *entry == name).copied())
                     .collect(),
                 pinned: read.list("sidebar.pinned"),
+                drag_to_pin: read.flag("sidebar.drag_to_pin"),
             },
             service: ServiceConfig {
                 renderer: Renderer::from_name(read.text("service.renderer")),
@@ -344,6 +358,11 @@ impl Config {
             },
             terminal: TerminalConfig {
                 command: read.text("terminal.command").to_string(),
+                menu: read.flag("terminal.menu"),
+            },
+            network: NetworkConfig {
+                auto_connect: read.flag("network.auto_connect"),
+                own_dialogs: read.flag("network.own_dialogs"),
             },
             keys: keys::ACTIONS
                 .iter()
@@ -624,6 +643,48 @@ mod tests {
         let (calm, _) = Config::read("[motion]\ntransitions = false\nscrolling = false\n");
         assert!(!calm.motion.selection && !calm.motion.scrolling);
         assert!(calm.motion.css().contains("*:not(row)"));
+    }
+
+    #[test]
+    fn newer_features_are_on_until_turned_off() {
+        let config = Config::default();
+        assert!(config.view.wheel_zoom);
+        assert!(config.sort.keep_scroll);
+        assert!(config.sidebar.drag_to_pin);
+        assert!(config.terminal.menu);
+        assert_eq!(
+            config.network,
+            NetworkConfig {
+                auto_connect: true,
+                own_dialogs: true,
+            }
+        );
+        let (off, diagnostics) = Config::read(
+            "[view]\nwheel_zoom = false\n[sort]\nkeep_scroll = false\n[sidebar]\ndrag_to_pin = false\n[terminal]\nmenu = false\n[network]\nauto_connect = false\nown_dialogs = false\n",
+        );
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(!off.view.wheel_zoom);
+        assert!(!off.sort.keep_scroll);
+        assert!(!off.sidebar.drag_to_pin);
+        assert!(!off.terminal.menu);
+        assert!(!off.network.auto_connect && !off.network.own_dialogs);
+        assert_eq!(off.sort_spec(), config.sort_spec());
+    }
+
+    #[test]
+    fn an_empty_key_means_no_shortcut() {
+        let (config, diagnostics) = Config::read("[keys]\nopen_terminal = \"\"\nreload = \"F5\"\n");
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let binding = |action: &str| {
+            config
+                .keys
+                .iter()
+                .find(|binding| binding.action == action)
+                .map(|binding| binding.accelerators.clone())
+        };
+        assert_eq!(binding("win.open-terminal"), Some(Vec::new()));
+        assert_eq!(binding("win.reload"), Some(vec!["F5".to_string()]));
+        assert_eq!(binding("win.new-tab"), Some(vec!["<Control>t".to_string()]));
     }
 
     #[test]

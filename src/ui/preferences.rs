@@ -76,11 +76,15 @@ const PAGES: &[PageSpec] = &[
                 noop("Icons"),
                 &[
                     "view.thumbnails",
+                    "view.wheel_zoom",
                     "view.list_icon_size",
                     "view.grid_icon_size",
                 ],
             ),
-            group(noop("Sorting"), &["sort.by", "sort.order"]),
+            group(
+                noop("Sorting"),
+                &["sort.by", "sort.order", "sort.keep_scroll"],
+            ),
         ],
     },
     PageSpec {
@@ -90,7 +94,10 @@ const PAGES: &[PageSpec] = &[
         summary: noop("What the sidebar shows, and how wide it is."),
         holds: |key| key.starts_with("sidebar."),
         groups: &[
-            group(noop("Sidebar"), &["sidebar.show", "sidebar.width"]),
+            group(
+                noop("Sidebar"),
+                &["sidebar.show", "sidebar.width", "sidebar.drag_to_pin"],
+            ),
             compact(
                 noop("Places"),
                 &[
@@ -164,7 +171,9 @@ const PAGES: &[PageSpec] = &[
         id: "keys",
         title: noop("Shortcuts"),
         icon: "preferences-desktop-keyboard-shortcuts-symbolic",
-        summary: noop("Separate several shortcuts with commas, like F5, <Control>r."),
+        summary: noop(
+            "Separate several shortcuts with commas, like F5, <Control>r. Clear one to leave the action without a shortcut.",
+        ),
         holds: |key| key.starts_with("keys."),
         groups: &[
             compact(
@@ -207,19 +216,24 @@ const PAGES: &[PageSpec] = &[
         id: "advanced",
         title: noop("Advanced"),
         icon: "preferences-other-symbolic",
-        summary: noop("Window size, caching, the terminal and drawing."),
+        summary: noop("Window size, caching, the terminal, network and drawing."),
         holds: |key| {
             key.starts_with("window.")
                 || key.starts_with("cache.")
                 || key.starts_with("service.")
                 || key.starts_with("history.")
                 || key.starts_with("terminal.")
+                || key.starts_with("network.")
         },
         groups: &[
             group(noop("New windows"), &["window.width", "window.height"]),
             group(noop("Cache"), &["cache.max_folders", "cache.max_entries"]),
             group(noop("History"), &["history.enabled", "history.keep_days"]),
-            group(noop("Terminal"), &["terminal.command"]),
+            group(noop("Terminal"), &["terminal.command", "terminal.menu"]),
+            group(
+                noop("Network"),
+                &["network.auto_connect", "network.own_dialogs"],
+            ),
             group(noop("Running"), &["service.stay_running"]),
             group(noop("Drawing"), &["service.renderer"]),
         ],
@@ -256,6 +270,12 @@ const TITLES: &[(&str, &str)] = &[
     ("motion.scrolling", noop("Smooth scrolling")),
     ("motion.transitions", noop("Animate pages and buttons")),
     ("terminal.command", noop("Terminal")),
+    ("terminal.menu", noop("Open in terminal in menus")),
+    ("view.wheel_zoom", noop("Zoom with Ctrl and the wheel")),
+    ("sort.keep_scroll", noop("Keep the scroll position")),
+    ("sidebar.drag_to_pin", noop("Pin by dragging")),
+    ("network.auto_connect", noop("Connect typed addresses")),
+    ("network.own_dialogs", noop("Raf's own sign-in dialogs")),
 ];
 
 const ICONS: &[(&str, &str)] = &[
@@ -511,6 +531,9 @@ fn control_for(setting: &Setting) -> Control {
             entry.set_width_chars(if setting.kind == Kind::Keys { 32 } else { 22 });
             if setting.kind == Kind::Keys {
                 entry.add_css_class("raf-pref-keys");
+                entry.set_placeholder_text(Some(tr("No shortcut")));
+                entry.set_secondary_icon_name(Some("edit-clear-symbolic"));
+                entry.set_secondary_icon_tooltip_text(Some(tr("Clear the shortcut")));
             } else {
                 entry.set_placeholder_text(Some(if setting.key == "terminal.command" {
                     tr("Automatic")
@@ -1486,6 +1509,13 @@ impl Preferences {
             Control::Entry(entry) => {
                 let on_enter = commit.clone();
                 entry.connect_activate(move |_| on_enter());
+                let on_clear = commit.clone();
+                entry.connect_icon_release(move |entry, position| {
+                    if position == gtk::EntryIconPosition::Secondary {
+                        entry.set_text("");
+                        on_clear();
+                    }
+                });
                 let focus = gtk::EventControllerFocus::new();
                 focus.connect_leave(move |_| commit());
                 entry.add_controller(focus);

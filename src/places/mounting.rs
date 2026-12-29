@@ -22,10 +22,12 @@ fn pause(timer: &Cell<Option<glib::SourceId>>) {
 }
 
 impl Attempt {
-    pub fn start(parent: &impl IsA<gtk::Window>, timeout: Duration) -> Self {
+    pub fn start(parent: &impl IsA<gtk::Window>, timeout: Duration, own_dialogs: bool) -> Self {
         let cancellable = gio::Cancellable::new();
         let operation = gtk::MountOperation::new(Some(parent));
-        crate::ui::mount_dialog::attach(&operation, parent.upcast_ref());
+        if own_dialogs {
+            crate::ui::mount_dialog::attach(&operation, parent.upcast_ref());
+        }
         let timer: Rc<Cell<Option<glib::SourceId>>> = Rc::default();
         let timed_out: Rc<Cell<bool>> = Rc::default();
         let id = glib::timeout_add_local_once(

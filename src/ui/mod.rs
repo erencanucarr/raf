@@ -4,7 +4,7 @@ mod bulk;
 mod clipboard;
 mod conflict;
 pub mod desktop;
-mod dnd;
+pub mod dnd;
 mod edit;
 mod history;
 mod icons;

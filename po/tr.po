@@ -122,8 +122,8 @@ msgid "Shortcuts"
 msgstr "Kısayollar"
 
 #: src/ui/preferences.rs
-msgid "Separate several shortcuts with commas, like F5, <Control>r."
-msgstr "Birden çok kısayolu virgülle ayırın, örneğin F5, <Control>r."
+msgid "Separate several shortcuts with commas, like F5, <Control>r. Clear one to leave the action without a shortcut."
+msgstr "Birden çok kısayolu virgülle ayırın, örneğin F5, <Control>r. Bir eylemi kısayolsuz bırakmak için kısayolunu temizleyin."
 
 #: src/ui/preferences.rs
 msgid "Windows and tabs"
@@ -138,8 +138,40 @@ msgid "Advanced"
 msgstr "Gelişmiş"
 
 #: src/ui/preferences.rs
-msgid "Window size, caching, the terminal and drawing."
-msgstr "Pencere boyutu, önbellek, terminal ve çizim."
+msgid "Open in terminal in menus"
+msgstr "Menülerde Terminalde aç"
+
+#: src/ui/preferences.rs
+msgid "Zoom with Ctrl and the wheel"
+msgstr "Ctrl ve tekerlekle yakınlaştır"
+
+#: src/ui/preferences.rs
+msgid "Keep the scroll position"
+msgstr "Kaydırma konumunu koru"
+
+#: src/ui/preferences.rs
+msgid "Pin by dragging"
+msgstr "Sürükleyerek sabitle"
+
+#: src/ui/preferences.rs
+msgid "Connect typed addresses"
+msgstr "Yazılan adreslere bağlan"
+
+#: src/ui/preferences.rs
+msgid "Raf's own sign-in dialogs"
+msgstr "Raf'ın kendi oturum açma pencereleri"
+
+#: src/ui/preferences.rs
+msgid "No shortcut"
+msgstr "Kısayol yok"
+
+#: src/ui/preferences.rs
+msgid "Clear the shortcut"
+msgstr "Kısayolu temizle"
+
+#: src/ui/preferences.rs
+msgid "Window size, caching, the terminal, network and drawing."
+msgstr "Pencere boyutu, önbellek, terminal, ağ ve çizim."
 
 #: src/ui/preferences.rs
 msgid "New windows"
@@ -1391,6 +1423,30 @@ msgstr "{program} başlatılamadı: {reason}"
 #: src/config/settings.rs
 msgid "Terminal that Open in terminal starts in the folder, with any arguments it needs, like \"foot\" or \"kitty --single-instance\". Empty or \"auto\" picks one: $TERMINAL, then xdg-terminal-exec, then the first common terminal found."
 msgstr "Terminalde aç'ın klasörde başlattığı terminal, gereken argümanlarıyla birlikte; örneğin \"foot\" ya da \"kitty --single-instance\". Boş ya da \"auto\" olunca biri seçilir: önce $TERMINAL, sonra xdg-terminal-exec, sonra bulunan ilk yaygın terminal."
+
+#: src/config/settings.rs
+msgid "Change the icon size by holding Ctrl and turning the mouse wheel over a folder. When off, Ctrl and the wheel do nothing special."
+msgstr "Bir klasörün üzerinde Ctrl basılıyken fare tekerleğini çevirerek simge boyutunu değiştirir. Kapalıyken Ctrl ve tekerlek özel bir şey yapmaz."
+
+#: src/config/settings.rs
+msgid "Keep the scroll position when a click on a column header sorts the list. When off, the list is sorted without holding its place."
+msgstr "Bir sütun başlığına tıklayarak liste sıralandığında kaydırma konumunu korur. Kapalıyken liste, konumu tutulmadan sıralanır."
+
+#: src/config/settings.rs
+msgid "Pin folders by dragging them onto Pinned, and change the order of pinned folders by dragging them in the sidebar. When off, a folder dropped on a pinned folder is copied or moved into it, as on any other place."
+msgstr "Klasörleri Sabitlenenler'e sürükleyerek sabitler, sabitlenmiş klasörlerin sırasını da kenar çubuğunda sürükleyerek değiştirmenizi sağlar. Kapalıyken sabitlenmiş bir klasörün üzerine bırakılan klasör, diğer yerlerde olduğu gibi onun içine kopyalanır ya da taşınır."
+
+#: src/config/settings.rs
+msgid "Show Open in terminal when you right-click empty space in a folder or a single local folder. Its key works either way."
+msgstr "Bir klasördeki boş alana ya da tek bir yerel klasöre sağ tıkladığınızda Terminalde aç'ı gösterir. Kısayol tuşu her iki durumda da çalışır."
+
+#: src/config/settings.rs
+msgid "Connect at once to a typed server address that is not connected yet, then open it. When off, the tab says the location is not mounted."
+msgstr "Yazılan ve henüz bağlanılmamış bir sunucu adresine hemen bağlanır, ardından onu açar. Kapalıyken sekme, konumun bağlı olmadığını söyler."
+
+#: src/config/settings.rs
+msgid "Ask for server passwords and new host keys in Raf's own dialogs. When off, GTK's standard dialogs ask instead."
+msgstr "Sunucu parolalarını ve yeni ana makine anahtarlarını Raf'ın kendi pencereleriyle sorar. Kapalıyken bunları GTK'nın standart pencereleri sorar."
 
 #: src/config/settings.rs
 msgid "Open terminal"
