@@ -10,6 +10,7 @@ mod icons;
 pub mod location;
 pub mod motion;
 pub mod mount_dialog;
+pub mod picker;
 mod pins;
 pub mod preferences;
 mod preview;

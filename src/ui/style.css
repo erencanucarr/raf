@@ -239,6 +239,17 @@ rubberband {
   padding: 4px 12px 4px 20px;
 }
 
+.raf-picker-bar {
+  background-color: var(--raf-panel);
+  border-top: 1px solid var(--raf-rule);
+  color: var(--raf-text);
+  padding: 10px 12px 10px 20px;
+}
+
+.raf-picker-bar .raf-confirm-buttons {
+  margin-top: 0;
+}
+
 .raf-message {
   color: var(--raf-dim);
   padding: 24px;

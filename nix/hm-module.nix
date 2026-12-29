@@ -13,6 +13,7 @@ let
   busNames = [
     "dev.erencan.Raf"
     "org.freedesktop.FileManager1"
+    "org.freedesktop.impl.portal.desktop.raf"
   ];
 in
 {
@@ -86,6 +87,10 @@ in
           source = "${cfg.package}/share/dbus-1/services/${name}.service";
         }
       )
+      // {
+        "xdg-desktop-portal/portals/raf.portal".source =
+          "${cfg.package}/share/xdg-desktop-portal/portals/raf.portal";
+      }
     );
 
     systemd.user.services.raf = lib.mkIf cfg.service.enable {
