@@ -90,7 +90,7 @@ msgstr ""
 msgid "The passwords are not the same."
 msgstr ""
 
-#: src/ui/archive.rs src/ui/tab.rs
+#: src/ui/archive.rs src/ui/preferences.rs src/ui/tab.rs
 msgid "Compress"
 msgstr ""
 
@@ -823,6 +823,10 @@ msgid "Open in terminal in menus"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
+msgid "Name archives after their folder"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
 msgid "Zoom with Ctrl and the wheel"
 msgstr ""
 
@@ -1161,6 +1165,10 @@ msgstr ""
 
 #: src/ui/tab.rs
 msgid "Delete permanently…"
+msgstr ""
+
+#: src/ui/tab.rs
+msgid "Archive name"
 msgstr ""
 
 #: src/ui/tab.rs
@@ -1617,6 +1625,10 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Show Open in terminal when you right-click empty space in a folder or a single local folder. Its key works either way."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Name a new archive of several items after the folder they are in. When off, it is called Archive. A name typed in the Compress menu wins either way."
 msgstr ""
 
 #: src/config/settings.rs

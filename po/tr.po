@@ -1515,3 +1515,15 @@ msgstr "Etki alanı"
 #: src/ui/mount_dialog.rs
 msgid "Please confirm"
 msgstr "Onaylayın"
+
+#: src/ui/preferences.rs
+msgid "Name archives after their folder"
+msgstr "Arşivleri klasörlerinin adıyla adlandır"
+
+#: src/ui/tab.rs
+msgid "Archive name"
+msgstr "Arşiv adı"
+
+#: src/config/settings.rs
+msgid "Name a new archive of several items after the folder they are in. When off, it is called Archive. A name typed in the Compress menu wins either way."
+msgstr "Birden çok öğeden yapılan yeni arşive içinde bulundukları klasörün adını ver. Kapalıyken adı Arşiv olur. Sıkıştır menüsüne yazılan ad her durumda geçerlidir."

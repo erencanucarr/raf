@@ -174,6 +174,11 @@ pub struct HistoryConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompressConfig {
+    pub name_after_folder: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TerminalConfig {
     pub command: String,
     pub menu: bool,
@@ -204,6 +209,7 @@ pub struct Config {
     pub service: ServiceConfig,
     pub history: HistoryConfig,
     pub terminal: TerminalConfig,
+    pub compress: CompressConfig,
     pub network: NetworkConfig,
     pub keys: Vec<KeyBinding>,
     pub theme: Theme,
@@ -359,6 +365,9 @@ impl Config {
             terminal: TerminalConfig {
                 command: read.text("terminal.command").to_string(),
                 menu: read.flag("terminal.menu"),
+            },
+            compress: CompressConfig {
+                name_after_folder: read.flag("compress.name_after_folder"),
             },
             network: NetworkConfig {
                 auto_connect: read.flag("network.auto_connect"),

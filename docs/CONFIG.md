@@ -108,6 +108,7 @@ restart for it.
 | `terminal.menu` | boolean | `true` | Show Open in terminal when you right-click empty space in a folder or a single local folder; off, the item is hidden and the `open_terminal` key still works |
 | `network.auto_connect` | boolean | `true` | Connect at once to a typed server address that is not connected yet, then open it; off, the tab says the location is not mounted |
 | `network.own_dialogs` | boolean | `true` | Ask for server passwords and new host keys in Raf's own dialogs; off, GTK's standard dialogs ask instead |
+| `compress.name_after_folder` | boolean | `true` | Name a new archive of several items after the folder they are in; off, it is called `Archive`. A name typed in the Compress menu wins either way |
 | `service.renderer` | `"cairo"`, `"gl"`, `"vulkan"`, `"auto"` | `"cairo"` | What GTK draws with; see [Renderer](#renderer) |
 | `service.stay_running` | boolean | `true` | Keep running after the last window closes. Off, Raf quits when its last window closes, once no copy or move runs and nothing it copied is on the clipboard. A service started with the session, by D-Bus or by `raf daemon` always stays |
 

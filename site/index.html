@@ -429,7 +429,7 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
   <section id="compress" data-related="drag install">
     <h2>Compress and convert</h2>
     <p class="sub">Right-click files to pack them into an archive or turn them into another format. The result lands next to them and is selected.</p>
-    <p><b>Compress</b> opens a list of formats: <code>.zip</code>, <code>.tar</code>, <code>.tar.gz</code>, <code>.tar.bz2</code>, <code>.tar.xz</code>, <code>.tar.zst</code> and <code>.7z</code>. One file or folder gives an archive with its name; several give <code>Archive.zip</code>. <b>With a password…</b> makes an encrypted <code>.7z</code>, file names included, or an AES-256 <code>.zip</code>. The password goes to 7-Zip through a pipe, never on a command line other programs could read.</p>
+    <p><b>Compress</b> opens a list of formats: <code>.zip</code>, <code>.tar</code>, <code>.tar.gz</code>, <code>.tar.bz2</code>, <code>.tar.xz</code>, <code>.tar.zst</code> and <code>.7z</code>. The name field at the top of the list holds the archive name: type your own, or keep the one Raf offers. One file or folder gives an archive with its name; several are named after the folder they are in, or <code>Archive</code> with <a href="#cfg-compress-name_after_folder"><code>compress.name_after_folder</code></a> off. <kbd>Enter</kbd> in the name field makes the first format in the list. <b>With a password…</b> makes an encrypted <code>.7z</code>, file names included, or an AES-256 <code>.zip</code>. The password goes to 7-Zip through a pipe, never on a command line other programs could read.</p>
     <p><b>Convert…</b> shows for images, PDFs and office documents:</p>
     <div class="card"><table>
       <tr><th>Selected</th><th>Becomes</th></tr>
@@ -678,6 +678,10 @@ accent = "#88c0c8"</pre></div>
       <div class="cfg-head"><h3>Network</h3><span><code>[network]</code></span></div>
       <div class="setting" id="cfg-network-auto_connect"><div class="k"><code>network.auto_connect</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Connect at once to a typed server address that is not connected yet, then open it. When off, the tab says the location is not mounted, and the <b>+</b> button under Network connects it. See <a href="#tabs-location">Typing a location</a>. Also in Preferences under Advanced.</p></div></div>
       <div class="setting" id="cfg-network-own_dialogs"><div class="k"><code>network.own_dialogs</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Ask for server passwords and new host keys in Raf's own dialogs, in its colours. When off, GTK's standard dialogs ask instead. VeraCrypt volumes always use GTK's dialog. Also in Preferences under Advanced.</p></div></div>
+    </div>
+    <div class="cfg-group" id="cfg-compress">
+      <div class="cfg-head"><h3>Compress</h3><span><code>[compress]</code></span></div>
+      <div class="setting" id="cfg-compress-name_after_folder"><div class="k"><code>compress.name_after_folder</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Name a new archive of several items after the folder they are in. With <code>false</code>, it is called <code>Archive</code>. A name typed at the top of the Compress menu wins either way. Also in Preferences under Advanced.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-service">
       <div class="cfg-head"><h3>Service</h3><span><code>[service]</code></span></div>

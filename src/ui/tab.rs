@@ -541,14 +541,36 @@ impl Tab {
                 }
             });
             compress.append(&back);
-            compress.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-            let name = archive::archive_base(&chosen);
             let folder = self.folder_for(&files);
+            let name = archive::archive_base(
+                &chosen,
+                &folder,
+                self.runtime.config().compress.name_after_folder,
+            );
+            let naming = gtk::Entry::new();
+            naming.add_css_class("raf-archive-name");
+            naming.set_text(&name);
+            naming.set_placeholder_text(Some(&name));
+            naming.set_tooltip_text(Some(tr("Archive name")));
+            naming.update_property(&[gtk::accessible::Property::Label(tr("Archive name"))]);
+            compress.append(&naming);
+            compress.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let typed = {
+                let naming = naming.downgrade();
+                let name = name.clone();
+                Rc::new(move || {
+                    naming
+                        .upgrade()
+                        .map(|naming| archive::typed_archive_name(&naming.text(), &name))
+                        .unwrap_or_else(|| name.clone())
+                })
+            };
+            let mut first_format: Option<glib::WeakRef<gtk::Button>> = None;
             for format in ARCHIVES {
                 let weak = Rc::downgrade(self);
                 let files = files.clone();
                 let folder = folder.clone();
-                let name = name.clone();
+                let typed = typed.clone();
                 let available = tools::can_compress(format, false);
                 button_in(
                     &compress,
@@ -559,7 +581,7 @@ impl Tab {
                                 files.clone(),
                                 &folder,
                                 format,
-                                &name,
+                                &typed(),
                                 None,
                             ));
                         }
@@ -567,9 +589,23 @@ impl Tab {
                 );
                 if let Some(button) = compress.last_child() {
                     button.set_sensitive(available);
+                    if available && first_format.is_none() {
+                        first_format = button
+                            .downcast_ref::<gtk::Button>()
+                            .map(|button| button.downgrade());
+                    }
                 }
             }
             compress.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            if let Some(first) = first_format.and_then(|button| button.upgrade()) {
+                let first = first.downgrade();
+                naming.connect_activate(move |_| {
+                    if let Some(first) = first.upgrade() {
+                        first.emit_clicked();
+                    }
+                });
+            }
+            let password_name = typed.clone();
             let weak = Rc::downgrade(self);
             let protected = files.clone();
             let protected_folder = folder.clone();
@@ -582,7 +618,7 @@ impl Tab {
                         archive::ask_password(
                             tab.parent_window().as_ref(),
                             protected.clone(),
-                            name.clone(),
+                            password_name(),
                             protected_folder.clone(),
                             Rc::new(move |request| {
                                 if let Some(tab) = starter.upgrade() {
@@ -595,10 +631,14 @@ impl Tab {
             );
             pages.add_named(&compress, Some("compress"));
             let open = self.menu_link(tr("Compress"), "pan-end-symbolic", false);
+            let focusing = naming.downgrade();
             let opening = pages.downgrade();
             open.connect_clicked(move |_| {
                 if let Some(pages) = opening.upgrade() {
                     pages.set_visible_child_name("compress");
+                }
+                if let Some(naming) = focusing.upgrade() {
+                    naming.grab_focus();
                 }
             });
             column.append(&open);

@@ -224,6 +224,7 @@ const PAGES: &[PageSpec] = &[
                 || key.starts_with("history.")
                 || key.starts_with("terminal.")
                 || key.starts_with("network.")
+                || key.starts_with("compress.")
         },
         groups: &[
             group(noop("New windows"), &["window.width", "window.height"]),
@@ -234,6 +235,7 @@ const PAGES: &[PageSpec] = &[
                 noop("Network"),
                 &["network.auto_connect", "network.own_dialogs"],
             ),
+            group(noop("Compress"), &["compress.name_after_folder"]),
             group(noop("Running"), &["service.stay_running"]),
             group(noop("Drawing"), &["service.renderer"]),
         ],
@@ -271,6 +273,10 @@ const TITLES: &[(&str, &str)] = &[
     ("motion.transitions", noop("Animate pages and buttons")),
     ("terminal.command", noop("Terminal")),
     ("terminal.menu", noop("Open in terminal in menus")),
+    (
+        "compress.name_after_folder",
+        noop("Name archives after their folder"),
+    ),
     ("view.wheel_zoom", noop("Zoom with Ctrl and the wheel")),
     ("sort.keep_scroll", noop("Keep the scroll position")),
     ("sidebar.drag_to_pin", noop("Pin by dragging")),

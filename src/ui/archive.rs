@@ -70,7 +70,11 @@ pub(super) fn buttons(content: &gtk::Box, window: &gtk::Window, action: &str) ->
     go
 }
 
-pub fn archive_base(chosen: &[(gio::File, bool)]) -> String {
+pub fn archive_base(
+    chosen: &[(gio::File, bool)],
+    folder: &gio::File,
+    after_folder: bool,
+) -> String {
     let names: Vec<String> = chosen
         .iter()
         .filter_map(|(file, is_directory)| {
@@ -82,7 +86,19 @@ pub fn archive_base(chosen: &[(gio::File, bool)]) -> String {
             })
         })
         .collect();
-    tools::archive_name(&names, tr("Archive"))
+    let folder_name = folder
+        .basename()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| after_folder && !name.is_empty() && name != "/");
+    tools::archive_name(&names, folder_name.as_deref().unwrap_or(tr("Archive")))
+}
+
+pub fn typed_archive_name(typed: &str, fallback: &str) -> String {
+    let cleaned = typed.trim().replace('/', "-");
+    match cleaned.as_str() {
+        "" | "." | ".." => fallback.to_string(),
+        _ => cleaned,
+    }
 }
 
 pub fn ask_password(
@@ -342,6 +358,28 @@ pub fn ask_convert(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn several_items_take_the_name_of_their_folder() {
+        let photos = gio::File::for_path("/home/user/Holiday");
+        let one = [(photos.child("beach.jpg"), false)];
+        let two = [(photos.child("a.jpg"), false), (photos.child("trip"), true)];
+        assert_eq!(archive_base(&one, &photos, true), "beach");
+        assert_eq!(archive_base(&two, &photos, true), "Holiday");
+        assert_eq!(archive_base(&two, &photos, false), "Archive");
+        assert_eq!(
+            archive_base(&two, &gio::File::for_path("/"), true),
+            "Archive"
+        );
+    }
+
+    #[test]
+    fn a_typed_name_wins_unless_it_is_empty() {
+        assert_eq!(typed_archive_name("  Trip 2026 ", "Holiday"), "Trip 2026");
+        assert_eq!(typed_archive_name("a/b", "Holiday"), "a-b");
+        assert_eq!(typed_archive_name("   ", "Holiday"), "Holiday");
+        assert_eq!(typed_archive_name("..", "Holiday"), "Holiday");
+    }
 
     #[test]
     fn titles_and_outputs_name_the_result() {

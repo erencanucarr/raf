@@ -853,6 +853,33 @@ popover.raf-drop-menu button {
   min-width: 140px;
 }
 
+popover.raf-drop-menu button:focus-visible {
+  outline: 1px solid var(--raf-accent);
+  outline-offset: -1px;
+}
+
+popover.raf-drop-menu entry.raf-archive-name {
+  background-color: var(--raf-ground);
+  color: var(--raf-text);
+  caret-color: var(--raf-accent);
+  border: 1px solid var(--raf-edge);
+  border-radius: var(--raf-radius);
+  box-shadow: none;
+  outline: none;
+  min-height: 28px;
+  margin: 2px 4px;
+  padding: 0 8px;
+}
+
+popover.raf-drop-menu entry.raf-archive-name:focus-within {
+  border-color: var(--raf-accent);
+}
+
+popover.raf-drop-menu entry.raf-archive-name selection {
+  background-color: var(--raf-select-raised);
+  color: var(--raf-bright);
+}
+
 popover.raf-drop-menu button:hover {
   background-color: var(--raf-select);
 }

@@ -326,6 +326,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Show Open in terminal when you right-click empty space in a folder or a single local folder. Its key works either way.",
     ),
     (
+        "compress.name_after_folder",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Name a new archive of several items after the folder they are in. When off, it is called Archive. A name typed in the Compress menu wins either way.",
+    ),
+    (
         "network.auto_connect",
         Kind::Bool,
         Preset::Bool(true),
