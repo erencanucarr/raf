@@ -58,6 +58,7 @@ pub struct ViewConfig {
     pub typing: Typing,
     pub show_hidden: bool,
     pub folders_first: bool,
+    pub thumbnails: bool,
     pub list_icon_size: i32,
     pub grid_icon_size: i32,
 }
@@ -293,6 +294,7 @@ impl Config {
                 },
                 show_hidden: read.flag("view.show_hidden"),
                 folders_first: read.flag("view.folders_first"),
+                thumbnails: read.flag("view.thumbnails"),
                 list_icon_size: read.pixels("view.list_icon_size"),
                 grid_icon_size: read.pixels("view.grid_icon_size"),
             },

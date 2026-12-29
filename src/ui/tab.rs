@@ -1330,7 +1330,8 @@ impl Tab {
             self.set_view_mode(current.view.default);
         }
         let listing_changed = previous.sort_spec() != current.sort_spec()
-            || previous.view.show_hidden != current.view.show_hidden;
+            || previous.view.show_hidden != current.view.show_hidden
+            || previous.view.thumbnails != current.view.thumbnails;
         if listing_changed {
             let spec = current.sort_spec();
             self.reconfigure(spec, current.view.show_hidden);

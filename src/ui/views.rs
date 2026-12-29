@@ -186,13 +186,19 @@ fn set_child(item: &glib::Object, child: &impl IsA<gtk::Widget>) {
     }
 }
 
-fn bind_icon_and_name(item: &glib::Object, hooks: &ViewHooks) {
+fn bind_icon_and_name(item: &glib::Object, runtime: &Runtime, hooks: &ViewHooks) {
     let (Some(object), Some(cell)) = (entry_of(item), child_of(item)) else {
         return;
     };
     let entry = object.entry();
     if let Some(image) = cell.first_child().and_downcast::<gtk::Image>()
-        && !thumbnails::show(&image, entry, &hooks.location)
+        && !(runtime.config().view.thumbnails
+            && thumbnails::show(
+                &image,
+                entry,
+                object.place().map(|place| place.folder.clone()),
+                &hooks.location,
+            ))
     {
         image.set_from_gicon(&icon_for(entry.content_type()));
     }
@@ -229,8 +235,9 @@ fn name_factory(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::SignalList
         attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &cell);
     });
+    let bind_runtime = Rc::clone(runtime);
     let bind_hooks = Rc::clone(hooks);
-    factory.connect_bind(move |_, item| bind_icon_and_name(item, &bind_hooks));
+    factory.connect_bind(move |_, item| bind_icon_and_name(item, &bind_runtime, &bind_hooks));
     factory
 }
 
@@ -416,8 +423,9 @@ pub fn build_grid_view(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::Gri
         attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &cell);
     });
+    let bind_runtime = Rc::clone(runtime);
     let bind_hooks = Rc::clone(hooks);
-    factory.connect_bind(move |_, item| bind_icon_and_name(item, &bind_hooks));
+    factory.connect_bind(move |_, item| bind_icon_and_name(item, &bind_runtime, &bind_hooks));
     let view = gtk::GridView::new(None::<gtk::MultiSelection>, Some(factory));
     view.add_css_class("raf-grid");
     view.set_enable_rubberband(true);

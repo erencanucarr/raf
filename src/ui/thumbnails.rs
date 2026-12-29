@@ -210,7 +210,12 @@ impl Drop for Scratch {
     }
 }
 
-pub fn show(image: &gtk::Image, entry: &Entry, location: impl Fn() -> Option<gio::File>) -> bool {
+pub fn show(
+    image: &gtk::Image,
+    entry: &Entry,
+    folder: Option<gio::File>,
+    location: impl Fn() -> Option<gio::File>,
+) -> bool {
     let content_type = entry.content_type();
     if !matches!(
         kind_for(&content_type.name, entry.is_directory(), false),
@@ -218,7 +223,10 @@ pub fn show(image: &gtk::Image, entry: &Entry, location: impl Fn() -> Option<gio
     ) {
         return false;
     }
-    let Some(location) = location().filter(|location| location.is_native()) else {
+    let Some(location) = folder
+        .or_else(location)
+        .filter(|location| location.is_native() && !is_remote(location))
+    else {
         return false;
     };
     let source = Source {
@@ -228,6 +236,11 @@ pub fn show(image: &gtk::Image, entry: &Entry, location: impl Fn() -> Option<gio
     };
     image.set_paintable(Some(&Thumbnail::new(image, source)));
     true
+}
+
+fn is_remote(location: &gio::File) -> bool {
+    let mounts = glib::user_runtime_dir().join("gvfs");
+    location.path().is_some_and(|path| path.starts_with(mounts))
 }
 
 fn evict<T>(

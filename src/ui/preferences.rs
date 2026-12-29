@@ -74,7 +74,11 @@ const PAGES: &[PageSpec] = &[
             ),
             group(
                 noop("Icons"),
-                &["view.list_icon_size", "view.grid_icon_size"],
+                &[
+                    "view.thumbnails",
+                    "view.list_icon_size",
+                    "view.grid_icon_size",
+                ],
             ),
             group(noop("Sorting"), &["sort.by", "sort.order"]),
         ],
