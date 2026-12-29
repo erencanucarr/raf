@@ -9,7 +9,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::{Config, Typing, ViewMode};
+use crate::config::settings::{self, Kind as SettingKind};
+use crate::config::{Config, Typing, ViewMode, config_file, store};
 use crate::diagnostics::timing;
 use crate::folder::entry::Entry;
 use crate::folder::entry_list::{EntryListModel, Filter};
@@ -40,6 +41,9 @@ const GRID_PAGE: &str = "grid";
 const MESSAGE_PAGE: &str = "message";
 const CONNECTING_PAGE: &str = "connecting";
 const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
+const ZOOM_SAVE_DELAY: Duration = Duration::from_millis(1000);
+const LIST_ICON_SIZE: &str = "view.list_icon_size";
+const GRID_ICON_SIZE: &str = "view.grid_icon_size";
 
 struct Subscription {
     folder: Rc<Folder>,
@@ -103,6 +107,8 @@ pub struct Tab {
     connect_tried: Cell<bool>,
     connect_failure: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
+    zoom_save: RefCell<Option<glib::SourceId>>,
+    zoomed_keys: RefCell<Vec<&'static str>>,
     _live: crate::diagnostics::census::TabCount,
 }
 
@@ -199,11 +205,14 @@ impl Tab {
             connect_tried: Cell::new(false),
             connect_failure: RefCell::default(),
             changed: RefCell::default(),
+            zoom_save: RefCell::default(),
+            zoomed_keys: RefCell::default(),
         });
         this.replace(Rc::downgrade(&tab));
         tab.connect_list_signals();
         tab.connect_search_signals();
         tab.stack.add_controller(tab.empty_view_keys());
+        tab.stack.add_controller(tab.zoom_controller());
         tab.accept_drops();
         tab.set_view_mode(view_mode);
         tab.show_folder(location, Vec::new());
@@ -857,6 +866,77 @@ impl Tab {
             }
         ));
         keys
+    }
+
+    fn zoom_controller(self: &Rc<Self>) -> gtk::EventControllerScroll {
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
+        );
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |scroll, _, dy| {
+                if !scroll
+                    .current_event_state()
+                    .contains(gdk::ModifierType::CONTROL_MASK)
+                {
+                    return glib::Propagation::Proceed;
+                }
+                tab.zoom(-dy as i32);
+                glib::Propagation::Stop
+            }
+        ));
+        scroll
+    }
+
+    fn zoom(self: &Rc<Self>, steps: i32) {
+        let mut config = (*self.runtime.config()).clone();
+        let view_mode = self.view_mode.get();
+        let size = match view_mode {
+            ViewMode::List => &mut config.view.list_icon_size,
+            ViewMode::Grid => &mut config.view.grid_icon_size,
+        };
+        let (key, zoomed) = zoomed_icon_size(view_mode, *size, steps);
+        if zoomed == *size {
+            return;
+        }
+        *size = zoomed;
+        self.runtime.replace_config(config);
+        let _ = self.stack.activate_action("app.restyle", None);
+        {
+            let mut keys = self.zoomed_keys.borrow_mut();
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        let save = glib::timeout_add_local_once(
+            ZOOM_SAVE_DELAY,
+            glib::clone!(
+                #[strong(rename_to = tab)]
+                self,
+                move || tab.save_zoom()
+            ),
+        );
+        if let Some(earlier) = self.zoom_save.replace(Some(save)) {
+            earlier.remove();
+        }
+    }
+
+    fn save_zoom(&self) {
+        self.zoom_save.take();
+        let config = self.runtime.config();
+        for key in self.zoomed_keys.take() {
+            let size = match key {
+                LIST_ICON_SIZE => config.view.list_icon_size,
+                _ => config.view.grid_icon_size,
+            };
+            if let Err(problem) = store::set(&config_file(), key, &size.to_string()) {
+                self.show_notice(problem);
+            }
+        }
     }
 
     fn grid_view(self: &Rc<Self>) -> &gtk::GridView {
@@ -2041,5 +2121,52 @@ impl Drop for Tab {
             cancellable.cancel();
         }
         self.unsubscribe();
+    }
+}
+
+fn zoomed_icon_size(view_mode: ViewMode, size: i32, steps: i32) -> (&'static str, i32) {
+    let (key, step) = match view_mode {
+        ViewMode::List => (LIST_ICON_SIZE, 4),
+        ViewMode::Grid => (GRID_ICON_SIZE, 16),
+    };
+    let wanted = size.saturating_add(steps.saturating_mul(step));
+    let zoomed = match settings::find(key).map(|setting| setting.kind) {
+        Some(SettingKind::Int { min, max }) => wanted.clamp(min as i32, max as i32),
+        _ => wanted,
+    };
+    (key, zoomed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooming_steps_the_icon_size_of_the_view() {
+        assert_eq!(
+            zoomed_icon_size(ViewMode::List, 20, 1),
+            (LIST_ICON_SIZE, 24)
+        );
+        assert_eq!(
+            zoomed_icon_size(ViewMode::List, 20, -2),
+            (LIST_ICON_SIZE, 12)
+        );
+        assert_eq!(
+            zoomed_icon_size(ViewMode::Grid, 64, 1),
+            (GRID_ICON_SIZE, 80)
+        );
+        assert_eq!(
+            zoomed_icon_size(ViewMode::Grid, 64, -1),
+            (GRID_ICON_SIZE, 48)
+        );
+    }
+
+    #[test]
+    fn zooming_stays_inside_the_allowed_sizes() {
+        assert_eq!(zoomed_icon_size(ViewMode::List, 12, -1).1, 12);
+        assert_eq!(zoomed_icon_size(ViewMode::List, 64, 3).1, 64);
+        assert_eq!(zoomed_icon_size(ViewMode::Grid, 24, -1).1, 24);
+        assert_eq!(zoomed_icon_size(ViewMode::Grid, 250, 1).1, 256);
+        assert_eq!(zoomed_icon_size(ViewMode::Grid, 64, i32::MAX).1, 256);
     }
 }

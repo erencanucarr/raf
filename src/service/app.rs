@@ -207,8 +207,15 @@ impl Service {
                 }
             ))
             .build();
+        let restyle = gio::ActionEntry::builder("restyle")
+            .activate(glib::clone!(
+                #[weak(rename_to = service)]
+                self,
+                move |_: &gtk::Application, _, _| service.apply_theme()
+            ))
+            .build();
         self.application
-            .add_action_entries([new_window, quit, open_preferences, restart]);
+            .add_action_entries([new_window, quit, open_preferences, restart, restyle]);
         if census::is_requested() {
             let report = gio::ActionEntry::builder("census")
                 .activate(|_: &gtk::Application, _, _| {
