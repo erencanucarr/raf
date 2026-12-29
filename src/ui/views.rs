@@ -474,12 +474,13 @@ pub fn fit_columns(grid: &gtk::GridView, scroller: &gtk::ScrolledWindow) {
 }
 
 fn fit(grid: &gtk::GridView, width: f64) {
-    let mut widest = 0;
     let mut child = grid.first_child();
-    while let Some(widget) = child {
-        widest = widest.max(widget.measure(gtk::Orientation::Horizontal, -1).0);
+    while let Some(widget) = child.as_ref().filter(|widget| widget.css_name() != "child") {
         child = widget.next_sibling();
     }
+    let widest = child.map_or(0, |widget| {
+        widget.measure(gtk::Orientation::Horizontal, -1).0
+    });
     if widest <= 0 || width < 1.0 {
         return;
     }
