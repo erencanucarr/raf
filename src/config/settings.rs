@@ -290,6 +290,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Days that finished file operations stay in the history.",
     ),
     (
+        "terminal.command",
+        Kind::Text,
+        Preset::Text(""),
+        "Terminal that Open in terminal starts in the folder, with any arguments it needs, like \"foot\" or \"kitty --single-instance\". Empty or \"auto\" picks one: $TERMINAL, then xdg-terminal-exec, then the first common terminal found.",
+    ),
+    (
         "service.renderer",
         Kind::Choice(renderer::NAMES),
         Preset::Text("cairo"),

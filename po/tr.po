@@ -114,8 +114,8 @@ msgid "Advanced"
 msgstr "Gelişmiş"
 
 #: src/ui/preferences.rs
-msgid "Window size, caching and drawing."
-msgstr "Pencere boyutu, önbellek ve çizim."
+msgid "Window size, caching, the terminal and drawing."
+msgstr "Pencere boyutu, önbellek, terminal ve çizim."
 
 #: src/ui/preferences.rs
 msgid "New windows"
@@ -1304,3 +1304,39 @@ msgstr "Fare tekerleği bir klasörü ya da kenar çubuğunu kaydırırken akıc
 
 msgid "Fade and slide between pages, as in Preferences and in menus, and fade buttons and fields under the pointer. When off, they change at once."
 msgstr "Tercihler ve menülerdeki gibi sayfalar arasında solarak ve kayarak geçer, imlecin altındaki düğmeleri ve alanları yumuşakça değiştirir. Kapalıyken hepsi anında değişir."
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Terminal"
+msgstr "Terminal"
+
+#: src/ui/preferences.rs
+msgid "Automatic"
+msgstr "Otomatik"
+
+#: src/ui/tab.rs
+msgid "Open in terminal"
+msgstr "Terminalde aç"
+
+#: src/ui/window.rs
+msgid "Only local folders can be opened in a terminal"
+msgstr "Terminalde yalnızca yerel klasörler açılabilir"
+
+#: src/ui/window.rs
+msgid "terminal.command has a quote that is not closed"
+msgstr "terminal.command içinde kapatılmamış bir tırnak var"
+
+#: src/ui/window.rs
+msgid "No terminal found; choose one in Preferences under Advanced, or set terminal.command"
+msgstr "Terminal bulunamadı; Tercihler'de Gelişmiş altında birini seçin ya da terminal.command ayarını yapın"
+
+#: src/ui/window.rs
+msgid "Could not start {program}: {reason}"
+msgstr "{program} başlatılamadı: {reason}"
+
+#: src/config/settings.rs
+msgid "Terminal that Open in terminal starts in the folder, with any arguments it needs, like \"foot\" or \"kitty --single-instance\". Empty or \"auto\" picks one: $TERMINAL, then xdg-terminal-exec, then the first common terminal found."
+msgstr "Terminalde aç'ın klasörde başlattığı terminal, gereken argümanlarıyla birlikte; örneğin \"foot\" ya da \"kitty --single-instance\". Boş ya da \"auto\" olunca biri seçilir: önce $TERMINAL, sonra xdg-terminal-exec, sonra bulunan ilk yaygın terminal."
+
+#: src/config/settings.rs
+msgid "Open terminal"
+msgstr "Terminal aç"

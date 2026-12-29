@@ -222,7 +222,25 @@ impl Tab {
                     tab.paste();
                 }
             });
-            popover.set_child(Some(&paste));
+            let terminal = gtk::Button::with_label(tr("Open in terminal"));
+            terminal.set_has_frame(false);
+            if let Some(label) = terminal.child().and_downcast::<gtk::Label>() {
+                label.set_xalign(0.0);
+            }
+            let shown = popover.downgrade();
+            let source = widget.downgrade();
+            terminal.connect_clicked(move |_| {
+                if let Some(popover) = shown.upgrade() {
+                    popover.popdown();
+                }
+                if let Some(widget) = source.upgrade() {
+                    let _ = widget.activate_action("win.open-terminal", None);
+                }
+            });
+            let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            column.append(&paste);
+            column.append(&terminal);
+            popover.set_child(Some(&column));
             popover.connect_closed(|popover| {
                 let popover = popover.clone();
                 glib::idle_add_local_once(move || popover.unparent());

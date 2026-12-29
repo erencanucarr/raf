@@ -563,6 +563,7 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
         <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>edit the location</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>H</kbd></td><td>show or hide hidden files</td></tr>
         <tr><td><kbd>F9</kbd></td><td>show or hide the sidebar</td></tr>
+        <tr><td><kbd>F4</kbd></td><td>open a terminal in the folder</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td>preferences</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>1</kbd></td><td>list view</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>2</kbd></td><td>grid view</td></tr>
@@ -653,6 +654,10 @@ accent = "#88c0c8"</pre></div>
       <div class="setting" id="cfg-history-enabled"><div class="k"><code>history.enabled</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Keep a <a href="#drag-history">history of file operations</a> on disk, so any of them can be undone later, even after a restart. <code>false</code> writes nothing, deletes the file and hides the History button; <kbd>Ctrl</kbd> <kbd>Z</kbd> then undoes the last 20 steps of the running service.</p></div></div>
       <div class="setting" id="cfg-history-keep_days"><div class="k"><code>history.keep_days</code><span class="def">default <code>7</code></span><span class="vals">1 to 90</span></div><div class="d"><p>Days a finished operation stays in the history. It also never holds more than 200.</p></div></div>
     </div>
+    <div class="cfg-group" id="cfg-terminal">
+      <div class="cfg-head"><h3>Terminal</h3><span><code>[terminal]</code></span></div>
+      <div class="setting" id="cfg-terminal-command"><div class="k"><code>terminal.command</code><span class="def">default <code>""</code></span><span class="vals">a command</span></div><div class="d"><p>Terminal that <kbd>F4</kbd>, or Open in terminal on a right-click in empty space, starts in the folder you are looking at, with any arguments it needs, like <code>"foot"</code> or <code>"kitty --single-instance"</code>. Empty or <code>"auto"</code> takes <code>$TERMINAL</code> if it names a program Raf can find, then <code>xdg-terminal-exec</code>, then the first of foot, kitty, Alacritty, WezTerm, Ghostty, Konsole, GNOME Terminal, Console, Ptyxis, Xfce Terminal, Tilix, Terminator and xterm it finds. The terminal starts in the folder, and a bare name Raf knows also gets the flag for its starting folder. Only local folders open this way. Also in Preferences under Advanced.</p></div></div>
+    </div>
     <div class="cfg-group" id="cfg-service">
       <div class="cfg-head"><h3>Service</h3><span><code>[service]</code></span></div>
       <div class="setting" id="cfg-service-stay_running"><div class="k"><code>service.stay_running</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Keep Raf running after its last window closes, so the next window opens at once. With <code>false</code>, Raf quits when its last window closes, once no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by <code>raf daemon</code> always stays. See <a href="#service-without">Without the service</a>.</p></div></div>
@@ -711,6 +716,7 @@ toggle_hidden = []</pre></div></div>
         <tr><td><code>preferences</code></td><td><code>&lt;Control&gt;comma</code></td></tr>
         <tr><td><code>toggle_sidebar</code></td><td><code>F9</code></td></tr>
         <tr><td><code>split_view</code></td><td><code>F3</code></td></tr>
+        <tr><td><code>open_terminal</code></td><td><code>F4</code></td></tr>
         <tr><td><code>preview</code></td><td><code>space</code></td></tr>
         <tr><td><code>list_view</code></td><td><code>&lt;Control&gt;1</code></td></tr>
         <tr><td><code>grid_view</code></td><td><code>&lt;Control&gt;2</code></td></tr>

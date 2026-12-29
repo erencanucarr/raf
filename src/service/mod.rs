@@ -6,3 +6,4 @@ mod reload;
 pub mod renderer;
 mod restart;
 pub mod runtime;
+pub mod terminal;

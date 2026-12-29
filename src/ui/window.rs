@@ -14,6 +14,7 @@ use crate::operations::{Job, Kind, Report};
 use crate::places::Target;
 use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
 use crate::service::runtime::Runtime;
+use crate::service::terminal::{self, Choice};
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::pins;
@@ -544,6 +545,7 @@ impl Window {
                 }
             }),
             self.action("preview", |window| window.preview()),
+            self.action("open-terminal", |window| window.open_terminal()),
             self.action("toggle-sidebar", |window| {
                 let sidebar = window.sidebar.widget();
                 sidebar.set_visible(!sidebar.is_visible());
@@ -800,6 +802,54 @@ impl Window {
                 });
         if !started {
             self.status.set_text(tr("Nothing to undo"));
+        }
+    }
+
+    fn open_terminal(&self) {
+        let Some(tab) = self.current_tab() else {
+            return;
+        };
+        let location = tab.location();
+        let Some(folder) = location.path().filter(|_| location.has_uri_scheme("file")) else {
+            self.status
+                .set_text(tr("Only local folders can be opened in a terminal"));
+            return;
+        };
+        let setting = self.runtime.config().terminal.command.clone();
+        let from_environment = std::env::var("TERMINAL").ok();
+        let choice = terminal::resolve(&setting, from_environment.as_deref(), |name| {
+            glib::find_program_in_path(name).is_some()
+        });
+        let command = match choice {
+            Choice::Run(command) => command,
+            Choice::Unreadable => {
+                self.status
+                    .set_text(tr("terminal.command has a quote that is not closed"));
+                return;
+            }
+            Choice::Missing => {
+                self.status.set_text(tr(
+                    "No terminal found; choose one in Preferences under Advanced, or set terminal.command",
+                ));
+                return;
+            }
+        };
+        let display = WidgetExt::display(&self.window);
+        let token = (display.type_().name() == "GdkWaylandDisplay")
+            .then(|| {
+                display
+                    .app_launch_context()
+                    .startup_notify_id(None::<&gio::AppInfo>, &[])
+            })
+            .flatten();
+        if let Err(error) = terminal::open(&command, &folder, token.as_deref()) {
+            self.status.set_text(&fill(
+                tr("Could not start {program}: {reason}"),
+                &[
+                    ("program", &command[0].to_string_lossy()),
+                    ("reason", &error),
+                ],
+            ));
         }
     }
 

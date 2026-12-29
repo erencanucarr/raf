@@ -182,6 +182,7 @@ const PAGES: &[PageSpec] = &[
                     "keys.home",
                     "keys.reload",
                     "keys.edit_location",
+                    "keys.open_terminal",
                 ],
             ),
             compact(
@@ -200,17 +201,19 @@ const PAGES: &[PageSpec] = &[
         id: "advanced",
         title: noop("Advanced"),
         icon: "preferences-other-symbolic",
-        summary: noop("Window size, caching and drawing."),
+        summary: noop("Window size, caching, the terminal and drawing."),
         holds: |key| {
             key.starts_with("window.")
                 || key.starts_with("cache.")
                 || key.starts_with("service.")
                 || key.starts_with("history.")
+                || key.starts_with("terminal.")
         },
         groups: &[
             group(noop("New windows"), &["window.width", "window.height"]),
             group(noop("Cache"), &["cache.max_folders", "cache.max_entries"]),
             group(noop("History"), &["history.enabled", "history.keep_days"]),
+            group(noop("Terminal"), &["terminal.command"]),
             group(noop("Running"), &["service.stay_running"]),
             group(noop("Drawing"), &["service.renderer"]),
         ],
@@ -246,6 +249,7 @@ const TITLES: &[(&str, &str)] = &[
     ("motion.selection", noop("Animate the selection")),
     ("motion.scrolling", noop("Smooth scrolling")),
     ("motion.transitions", noop("Animate pages and buttons")),
+    ("terminal.command", noop("Terminal")),
 ];
 
 const ICONS: &[(&str, &str)] = &[
@@ -502,7 +506,11 @@ fn control_for(setting: &Setting) -> Control {
             if setting.kind == Kind::Keys {
                 entry.add_css_class("raf-pref-keys");
             } else {
-                entry.set_placeholder_text(Some(tr("Desktop font")));
+                entry.set_placeholder_text(Some(if setting.key == "terminal.command" {
+                    tr("Automatic")
+                } else {
+                    tr("Desktop font")
+                }));
             }
             Control::Entry(entry)
         }

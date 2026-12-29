@@ -170,6 +170,11 @@ pub struct HistoryConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TerminalConfig {
+    pub command: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyBinding {
     pub action: &'static str,
     pub accelerators: Vec<String>,
@@ -187,6 +192,7 @@ pub struct Config {
     pub sidebar: SidebarConfig,
     pub service: ServiceConfig,
     pub history: HistoryConfig,
+    pub terminal: TerminalConfig,
     pub keys: Vec<KeyBinding>,
     pub theme: Theme,
 }
@@ -333,6 +339,9 @@ impl Config {
             history: HistoryConfig {
                 enabled: read.flag("history.enabled"),
                 keep_days: read.number("history.keep_days"),
+            },
+            terminal: TerminalConfig {
+                command: read.text("terminal.command").to_string(),
             },
             keys: keys::ACTIONS
                 .iter()

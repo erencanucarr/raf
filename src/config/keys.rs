@@ -142,6 +142,12 @@ pub const ACTIONS: &[KeyAction] = &[
         "Split the tab into two panes, or close the pane you are not in.",
     ),
     key(
+        "open_terminal",
+        "win.open-terminal",
+        &["F4"],
+        "Open a terminal in the folder.",
+    ),
+    key(
         "preview",
         "win.preview",
         &["space"],
