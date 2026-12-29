@@ -8,6 +8,7 @@ mod edit;
 mod history;
 mod icons;
 pub mod location;
+pub mod motion;
 mod pins;
 pub mod preferences;
 mod preview;

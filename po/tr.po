@@ -62,8 +62,8 @@ msgid "Appearance"
 msgstr "Tema"
 
 #: src/ui/preferences.rs
-msgid "Theme, type and shape."
-msgstr "Tema, yazı ve biçim."
+msgid "Theme, type, shape and motion."
+msgstr "Tema, yazı, biçim ve hareket."
 
 #: src/ui/preferences.rs src/config/settings.rs
 msgid "Theme"
@@ -1283,3 +1283,24 @@ msgstr "Dosya işlemlerinin geçmişini diskte tutar; böylece herhangi biri son
 
 msgid "Days that finished file operations stay in the history."
 msgstr "Biten dosya işlemlerinin geçmişte kalacağı gün sayısı."
+
+msgid "Motion"
+msgstr "Hareket"
+
+msgid "Animate the selection"
+msgstr "Seçimi canlandır"
+
+msgid "Smooth scrolling"
+msgstr "Yumuşak kaydırma"
+
+msgid "Animate pages and buttons"
+msgstr "Sayfaları ve düğmeleri canlandır"
+
+msgid "Fade the highlight as the selection moves, for example with the arrow keys. When off, it moves at once."
+msgstr "Seçim, örneğin ok tuşlarıyla, hareket ederken vurguyu yumuşakça geçirir. Kapalıyken vurgu anında yer değiştirir."
+
+msgid "Glide when the mouse wheel scrolls a folder or the sidebar. When off, each turn of the wheel jumps at once."
+msgstr "Fare tekerleği bir klasörü ya da kenar çubuğunu kaydırırken akıcı biçimde kayar. Kapalıyken tekerleğin her dönüşü anında atlar."
+
+msgid "Fade and slide between pages, as in Preferences and in menus, and fade buttons and fields under the pointer. When off, they change at once."
+msgstr "Tercihler ve menülerdeki gibi sayfalar arasında solarak ve kayarak geçer, imlecin altındaki düğmeleri ve alanları yumuşakça değiştirir. Kapalıyken hepsi anında değişir."

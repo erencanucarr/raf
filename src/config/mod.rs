@@ -71,6 +71,28 @@ impl ViewConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MotionConfig {
+    pub selection: bool,
+    pub scrolling: bool,
+    pub transitions: bool,
+}
+
+impl MotionConfig {
+    pub fn css(&self) -> String {
+        let mut css = String::new();
+        if !self.selection {
+            css.push_str("row, row > cell, gridview > child, flowbox > flowboxchild {\n  transition: none;\n}\n");
+        }
+        if !self.transitions {
+            css.push_str(
+                "*:not(row):not(cell):not(child):not(flowboxchild) {\n  transition: none;\n}\n",
+            );
+        }
+        css
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SortConfig {
     pub by: SortKey,
@@ -161,6 +183,7 @@ pub struct Config {
     pub sort: SortConfig,
     pub cache: CacheConfig,
     pub window: WindowConfig,
+    pub motion: MotionConfig,
     pub sidebar: SidebarConfig,
     pub service: ServiceConfig,
     pub history: HistoryConfig,
@@ -283,6 +306,11 @@ impl Config {
                     "raf" => Titlebar::Raf,
                     _ => Titlebar::System,
                 },
+            },
+            motion: MotionConfig {
+                selection: read.flag("motion.selection"),
+                scrolling: read.flag("motion.scrolling"),
+                transitions: read.flag("motion.transitions"),
             },
             sidebar: SidebarConfig {
                 show: read.flag("sidebar.show"),
@@ -561,6 +589,29 @@ mod tests {
         assert!(diagnostics.is_empty());
         assert_eq!(compact.view.density, Density::Compact);
         assert_eq!(sizes(&compact), (16, 48, 4, 2));
+    }
+
+    #[test]
+    fn each_kind_of_motion_turns_off_on_its_own() {
+        let (moving, _) = Config::read("");
+        assert_eq!(
+            moving.motion,
+            MotionConfig {
+                selection: true,
+                scrolling: true,
+                transitions: true,
+            }
+        );
+        assert_eq!(moving.motion.css(), "");
+        let (still, diagnostics) = Config::read("[motion]\nselection = false\n");
+        assert!(diagnostics.is_empty());
+        assert!(still.motion.scrolling && still.motion.transitions);
+        let css = still.motion.css();
+        assert!(css.starts_with("row, row > cell, gridview > child"));
+        assert!(!css.contains(":not(row)"));
+        let (calm, _) = Config::read("[motion]\ntransitions = false\nscrolling = false\n");
+        assert!(calm.motion.selection && !calm.motion.scrolling);
+        assert!(calm.motion.css().starts_with("*:not(row)"));
     }
 
     #[test]

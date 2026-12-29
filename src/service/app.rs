@@ -26,6 +26,7 @@ use crate::service::renderer;
 use crate::service::restart;
 use crate::service::runtime::Runtime;
 use crate::ui::desktop::Desktop;
+use crate::ui::motion;
 use crate::ui::preferences;
 use crate::ui::styles::Styles;
 use crate::ui::window::Window;
@@ -140,6 +141,7 @@ impl Service {
         }
         service.install_actions();
         service.apply_theme();
+        service.apply_motion();
         service.apply_icon_theme();
         service.apply_keys();
         service.follow_desktop_appearance();
@@ -283,6 +285,14 @@ impl Service {
         }
     }
 
+    fn apply_motion(&self) {
+        let motion = self.runtime.config().motion;
+        motion::set(motion);
+        if let Some(styles) = &self.styles {
+            styles.set_motion(&motion.css());
+        }
+    }
+
     fn apply_icon_theme(&self) {
         let Some(settings) = gtk::Settings::default() else {
             return;
@@ -394,6 +404,9 @@ impl Service {
             self.set_staying(self.stays_running());
         }
         self.apply_theme();
+        if previous.motion != current.motion {
+            self.apply_motion();
+        }
         self.apply_icon_theme();
         self.apply_keys();
         self.runtime.places.set_sidebar(&current.sidebar);

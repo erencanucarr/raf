@@ -4,6 +4,8 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::ui::motion;
+
 const DURATION_US: f64 = 160_000.0;
 
 #[derive(Default)]
@@ -68,8 +70,8 @@ pub fn attach(scroller: &gtk::ScrolledWindow) {
 }
 
 fn wants_glide(controller: &gtk::EventControllerScroll, dy: f64) -> bool {
-    let animated =
-        gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations());
+    let animated = motion::scrolls()
+        && gtk::Settings::default().is_none_or(|settings| settings.is_gtk_enable_animations());
     let plain = !controller.current_event_state().intersects(gdk_modifiers());
     animated && plain && dy != 0.0 && controller.unit() == gtk::gdk::ScrollUnit::Wheel
 }

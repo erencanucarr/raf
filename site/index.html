@@ -610,7 +610,7 @@ accent = "#88c0c8"</pre></div>
     <p class="cfg-also">Colours, fonts and sizes have their own page, <a href="#theme">Theme</a>. With Nix, set the same keys through <a href="#nix">Home Manager</a>.</p>
 
     <nav class="cfg-toc" aria-label="Settings groups"><div class="seg boot" role="group" aria-label="Settings groups"><span class="seg-pill" aria-hidden="true"></span>
-      <button type="button" data-group="cfg-general">General</button><button type="button" data-group="cfg-view">View</button><button type="button" data-group="cfg-sort">Sort</button><button type="button" data-group="cfg-cache">Cache</button><button type="button" data-group="cfg-window">Window</button><button type="button" data-group="cfg-sidebar">Sidebar</button><button type="button" data-group="cfg-service">Service</button><button type="button" data-group="cfg-keys">Keys</button>
+      <button type="button" data-group="cfg-general">General</button><button type="button" data-group="cfg-view">View</button><button type="button" data-group="cfg-sort">Sort</button><button type="button" data-group="cfg-cache">Cache</button><button type="button" data-group="cfg-window">Window</button><button type="button" data-group="cfg-motion">Motion</button><button type="button" data-group="cfg-sidebar">Sidebar</button><button type="button" data-group="cfg-service">Service</button><button type="button" data-group="cfg-keys">Keys</button>
     </div></nav>
 
     <div class="cfg-group" id="cfg-general">
@@ -641,6 +641,12 @@ accent = "#88c0c8"</pre></div>
       <div class="setting" id="cfg-window-width"><div class="k"><code>window.width</code><span class="def">default <code>960</code></span><span class="vals">320 to 7680</span></div><div class="d"><p>Width of a new window, in pixels.</p></div></div>
       <div class="setting" id="cfg-window-height"><div class="k"><code>window.height</code><span class="def">default <code>640</code></span><span class="vals">240 to 4320</span></div><div class="d"><p>Height of a new window, in pixels.</p></div></div>
       <div class="setting" id="cfg-window-titlebar"><div class="k"><code>window.titlebar</code><span class="def">default <code>"system"</code></span><span class="vals"><code>"system"</code> <code>"toolbar"</code> <code>"raf"</code></span></div><div class="d"><p>Who draws the title bar. <code>system</code> leaves it to the desktop, as before: KDE and GNOME draw one, tiling compositors like Hyprland and Sway usually none. <code>toolbar</code> turns Raf's toolbar into the title bar: drag it to move the window, double-click it to maximize, and the window buttons sit at its end, in the order your desktop sets. <code>raf</code> puts a title bar of Raf's own above the toolbar, with the window's name and buttons, for desktops that draw none. Also in Preferences under Appearance.</p></div></div>
+    </div>
+    <div class="cfg-group" id="cfg-motion">
+      <div class="cfg-head"><h3>Motion</h3><span><code>[motion]</code></span></div>
+      <div class="setting" id="cfg-motion-selection"><div class="k"><code>motion.selection</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Fade the highlight as the selection moves, for example with the arrow keys. With <code>false</code>, it jumps to the next entry at once, while menus and pages still slide. Also in Preferences under Appearance.</p></div></div>
+      <div class="setting" id="cfg-motion-scrolling"><div class="k"><code>motion.scrolling</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Glide when the mouse wheel scrolls a folder or the sidebar. With <code>false</code>, each turn of the wheel jumps at once.</p></div></div>
+      <div class="setting" id="cfg-motion-transitions"><div class="k"><code>motion.transitions</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Fade and slide between pages, as in Preferences and in menus, and fade buttons and fields under the pointer. With <code>false</code>, they change at once. When the desktop turns animations off, Raf has none of these three, whatever they say.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-history">
       <div class="cfg-head"><h3>History</h3><span><code>[history]</code></span></div>

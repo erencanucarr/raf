@@ -25,6 +25,7 @@ use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::edit;
 use crate::ui::icons::icon_for;
 use crate::ui::location::short_title;
+use crate::ui::motion;
 use crate::ui::pins;
 use crate::ui::preview;
 use crate::ui::smooth;
@@ -275,7 +276,7 @@ impl Tab {
         popover.set_parent(widget);
         popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
         let pages = gtk::Stack::new();
-        pages.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
+        motion::stack(&pages, gtk::StackTransitionType::SlideLeftRight);
         pages.set_vhomogeneous(false);
         pages.set_hhomogeneous(false);
         pages.set_interpolate_size(true);

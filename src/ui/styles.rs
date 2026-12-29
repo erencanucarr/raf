@@ -11,6 +11,7 @@ const PLAIN: &str = "window.raf-window, window.raf-window .view { background-ima
 pub struct Styles {
     tokens: gtk::CssProvider,
     base: gtk::CssProvider,
+    motion: gtk::CssProvider,
     user: gtk::CssProvider,
     shown_tokens: RefCell<String>,
     shown_density: Cell<Option<Density>>,
@@ -27,12 +28,14 @@ impl Styles {
     pub fn install(display: &gdk::Display) -> Self {
         let tokens = gtk::CssProvider::new();
         let base = gtk::CssProvider::new();
+        let motion = gtk::CssProvider::new();
         let user = gtk::CssProvider::new();
         let plain = gtk::CssProvider::new();
         plain.load_from_string(PLAIN);
         for (provider, priority) in [
             (&tokens, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION),
             (&base, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION),
+            (&motion, gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1),
             (&plain, gtk::STYLE_PROVIDER_PRIORITY_USER),
             (&user, gtk::STYLE_PROVIDER_PRIORITY_USER),
         ] {
@@ -41,6 +44,7 @@ impl Styles {
         Self {
             tokens,
             base,
+            motion,
             user,
             shown_tokens: RefCell::default(),
             shown_density: Cell::new(None),
@@ -60,6 +64,10 @@ impl Styles {
         }
         self.tokens.load_from_string(css);
         self.shown_tokens.replace(css.to_string());
+    }
+
+    pub fn set_motion(&self, css: &str) {
+        self.motion.load_from_string(css);
     }
 
     pub fn set_user_styles(&self, css: &str) {

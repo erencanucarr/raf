@@ -15,6 +15,7 @@ use crate::config::settings::{self, Kind, Setting, Value};
 use crate::config::store;
 use crate::locale::{self, fill, heading, noop, tr};
 use crate::places::{Places, pinned_file, pinned_text};
+use crate::ui::motion;
 use crate::ui::reorder::{self, Moved};
 
 const SPIN_DELAY: Duration = Duration::from_millis(400);
@@ -109,7 +110,7 @@ const PAGES: &[PageSpec] = &[
         id: "appearance",
         title: noop("Appearance"),
         icon: "preferences-desktop-appearance-symbolic",
-        summary: noop("Theme, type and shape."),
+        summary: noop("Theme, type, shape and motion."),
         holds: |key| {
             matches!(
                 key,
@@ -122,6 +123,9 @@ const PAGES: &[PageSpec] = &[
                     | "theme.row_spacing"
                     | "theme.icon_theme"
                     | "window.titlebar"
+                    | "motion.selection"
+                    | "motion.scrolling"
+                    | "motion.transitions"
             )
         },
         groups: &[
@@ -133,6 +137,10 @@ const PAGES: &[PageSpec] = &[
             group(noop("Language"), &["language"]),
             group(noop("Text"), &["theme.font_family", "theme.font_size"]),
             group(noop("Shape"), &["theme.radius", "theme.row_spacing"]),
+            group(
+                noop("Motion"),
+                &["motion.selection", "motion.scrolling", "motion.transitions"],
+            ),
         ],
     },
     PageSpec {
@@ -235,6 +243,9 @@ const TITLES: &[(&str, &str)] = &[
     ("service.renderer", noop("Renderer")),
     ("history.enabled", noop("Keep a history")),
     ("history.keep_days", noop("Days to keep")),
+    ("motion.selection", noop("Animate the selection")),
+    ("motion.scrolling", noop("Smooth scrolling")),
+    ("motion.transitions", noop("Animate pages and buttons")),
 ];
 
 const ICONS: &[(&str, &str)] = &[
@@ -597,7 +608,7 @@ impl Preferences {
         let pages = gtk::Stack::new();
         pages.set_vexpand(true);
         pages.set_hexpand(true);
-        pages.set_transition_type(gtk::StackTransitionType::Crossfade);
+        motion::stack(&pages, gtk::StackTransitionType::Crossfade);
         pages.set_transition_duration(140);
 
         let banner = label("", "raf-pref-banner");
@@ -828,7 +839,7 @@ impl Preferences {
     fn build_colours(self: &Rc<Self>, body: &gtk::Box, header: &gtk::Box) {
         self.build_palettes(body);
         let variants = gtk::Stack::new();
-        variants.set_transition_type(gtk::StackTransitionType::Crossfade);
+        motion::stack(&variants, gtk::StackTransitionType::Crossfade);
         variants.set_transition_duration(140);
         let switcher = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         switcher.add_css_class("raf-segmented");

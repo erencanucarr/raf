@@ -170,6 +170,24 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Who draws the title bar: \"system\" leaves it to the desktop, as before; \"toolbar\" turns Raf's toolbar into the title bar, with the window buttons at its end; \"raf\" puts a title bar of Raf's own above the toolbar, for desktops that draw none.",
     ),
     (
+        "motion.selection",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Fade the highlight as the selection moves, for example with the arrow keys. When off, it moves at once.",
+    ),
+    (
+        "motion.scrolling",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Glide when the mouse wheel scrolls a folder or the sidebar. When off, each turn of the wheel jumps at once.",
+    ),
+    (
+        "motion.transitions",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Fade and slide between pages, as in Preferences and in menus, and fade buttons and fields under the pointer. When off, they change at once.",
+    ),
+    (
         "sidebar.show",
         Kind::Bool,
         Preset::Bool(true),

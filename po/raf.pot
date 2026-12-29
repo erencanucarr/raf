@@ -578,7 +578,7 @@ msgid "Appearance"
 msgstr ""
 
 #: src/ui/preferences.rs
-msgid "Theme, type and shape."
+msgid "Theme, type, shape and motion."
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
@@ -599,6 +599,10 @@ msgstr ""
 
 #: src/ui/preferences.rs
 msgid "Shape"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Motion"
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -711,6 +715,18 @@ msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
 msgid "Days to keep"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Animate the selection"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Smooth scrolling"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Animate pages and buttons"
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -1348,6 +1364,18 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Raf"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Fade the highlight as the selection moves, for example with the arrow keys. When off, it moves at once."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Glide when the mouse wheel scrolls a folder or the sidebar. When off, each turn of the wheel jumps at once."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Fade and slide between pages, as in Preferences and in menus, and fade buttons and fields under the pointer. When off, they change at once."
 msgstr ""
 
 #: src/config/settings.rs
