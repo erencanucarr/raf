@@ -61,8 +61,6 @@ pub struct Wayland {
 
 impl Wayland {
     pub fn connect(display: &WaylandDisplay) -> Option<Self> {
-        // There may be only one effect per wl_surface. If GDK may own
-        // it, leave the surface alone rather than risk a protocol error.
         if !crate::service::renderer::owns_blur()
             || !display.query_registry(Manager::interface().name)
         {
@@ -115,7 +113,6 @@ impl Region {
         region.add(x, y, w, h);
         self.effect.set_blur_region(Some(&region));
         region.destroy();
-        // GTK owns wl_surface.commit.
     }
 }
 

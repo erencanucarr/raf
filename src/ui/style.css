@@ -56,8 +56,6 @@ entry.raf-location selection {
   color: var(--raf-bright);
 }
 
-/* The window already paints the ground. Repainting it on nested views
-   compounds the opacity of translucent colours. */
 notebook.raf-tabs,
 notebook.raf-tabs > stack,
 columnview.raf-list,

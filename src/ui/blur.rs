@@ -1,5 +1,3 @@
-//! Blur belongs to the compositor. Keep one request per mapped window,
-//! changing it only when the setting or window geometry changes.
 mod wayland;
 use wayland::{Region, Wayland};
 
@@ -47,7 +45,6 @@ impl WindowBlur {
         let Some(surface) = window.surface() else {
             return;
         };
-        // Exclude the GTK client-side shadow. Wayland uses logical units.
         let (x, y) = window.surface_transform();
         let bounds = (
             x.round() as i32,

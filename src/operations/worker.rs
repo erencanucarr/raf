@@ -1263,6 +1263,7 @@ impl Run<'_> {
         if let Some(folder) = folder {
             process.current_dir(folder);
         }
+        crate::service::renderer::restore_child_environment(&mut process);
         let mut child = process
             .spawn()
             .map_err(|error| format!("{}: {error}", command.program.display()))?;

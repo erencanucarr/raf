@@ -40,9 +40,6 @@ pub fn value_to_export(configured: Renderer, inherited: Option<&OsStr>) -> Optio
     }
 }
 
-// GDK otherwise creates its own ext_background_effect_surface_v1 for each
-// window, even without a CSS filter. Reserve it before GTK opens the display,
-// in the same exec as GSK_RENDERER. Never change the live process environment.
 const DISABLE: &str = "GDK_WAYLAND_DISABLE";
 const PROTOCOL: &str = "ext_background_effect_manager_v1";
 const MARKER: &str = "RAF_SET_BACKGROUND_EFFECT";
@@ -66,18 +63,40 @@ pub fn owns_blur() -> bool {
         && std::env::var(DISABLE).is_ok_and(|value| reserve(&value).is_none())
 }
 
-pub fn restore_launch_environment(context: &gtk::gdk::AppLaunchContext) {
-    use gtk::prelude::*;
+fn original_disable() -> Option<Option<String>> {
     if !owns_blur() {
-        return;
+        return None;
     }
-    context.unsetenv(MARKER);
     let value = std::env::var(DISABLE).unwrap_or_default();
     if value == PROTOCOL {
-        context.unsetenv(DISABLE);
-    } else if let Some(original) = value.strip_suffix(&format!(":{PROTOCOL}")) {
-        context.setenv(DISABLE, original);
+        return Some(None);
     }
+    value
+        .strip_suffix(&format!(":{PROTOCOL}"))
+        .map(|original| Some(original.to_owned()))
+}
+
+pub fn restore_launch_environment(context: &gtk::gdk::AppLaunchContext) {
+    use gtk::prelude::*;
+    let Some(original) = original_disable() else {
+        return;
+    };
+    context.unsetenv(MARKER);
+    match original {
+        Some(value) => context.setenv(DISABLE, value),
+        None => context.unsetenv(DISABLE),
+    }
+}
+
+pub fn restore_child_environment(command: &mut Command) {
+    let Some(original) = original_disable() else {
+        return;
+    };
+    command.env_remove(MARKER);
+    match original {
+        Some(value) => command.env(DISABLE, value),
+        None => command.env_remove(DISABLE),
+    };
 }
 
 pub fn restart_with(configured: Renderer) {
