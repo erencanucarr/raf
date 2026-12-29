@@ -9,7 +9,7 @@
 
 **A file manager for Linux that is already running when you ask for it.**
 
-[Install](#install) · [Get started](#get-started) · [Configuration](docs/CONFIG.md) · [Design](docs/PRD.md)
+[Install](#install) · [Get started](#get-started) · [Configuration](docs/CONFIG.md)
 
 <img src="docs/screenshots/list.png" alt="Raf showing a folder in the list view with three tabs and the sidebar">
 
