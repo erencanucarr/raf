@@ -155,6 +155,9 @@ change it there, and its reset button removes it again so the density decides.
 `raf config get` prints the value in use, density included. Switching applies at once
 to every open window.
 
+<kbd>Ctrl</kbd> with the scroll wheel over a folder changes the icon size of the view it
+is shown in and writes it to config.toml.
+
 ## Motion
 
 The three `motion` settings turn Raf's animations off one kind at a time, live, also in

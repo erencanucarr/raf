@@ -9,7 +9,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::{Config, Typing, ViewMode};
+use crate::config::settings::{self, Kind as SettingKind};
+use crate::config::{Config, Typing, ViewMode, config_file, store};
 use crate::diagnostics::timing;
 use crate::folder::entry::Entry;
 use crate::folder::entry_list::{EntryListModel, Filter};
@@ -40,6 +41,7 @@ const GRID_PAGE: &str = "grid";
 const MESSAGE_PAGE: &str = "message";
 const CONNECTING_PAGE: &str = "connecting";
 const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
+const ZOOM_SAVE_DELAY: Duration = Duration::from_millis(1000);
 
 struct Subscription {
     folder: Rc<Folder>,
@@ -103,6 +105,7 @@ pub struct Tab {
     connect_tried: Cell<bool>,
     connect_failure: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
+    zoom_save: Cell<Option<(&'static str, glib::SourceId)>>,
     _live: crate::diagnostics::census::TabCount,
 }
 
@@ -199,11 +202,13 @@ impl Tab {
             connect_tried: Cell::new(false),
             connect_failure: RefCell::default(),
             changed: RefCell::default(),
+            zoom_save: Cell::default(),
         });
         this.replace(Rc::downgrade(&tab));
         tab.connect_list_signals();
         tab.connect_search_signals();
         tab.stack.add_controller(tab.empty_view_keys());
+        tab.stack.add_controller(tab.zoom_controller());
         tab.accept_drops();
         tab.set_view_mode(view_mode);
         tab.show_folder(location, Vec::new());
@@ -857,6 +862,64 @@ impl Tab {
             }
         ));
         keys
+    }
+
+    fn zoom_controller(self: &Rc<Self>) -> gtk::EventControllerScroll {
+        let scroll = gtk::EventControllerScroll::new(
+            gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE,
+        );
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        scroll.connect_scroll(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |scroll, _, dy| {
+                if !scroll
+                    .current_event_state()
+                    .contains(gdk::ModifierType::CONTROL_MASK)
+                {
+                    return glib::Propagation::Proceed;
+                }
+                tab.zoom(-dy as i32);
+                glib::Propagation::Stop
+            }
+        ));
+        scroll
+    }
+
+    fn zoom(self: &Rc<Self>, steps: i32) {
+        let mut config = (*self.runtime.config()).clone();
+        let (key, size, step) = match self.view_mode.get() {
+            ViewMode::List => ("view.list_icon_size", &mut config.view.list_icon_size, 4),
+            ViewMode::Grid => ("view.grid_icon_size", &mut config.view.grid_icon_size, 16),
+        };
+        let wanted = *size + steps * step;
+        *size = match settings::find(key).map(|setting| setting.kind) {
+            Some(SettingKind::Int { min, max }) => wanted.clamp(min as i32, max as i32),
+            _ => wanted,
+        };
+        let size = size.to_string();
+        self.runtime.replace_config(config);
+        let _ = self.stack.activate_action("app.restyle", None);
+        let save = glib::timeout_add_local_once(
+            ZOOM_SAVE_DELAY,
+            glib::clone!(
+                #[strong(rename_to = tab)]
+                self,
+                move || {
+                    tab.zoom_save.take();
+                    if let Err(problem) = store::set(&config_file(), key, &size) {
+                        tab.show_notice(problem);
+                    }
+                }
+            ),
+        );
+        if let Some((earlier_key, earlier)) = self.zoom_save.replace(Some((key, save)))
+            && earlier_key == key
+        {
+            earlier.remove();
+        }
     }
 
     fn grid_view(self: &Rc<Self>) -> &gtk::GridView {
