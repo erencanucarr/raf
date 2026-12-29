@@ -209,6 +209,7 @@ impl Tab {
                         (!failed).then(|| Destination::Folder(tab.location()))
                     }),
                     spring: None,
+                    edge: None,
                     done: Rc::clone(&self.hooks.done),
                 },
             ));
@@ -274,18 +275,26 @@ impl Tab {
         gesture
     }
 
-    fn drag_files(&self, position: u32) -> Option<(Vec<gio::File>, gio::Icon)> {
+    fn drag_files(&self, position: u32) -> Option<dnd::Dragged> {
         let dragged = self.model.entry_at(position)?;
         if !self.selection.is_selected(position) {
             self.selection.select_item(position, true);
         }
         let location = self.location();
         let chosen = self.selection.selection();
-        let files = (0..chosen.size())
+        let entries: Vec<_> = (0..chosen.size())
             .filter_map(|index| self.model.entry_at(chosen.nth(index as u32)))
+            .collect();
+        let folders = entries.iter().all(|object| object.entry().is_directory());
+        let files = entries
+            .iter()
             .map(|object| location.child(object.entry().file_name()))
             .collect();
-        Some((files, icon_for(dragged.entry().content_type())))
+        Some(dnd::Dragged {
+            files,
+            icon: icon_for(dragged.entry().content_type()),
+            folders,
+        })
     }
 
     fn selected_entries(&self) -> Vec<(gio::File, bool)> {

@@ -19,7 +19,7 @@ use crate::service::terminal::{self, Choice};
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::pins;
-use crate::ui::sidebar::{ConnectServer, DropOnPlace, OpenPlace, Sidebar, Unpin};
+use crate::ui::sidebar::{ConnectServer, DropOnPlace, OpenPlace, Pin, Sidebar, Unpin};
 use crate::ui::tab::Tab;
 
 struct Page {
@@ -344,7 +344,7 @@ impl Window {
             });
             let dropper = weak.clone();
             let drop_runtime = Rc::clone(runtime);
-            let drops: DropOnPlace = Rc::new(move |target| {
+            let drops: DropOnPlace = Rc::new(move |target, edge| {
                 let target = target.clone();
                 let finishing = dropper.clone();
                 dnd::drop_target(
@@ -358,6 +358,7 @@ impl Window {
                             }),
                         }),
                         spring: None,
+                        edge,
                         done: Rc::new(move |folder, report| {
                             if let Some(window) = finishing.upgrade() {
                                 window.after_operation(Some(folder), report);
@@ -374,7 +375,17 @@ impl Window {
                     window.status.set_text(&problem);
                 }
             });
-            let sidebar = Sidebar::new(&runtime.places, &open, &connect, &drops, &unpin);
+            let pinner = weak.clone();
+            let pin: Pin = Rc::new(move |folders, anchor| {
+                let Some(window) = pinner.upgrade() else {
+                    return;
+                };
+                let anchor = anchor.as_ref().map(|(file, after)| (file, *after));
+                if let Err(problem) = pins::place(&window.runtime, &folders, anchor) {
+                    window.status.set_text(&problem);
+                }
+            });
+            let sidebar = Sidebar::new(&runtime.places, &open, &connect, &drops, &unpin, &pin);
             sidebar.widget().set_visible(config.sidebar.show);
             sidebar.apply(&config.sidebar);
             let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
@@ -926,6 +937,7 @@ impl Window {
                         window.notebook.set_current_page(number);
                     }
                 })),
+                edge: None,
                 done: Rc::new(move |folder, report| {
                     if let Some(window) = finishing.upgrade() {
                         window.after_operation(Some(folder), report);

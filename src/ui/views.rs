@@ -145,6 +145,7 @@ fn attach_dnd(
                     (spring_hooks.spring)(folder);
                 }
             })),
+            edge: None,
             done: Rc::clone(&hooks.done),
         },
     ));

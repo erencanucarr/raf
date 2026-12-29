@@ -7,13 +7,16 @@ use gtk::prelude::*;
 use crate::config::{SIDEBAR_ENTRIES, SidebarConfig};
 use crate::locale::{fill, heading, noop, tr};
 use crate::places::{Mounted, Place, Places, Target, place_of};
+use crate::ui::dnd::{self, Edge};
 use crate::ui::location::display_location;
+use crate::ui::reorder::{self, Moved};
 use crate::ui::smooth;
 
 pub type OpenPlace = Rc<dyn Fn(Target, bool)>;
 pub type ConnectServer = Rc<dyn Fn(String)>;
-pub type DropOnPlace = Rc<dyn Fn(&Target) -> gtk::DropTarget>;
+pub type DropOnPlace = Rc<dyn Fn(&Target, Option<Edge>) -> gtk::DropTarget>;
 pub type Unpin = Rc<dyn Fn(gio::File)>;
+pub type Pin = Rc<dyn Fn(Vec<gio::File>, Option<(gio::File, bool)>)>;
 
 pub struct Sidebar {
     root: gtk::ScrolledWindow,
@@ -61,6 +64,53 @@ fn row(place: &Place, current: Option<&gio::File>) -> gtk::ListBoxRow {
         row.add_css_class("current");
     }
     row
+}
+
+pub fn insert_side(y: f64, height: f64) -> Option<bool> {
+    if height <= 0.0 {
+        return None;
+    }
+    if y < height / 4.0 {
+        Some(false)
+    } else if y > height * 3.0 / 4.0 {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+fn pin_edge(row: &gtk::ListBoxRow, folder: &gio::File, pin: &Pin) -> Edge {
+    let measured = row.downgrade();
+    let marked = row.downgrade();
+    let anchor = folder.clone();
+    let pin = Rc::clone(pin);
+    Edge {
+        side: Rc::new(move |y| {
+            let row = measured.upgrade()?;
+            insert_side(y, f64::from(row.height()))
+        }),
+        show: Rc::new(move |after| {
+            if let Some(row) = marked.upgrade() {
+                reorder::mark(&row, after);
+            }
+        }),
+        pin: Rc::new(move |folders, after| pin(folders, Some((anchor.clone(), after)))),
+    }
+}
+
+fn pinned_row(
+    made: &gtk::ListBoxRow,
+    target: &Target,
+    drops: &DropOnPlace,
+    pin: &Pin,
+    on_move: &Moved,
+) {
+    let Target::File(folder) = target else {
+        made.add_controller(drops(target, None));
+        return;
+    };
+    made.add_controller(drops(target, Some(pin_edge(made, folder, pin))));
+    reorder::reorderable(made, "sidebar", folder.uri().to_string(), on_move);
 }
 
 fn target_at(store: &gio::ListStore, index: i32) -> Option<Target> {
@@ -145,7 +195,15 @@ impl Sidebar {
         connect: &ConnectServer,
         drops: &DropOnPlace,
         unpin: &Unpin,
+        pin: &Pin,
     ) -> Self {
+        let reordering = Rc::clone(pin);
+        let on_move: Moved = Rc::new(move |from, to, after| {
+            reordering(
+                vec![gio::File::for_uri(&from)],
+                Some((gio::File::for_uri(&to), after)),
+            );
+        });
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let current: Rc<RefCell<Option<gio::File>>> = Rc::default();
         let mut lists = Vec::new();
@@ -178,10 +236,16 @@ impl Sidebar {
             list.set_selection_mode(gtk::SelectionMode::None);
             let shown = Rc::clone(&current);
             let drops = Rc::clone(drops);
+            let pinning = (section == "pinned").then(|| (Rc::clone(pin), Rc::clone(&on_move)));
             list.bind_model(Some(store), move |item| match place_of(item) {
                 Some(place) => {
                     let made = row(&place, shown.borrow().as_ref());
-                    made.add_controller(drops(&place.target));
+                    match &pinning {
+                        Some((pin, on_move)) => {
+                            pinned_row(&made, &place.target, &drops, pin, on_move)
+                        }
+                        None => made.add_controller(drops(&place.target, None)),
+                    }
                     made.upcast()
                 }
                 None => gtk::ListBoxRow::new().upcast(),
@@ -210,6 +274,19 @@ impl Sidebar {
             list.add_controller(middle);
             if section == "pinned" {
                 list.add_controller(unpin_menu(store, unpin));
+                let appending = Rc::clone(pin);
+                head.add_controller(dnd::pin_target(Rc::new(move |folders| {
+                    appending(folders, None)
+                })));
+                let dragged_heading = head.downgrade();
+                let pins = store.clone();
+                dnd::watch_folder_drags(move |dragging| {
+                    let Some(heading) = dragged_heading.upgrade() else {
+                        return false;
+                    };
+                    heading.set_visible(dragging || pins.n_items() > 0);
+                    true
+                });
                 let weak_heading = head.downgrade();
                 let weak_list = list.downgrade();
                 let follow = move |store: &gio::ListStore| {
@@ -298,5 +375,21 @@ impl Sidebar {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_edges_insert_and_the_middle_drops_into() {
+        assert_eq!(insert_side(2.0, 32.0), Some(false));
+        assert_eq!(insert_side(7.9, 32.0), Some(false));
+        assert_eq!(insert_side(8.0, 32.0), None);
+        assert_eq!(insert_side(16.0, 32.0), None);
+        assert_eq!(insert_side(24.0, 32.0), None);
+        assert_eq!(insert_side(30.0, 32.0), Some(true));
+        assert_eq!(insert_side(5.0, 0.0), None);
     }
 }

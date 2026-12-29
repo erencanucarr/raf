@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::gdk;
@@ -8,6 +8,17 @@ use gtk::prelude::*;
 use crate::locale::tr;
 
 pub type Moved = Rc<dyn Fn(String, String, bool)>;
+
+thread_local! {
+    static REORDERING: RefCell<Option<gdk::Drag>> = const { RefCell::new(None) };
+}
+
+pub fn is_reorder(drop: &gdk::Drop) -> bool {
+    let Some(drag) = drop.drag() else {
+        return false;
+    };
+    REORDERING.with(|current| current.borrow().as_ref() == Some(&drag))
+}
 
 pub fn moved(items: &[String], from: &str, to: &str, after: bool) -> Vec<String> {
     if from == to {
@@ -36,7 +47,7 @@ fn parse<'a>(value: &'a str, list: &str) -> Option<&'a str> {
     (from_list == list).then_some(name)
 }
 
-fn mark(line: &gtk::Box, after: Option<bool>) {
+pub fn mark(line: &impl IsA<gtk::Widget>, after: Option<bool>) {
     line.remove_css_class("raf-drop-above");
     line.remove_css_class("raf-drop-below");
     match after {
@@ -53,14 +64,21 @@ pub fn handle() -> gtk::Image {
     image
 }
 
-pub fn reorderable(line: &gtk::Box, list: &'static str, name: String, on_move: &Moved) {
+pub fn reorderable(
+    line: &impl IsA<gtk::Widget>,
+    list: &'static str,
+    name: String,
+    on_move: &Moved,
+) {
     let source = gtk::DragSource::new();
     source.set_actions(gdk::DragAction::MOVE);
     let offered = payload(list, &name);
     source
         .connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&offered.to_value())));
+    let line = line.upcast_ref::<gtk::Widget>();
     let dragged = line.downgrade();
-    source.connect_drag_begin(move |source, _| {
+    source.connect_drag_begin(move |source, drag| {
+        REORDERING.with(|current| current.replace(Some(drag.clone())));
         if let Some(line) = dragged.upgrade() {
             line.add_css_class("raf-dragging");
             let paintable = gtk::WidgetPaintable::new(Some(&line));
@@ -69,6 +87,7 @@ pub fn reorderable(line: &gtk::Box, list: &'static str, name: String, on_move: &
     });
     let ended = line.downgrade();
     source.connect_drag_end(move |_, _, _| {
+        REORDERING.with(|current| current.replace(None));
         if let Some(line) = ended.upgrade() {
             line.remove_css_class("raf-dragging");
         }
@@ -77,6 +96,7 @@ pub fn reorderable(line: &gtk::Box, list: &'static str, name: String, on_move: &
 
     let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
     target.set_preload(true);
+    target.connect_accept(|_, drop| is_reorder(drop));
     let below = Rc::new(Cell::new(false));
     let accepts = move |target: &gtk::DropTarget| {
         target

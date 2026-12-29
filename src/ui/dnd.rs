@@ -11,19 +11,23 @@ use gtk::prelude::*;
 use crate::locale::{noop, tr};
 use crate::operations::{self, Asker, Kind, Report, Request};
 use crate::service::runtime::Runtime;
-use crate::ui::conflict;
+use crate::ui::{conflict, reorder};
 
 const SPRING_DELAY: Duration = Duration::from_millis(800);
 const DROPPED_TEXT: &str = noop("Dropped text.txt");
 
 struct LocalDrag {
     files: Vec<gio::File>,
+    folders: bool,
     asks: bool,
     drag: Option<gdk::Drag>,
 }
 
+type Watcher = Box<dyn Fn(bool) -> bool>;
+
 thread_local! {
     static DRAGGING: RefCell<Option<LocalDrag>> = const { RefCell::new(None) };
+    static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
 }
 
 fn local_drag<T>(drop: Option<gdk::Drop>, read: impl FnOnce(&LocalDrag) -> T) -> Option<T> {
@@ -43,6 +47,21 @@ fn local_files(target: &gtk::DropTarget) -> Option<Vec<gio::File>> {
 
 fn local_asks(target: &gtk::DropTarget) -> bool {
     local_drag(target.current_drop(), |local| local.asks).unwrap_or(false)
+}
+
+fn local_folders(target: &gtk::DropTarget) -> Option<Vec<gio::File>> {
+    local_drag(target.current_drop(), |local| {
+        (local.folders && !local.files.is_empty()).then(|| local.files.clone())
+    })
+    .flatten()
+}
+
+pub fn watch_folder_drags(watch: impl Fn(bool) -> bool + 'static) {
+    WATCHERS.with(|watchers| watchers.borrow_mut().push(Box::new(watch)));
+}
+
+fn tell_watchers(dragging: bool) {
+    WATCHERS.with(|watchers| watchers.borrow_mut().retain(|watch| watch(dragging)));
 }
 
 pub enum Payload {
@@ -127,9 +146,7 @@ pub fn content(files: &[gio::File]) -> gdk::ContentProvider {
     ])
 }
 
-pub fn drag_source(
-    files: impl Fn(f64, f64) -> Option<(Vec<gio::File>, gio::Icon)> + 'static,
-) -> gtk::DragSource {
+pub fn drag_source(files: impl Fn(f64, f64) -> Option<Dragged> + 'static) -> gtk::DragSource {
     let source = gtk::DragSource::new();
     source.set_actions(gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK);
     source.set_button(0);
@@ -137,7 +154,11 @@ pub fn drag_source(
     let prepared = Rc::clone(&icon);
     source.connect_prepare(move |source, x, y| {
         DRAGGING.with(|drag| drag.replace(None));
-        let (chosen, first_icon) = files(x, y)?;
+        let Dragged {
+            files: chosen,
+            icon: first_icon,
+            folders,
+        } = files(x, y)?;
         if chosen.is_empty() {
             return None;
         }
@@ -147,6 +168,7 @@ pub fn drag_source(
         DRAGGING.with(|drag| {
             drag.replace(Some(LocalDrag {
                 files: chosen,
+                folders,
                 asks,
                 drag: None,
             }))
@@ -154,11 +176,15 @@ pub fn drag_source(
         Some(provider)
     });
     source.connect_drag_begin(move |_, drag| {
-        DRAGGING.with(|local| {
-            if let Some(local) = local.borrow_mut().as_mut() {
-                local.drag = Some(drag.clone());
-            }
+        let folders = DRAGGING.with(|local| {
+            let mut local = local.borrow_mut();
+            let local = local.as_mut()?;
+            local.drag = Some(drag.clone());
+            Some(local.folders)
         });
+        if folders == Some(true) {
+            tell_watchers(true);
+        }
         let Some((first_icon, count)) = icon.borrow_mut().take() else {
             return;
         };
@@ -180,11 +206,17 @@ pub fn drag_source(
     });
     source.connect_drag_end(|_, _, _| {
         DRAGGING.with(|drag| drag.replace(None));
+        tell_watchers(false);
     });
     source
 }
 
-pub type Dragged = (Vec<gio::File>, gio::Icon);
+pub struct Dragged {
+    pub files: Vec<gio::File>,
+    pub icon: gio::Icon,
+    pub folders: bool,
+}
+
 pub type Finished = Rc<dyn Fn(&gio::File, &Report)>;
 
 pub enum Destination {
@@ -192,9 +224,16 @@ pub enum Destination {
     Volume(gio::Volume),
 }
 
+pub struct Edge {
+    pub side: Rc<dyn Fn(f64) -> Option<bool>>,
+    pub show: Rc<dyn Fn(Option<bool>)>,
+    pub pin: Rc<dyn Fn(Vec<gio::File>, bool)>,
+}
+
 pub struct Site {
     pub resolve: Rc<dyn Fn() -> Option<Destination>>,
     pub spring: Option<Rc<dyn Fn()>>,
+    pub edge: Option<Edge>,
     pub done: Finished,
 }
 
@@ -299,6 +338,66 @@ fn action_for(
     }
 }
 
+fn may_drop(files: &[gio::File], folder: &gio::File) -> bool {
+    operations::can_drop_into(files, folder, Kind::Move)
+        || operations::only_in(files, folder) && !files.is_empty()
+}
+
+fn pin_side(target: &gtk::DropTarget, site: &Site, y: f64) -> Option<bool> {
+    let edge = site.edge.as_ref()?;
+    local_folders(target)?;
+    (edge.side)(y)
+}
+
+fn pin_hover(
+    target: &gtk::DropTarget,
+    site: &Site,
+    hover: &Hover,
+    y: f64,
+) -> Option<gdk::DragAction> {
+    let edge = site.edge.as_ref()?;
+    let side = pin_side(target, site, y);
+    (edge.show)(side);
+    side?;
+    hover.clear();
+    Some(settle(gdk::DragAction::LINK, offered(target)))
+}
+
+pub fn pin_target(pin: Rc<dyn Fn(Vec<gio::File>)>) -> gtk::DropTarget {
+    let target = gtk::DropTarget::new(
+        gdk::FileList::static_type(),
+        gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK,
+    );
+    target.connect_accept(|_, drop| {
+        local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false)
+    });
+    let light = |target: &gtk::DropTarget, on: bool| {
+        if let Some(widget) = target.widget() {
+            if on {
+                widget.add_css_class("raf-drop-into");
+            } else {
+                widget.remove_css_class("raf-drop-into");
+            }
+        }
+    };
+    let hover = move |target: &gtk::DropTarget| {
+        light(target, true);
+        settle(gdk::DragAction::LINK, offered(target))
+    };
+    target.connect_enter(move |target, _, _| hover(target));
+    target.connect_motion(move |target, _, _| settle(gdk::DragAction::LINK, offered(target)));
+    target.connect_leave(move |target| light(target, false));
+    target.connect_drop(move |target, _, _, _| {
+        light(target, false);
+        let Some(folders) = local_folders(target) else {
+            return false;
+        };
+        pin(folders);
+        true
+    });
+    target
+}
+
 fn hover_over(target: &gtk::DropTarget, site: &Rc<Site>, hover: &Rc<Hover>) -> gdk::DragAction {
     hover.clear();
     let destination = (site.resolve)();
@@ -341,22 +440,36 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
     });
 
     let accepting = Rc::clone(&site);
-    target.connect_accept(move |target, _| match (accepting.resolve)() {
-        Some(Destination::Folder(folder)) => local_files(target).is_none_or(|files| {
-            operations::can_drop_into(&files, &folder, Kind::Move)
-                || operations::only_in(&files, &folder) && !files.is_empty()
-        }),
-        Some(Destination::Volume(_)) => true,
-        None => false,
+    target.connect_accept(move |target, drop| {
+        if reorder::is_reorder(drop) {
+            return false;
+        }
+        let folders = local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false);
+        if accepting.edge.is_some() && folders {
+            return true;
+        }
+        match (accepting.resolve)() {
+            Some(Destination::Folder(folder)) => {
+                local_files(target).is_none_or(|files| may_drop(&files, &folder))
+            }
+            Some(Destination::Volume(_)) => true,
+            None => false,
+        }
     });
 
     let entering = Rc::clone(&site);
     let entered = Rc::clone(&hover);
-    target.connect_enter(move |target, _, _| hover_over(target, &entering, &entered));
+    target.connect_enter(move |target, _, y| {
+        pin_hover(target, &entering, &entered, y)
+            .unwrap_or_else(|| hover_over(target, &entering, &entered))
+    });
 
     let moving = Rc::clone(&site);
     let moved = Rc::clone(&hover);
-    target.connect_motion(move |target, _, _| {
+    target.connect_motion(move |target, _, y| {
+        if let Some(action) = pin_hover(target, &moving, &moved, y) {
+            return action;
+        }
         let destination = (moving.resolve)();
         if place_of(destination.as_ref()) != *moved.place.borrow() {
             return hover_over(target, &moving, &moved);
@@ -365,7 +478,13 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
     });
 
     let leaving = Rc::clone(&hover);
-    target.connect_leave(move |_| leaving.clear());
+    let left = Rc::clone(&site);
+    target.connect_leave(move |_| {
+        leaving.clear();
+        if let Some(edge) = &left.edge {
+            (edge.show)(None);
+        }
+    });
 
     let runtime = Rc::clone(runtime);
     let dropped_hover = Rc::clone(&hover);
@@ -373,6 +492,20 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
         let modifiers = target.current_event_state();
         let same = dropped_hover.same_device.get();
         dropped_hover.clear();
+        if let Some(edge) = &site.edge {
+            (edge.show)(None);
+            if let Some(after) = pin_side(target, &site, y)
+                && let Some(folders) = local_folders(target)
+            {
+                (edge.pin)(folders, after);
+                return true;
+            }
+            if let Some(Destination::Folder(folder)) = (site.resolve)()
+                && local_files(target).is_some_and(|files| !may_drop(&files, &folder))
+            {
+                return false;
+            }
+        }
         let Some(payload) = payload(value) else {
             return false;
         };
