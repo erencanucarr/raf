@@ -78,6 +78,7 @@ restart for it.
 | `sort.keep_scroll` | boolean | `true` | Keep the scroll position when a click on a column header sorts the list; off, the list is sorted without holding its place |
 | `cache.max_folders` | 1 to 512 | `24` | Folder listings kept in memory |
 | `cache.max_entries` | 1000 to 5000000 | `120000` | Entries kept in memory across those folders |
+| `cache.thumbnail_memory` | 4 to 1024 | `16` | Megabytes of small pictures kept in memory, so going back to a folder shows them at once; pictures on screen always stay |
 | `window.width` | 320 to 7680 | `960` | Size of a new window |
 | `window.height` | 240 to 4320 | `640` | |
 | `window.titlebar` | `"system"`, `"toolbar"`, `"raf"` | `"system"` | Who draws the title bar: `system` leaves it to the desktop; `toolbar` makes Raf's toolbar the title bar, with the window buttons at its end; `raf` puts Raf's own title bar above the toolbar, for desktops that draw none |

@@ -795,6 +795,10 @@ msgid "Cached entries"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
+msgid "Picture memory"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
 msgid "Renderer"
 msgstr ""
 
@@ -1517,6 +1521,10 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Entries kept in memory across those folders."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Megabytes of small pictures kept in memory, so going back to a folder shows them at once. Pictures on screen always stay."
 msgstr ""
 
 #: src/config/settings.rs

@@ -106,6 +106,7 @@ pub struct SortConfig {
 pub struct CacheConfig {
     pub max_folders: usize,
     pub max_entries: usize,
+    pub thumbnail_memory: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -324,6 +325,7 @@ impl Config {
             cache: CacheConfig {
                 max_folders: read.count("cache.max_folders"),
                 max_entries: read.count("cache.max_entries"),
+                thumbnail_memory: read.count("cache.thumbnail_memory"),
             },
             window: WindowConfig {
                 width: read.pixels("window.width"),
@@ -449,6 +451,7 @@ mod tests {
         assert_eq!(config.sort_spec(), SortSpec::default());
         assert_eq!(config.cache.max_folders, 24);
         assert_eq!(config.cache.max_entries, 120_000);
+        assert_eq!(config.cache.thumbnail_memory, 16);
         assert_eq!((config.window.width, config.window.height), (960, 640));
         assert!(config.sidebar.show);
         assert_eq!(config.sidebar.width, 200);
@@ -480,6 +483,7 @@ mod tests {
             [cache]
             max_folders = 4
             max_entries = 1000
+            thumbnail_memory = 8
 
             [window]
             width = 1200
@@ -512,6 +516,7 @@ mod tests {
         );
         assert_eq!(config.cache.max_folders, 4);
         assert_eq!(config.cache.max_entries, 1000);
+        assert_eq!(config.cache.thumbnail_memory, 8);
         assert_eq!((config.window.width, config.window.height), (1200, 800));
         let binding = |action: &str| {
             config

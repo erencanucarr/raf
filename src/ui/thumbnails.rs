@@ -30,8 +30,8 @@ const THREADS: u32 = 8;
 const GENERATORS: usize = 4;
 const TIME_LIMIT: &str = "10s";
 const SETTLE_SECONDS: i64 = 2;
-const RECENT_BYTES: usize = 32 * 1024 * 1024;
 const SLOT_BYTES: usize = 16 * 1024;
+const MEGABYTE: usize = 1024 * 1024;
 const LARGEST_IMAGE: u64 = 256 * 1024 * 1024;
 const DRAWN_FORMAT: gdk::MemoryFormat = gdk::MemoryFormat::B8g8r8a8Premultiplied;
 const PDF_THUMBNAILER: &str = "[Thumbnailer Entry]
@@ -49,6 +49,7 @@ static NEXT_SCRATCH: AtomicU64 = AtomicU64::new(0);
 thread_local! {
     static RECENT: RefCell<Vec<Thumbnail>> = RefCell::default();
     static SHOWN: Cell<bool> = const { Cell::new(true) };
+    static BUDGET: Cell<usize> = const { Cell::new(16 * MEGABYTE) };
     static LIVE: RefCell<Vec<glib::WeakRef<Thumbnail>>> = RefCell::default();
 }
 
@@ -162,7 +163,7 @@ impl Thumbnail {
         let evicted = RECENT.with_borrow_mut(|recent| {
             recent.retain(|known| !known.shows(self.source()));
             recent.push(self.clone());
-            evict(recent, RECENT_BYTES, Self::bytes, |old| !old.is_seen())
+            evict(recent, BUDGET.get(), Self::bytes, |old| !old.is_seen())
         });
         evicted.iter().for_each(Self::release);
     }
@@ -231,6 +232,14 @@ pub fn set_shown(shown: bool) {
             .filter_map(glib::WeakRef::upgrade)
             .for_each(|known| known.invalidate_contents());
     });
+}
+
+pub fn set_budget(megabytes: usize) {
+    BUDGET.set(megabytes.saturating_mul(MEGABYTE));
+    let evicted = RECENT.with_borrow_mut(|recent| {
+        evict(recent, BUDGET.get(), Thumbnail::bytes, |old| !old.is_seen())
+    });
+    evicted.iter().for_each(Thumbnail::release);
 }
 
 pub fn show(

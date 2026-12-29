@@ -170,6 +170,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Entries kept in memory across those folders.",
     ),
     (
+        "cache.thumbnail_memory",
+        int(4, 1024),
+        Preset::Int(16),
+        "Megabytes of small pictures kept in memory, so going back to a folder shows them at once. Pictures on screen always stay.",
+    ),
+    (
         "window.width",
         int(320, 7680),
         Preset::Int(960),

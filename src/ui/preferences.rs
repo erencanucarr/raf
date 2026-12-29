@@ -228,7 +228,14 @@ const PAGES: &[PageSpec] = &[
         },
         groups: &[
             group(noop("New windows"), &["window.width", "window.height"]),
-            group(noop("Cache"), &["cache.max_folders", "cache.max_entries"]),
+            group(
+                noop("Cache"),
+                &[
+                    "cache.max_folders",
+                    "cache.max_entries",
+                    "cache.thumbnail_memory",
+                ],
+            ),
             group(noop("History"), &["history.enabled", "history.keep_days"]),
             group(noop("Terminal"), &["terminal.command", "terminal.menu"]),
             group(
@@ -265,6 +272,7 @@ const TITLES: &[(&str, &str)] = &[
     ("theme.radius", noop("Corner radius")),
     ("cache.max_folders", noop("Cached folders")),
     ("cache.max_entries", noop("Cached entries")),
+    ("cache.thumbnail_memory", noop("Picture memory")),
     ("service.renderer", noop("Renderer")),
     ("history.enabled", noop("Keep a history")),
     ("history.keep_days", noop("Days to keep")),

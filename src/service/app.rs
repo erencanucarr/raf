@@ -102,6 +102,7 @@ impl Service {
         let (sender, messages) = async_channel::unbounded();
         let cache = &snapshot.config.cache;
         let folders = FolderCache::new(cache.max_folders, cache.max_entries, sender);
+        crate::ui::thumbnails::set_budget(cache.thumbnail_memory);
         let home = gio::File::for_path(glib::home_dir());
         let palettes = RefCell::new(Rc::new(snapshot.palettes));
         let runtime = Rc::new(Runtime::new(snapshot.config, folders, home));
@@ -417,6 +418,7 @@ impl Service {
         self.runtime
             .folders
             .set_limits(current.cache.max_folders, current.cache.max_entries);
+        crate::ui::thumbnails::set_budget(current.cache.thumbnail_memory);
         if previous.history != current.history {
             self.runtime.operations.keep_history(
                 current.history.enabled,
