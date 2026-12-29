@@ -334,6 +334,9 @@ impl Picker {
             gdk::DragAction::COPY | gdk::DragAction::LINK,
         );
         target.set_propagation_phase(gtk::PropagationPhase::Capture);
+        target.connect_accept(|_, drop| drop.formats().contains_type(gdk::FileList::static_type()));
+        target.connect_enter(|_, _, _| gdk::DragAction::COPY);
+        target.connect_motion(|_, _, _| gdk::DragAction::COPY);
         target.connect_drop(glib::clone!(
             #[weak(rename_to = picker)]
             self,
