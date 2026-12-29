@@ -1093,6 +1093,12 @@ impl Tab {
         if spec != self.model.sort_spec() {
             self.reconfigure(spec, self.model.show_hidden());
             self.request_focus();
+            let view = &self.column_view;
+            if let Some(adjustment) = view.vadjustment() {
+                let value = adjustment.value();
+                view.size_allocate(&gdk::Rectangle::new(0, 0, view.width(), view.height()), -1);
+                adjustment.set_value(value);
+            }
         }
     }
 
