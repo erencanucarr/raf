@@ -13,6 +13,7 @@ use crate::locale::{fill, noop, tr};
 use crate::operations::{Job, Kind, Report};
 use crate::places::Target;
 use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
+use crate::places::network;
 use crate::service::runtime::Runtime;
 use crate::service::terminal::{self, Choice};
 use crate::ui::dnd::{self, Destination, Site};
@@ -1233,6 +1234,10 @@ impl Window {
         } else {
             (error.message().to_string(), error.message().to_string())
         };
+        self.report_reason(what, target, &logged, &shown);
+    }
+
+    fn report_reason(&self, what: &str, target: &str, logged: &str, shown: &str) {
         let values: [(&str, &dyn std::fmt::Display); 2] = [("name", &target), ("address", &target)];
         crate::diagnostics::log::warn(
             "mount",
@@ -1285,6 +1290,14 @@ impl Window {
         let Some(location) = parse_location(address, &glib::home_dir(), None) else {
             return;
         };
+        if let Some(unsupported) = network::unsupported(&location) {
+            return self.report_reason(
+                noop("Could not connect to {address}"),
+                address,
+                &unsupported.logged,
+                &unsupported.shown,
+            );
+        }
         let attempt = Attempt::start(&self.window, MOUNT_TIMEOUT);
         let (operation, cancellable) = (attempt.operation.clone(), attempt.cancellable.clone());
         let weak = Rc::downgrade(self);

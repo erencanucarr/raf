@@ -1,4 +1,5 @@
 pub mod mounting;
+pub mod network;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -225,7 +226,7 @@ pub fn pinned_file(text: &str, home: &gio::File) -> gio::File {
     match text.strip_prefix("~/") {
         Some(rest) => home.resolve_relative_path(rest),
         None if text.starts_with('/') => gio::File::for_path(text),
-        None => gio::File::for_uri(text),
+        None => gio::File::for_uri(&network::rewrite_address(text)),
     }
 }
 

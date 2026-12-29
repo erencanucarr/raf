@@ -21,6 +21,30 @@ msgstr "Ev"
 msgid "Trash"
 msgstr "Çöp"
 
+#: src/places/network.rs
+msgid "Network locations need the gvfs package. Install it and restart Raf."
+msgstr "Ağ konumları için gvfs paketi gerekiyor. Paketi kurup Raf'ı yeniden başlatın."
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "{scheme}:// needs the gvfs package. Install it and restart Raf."
+msgstr "{scheme}:// için gvfs paketi gerekiyor. Paketi kurup Raf'ı yeniden başlatın."
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "{scheme}:// addresses need the gvfs and {package} packages. Install them and restart Raf."
+msgstr "{scheme}:// adresleri için gvfs ve {package} paketleri gerekiyor. Paketleri kurup Raf'ı yeniden başlatın."
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "{scheme}:// addresses need the {package} package. Install it and restart Raf."
+msgstr "{scheme}:// adresleri için {package} paketi gerekiyor. Paketi kurup Raf'ı yeniden başlatın."
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "Raf cannot open {scheme}:// addresses."
+msgstr "Raf {scheme}:// adreslerini açamıyor."
+
 #: src/ui/preferences.rs
 msgid "View"
 msgstr "Görünüm"

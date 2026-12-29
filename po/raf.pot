@@ -42,6 +42,30 @@ msgstr ""
 msgid "Trash"
 msgstr ""
 
+#: src/places/network.rs
+msgid "Network locations need the gvfs package. Install it and restart Raf."
+msgstr ""
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "{scheme}:// needs the gvfs package. Install it and restart Raf."
+msgstr ""
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "{scheme}:// addresses need the gvfs and {package} packages. Install them and restart Raf."
+msgstr ""
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "{scheme}:// addresses need the {package} package. Install it and restart Raf."
+msgstr ""
+
+#: src/places/network.rs
+#, python-brace-format
+msgid "Raf cannot open {scheme}:// addresses."
+msgstr ""
+
 #: src/ui/archive.rs src/ui/dnd.rs src/ui/preferences.rs
 msgid "Cancel"
 msgstr ""

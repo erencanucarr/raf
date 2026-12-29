@@ -4,6 +4,8 @@ use std::path::Path;
 use gtk::gio;
 use gtk::gio::prelude::*;
 
+use crate::places::network::rewrite_address;
+
 #[derive(Debug)]
 pub struct ShowRequest {
     pub folder: gio::File,
@@ -17,7 +19,7 @@ pub fn file_from_reference(reference: &str) -> Option<gio::File> {
     } else if reference.starts_with('/') {
         Some(gio::File::for_path(reference))
     } else if reference.contains("://") {
-        Some(gio::File::for_uri(reference))
+        Some(gio::File::for_uri(&rewrite_address(reference)))
     } else {
         None
     }
@@ -171,6 +173,10 @@ mod tests {
         assert_eq!(parse("~/Music").unwrap(), "file:///home/u/Music");
         assert_eq!(parse(" /etc ").unwrap(), "file:///etc");
         assert_eq!(parse("sftp://host/dir").unwrap(), "sftp://host/dir");
+        assert_eq!(
+            parse("fish://me@host:2222/srv").unwrap(),
+            "sftp://me@host:2222/srv"
+        );
         assert_eq!(parse("sub/dir").unwrap(), "file:///srv/data/sub/dir");
         assert_eq!(parse("..").unwrap(), "file:///srv");
         assert!(parse("").is_none());

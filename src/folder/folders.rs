@@ -16,6 +16,7 @@ use crate::folder::listing::{directory_stamp, read_directory};
 use crate::folder::messages::{DirectoryStamp, FolderId, FolderMessage};
 use crate::folder::monitor::MonitorService;
 use crate::folder::workers::WorkerPool;
+use crate::places::network;
 
 const MAX_WORKER_THREADS: usize = 8;
 const WORKER_IDLE_LIFETIME: Duration = Duration::from_secs(30);
@@ -272,6 +273,19 @@ impl FolderCache {
     }
 
     fn start_listing(&self, folder: &Folder) {
+        if let Some(unsupported) = network::unsupported(&folder.location) {
+            crate::diagnostics::log::warn(
+                "folder",
+                "cannot list the folder",
+                &[
+                    ("folder", &folder.id.0),
+                    ("uri", &folder.location.uri()),
+                    ("reason", &unsupported.logged),
+                ],
+            );
+            folder.fail(unsupported.shown);
+            return;
+        }
         let (generation, cancellable) = folder.begin_loading();
         let id = folder.id;
         let directory = folder.location.clone();
