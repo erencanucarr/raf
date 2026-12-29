@@ -319,6 +319,7 @@ ground = "#000000"
 | `theme.radius` | 0 to 24 | `8`, compact `4` | Corner radius in pixels; the default follows `view.density` |
 | `theme.row_spacing` | 0 to 24 | `6`, compact `2` | Space above and below each list row, in pixels; the default follows `view.density` |
 | `theme.icon_theme` | an icon theme name | `"system"` | See [Icon theme](#icon-theme) |
+| `theme.blur` | boolean | `false` | Ask the desktop to blur the background behind transparent colours. Requires Wayland `ext-background-effect-v1` with blur support. The desktop controls the strength. The switch is hidden on X11 and disabled on Wayland when blur is unavailable. Transparency still works |
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|

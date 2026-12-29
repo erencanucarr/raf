@@ -130,6 +130,7 @@ pub fn open(command: &[OsString], folder: &Path, token: Option<&str>) -> io::Res
             .env_remove(renderer::ENVIRONMENT_VARIABLE)
             .env_remove(RENDERER_MARKER);
     }
+    renderer::restore_child_environment(&mut process);
     if let Some(token) = token {
         process
             .env("XDG_ACTIVATION_TOKEN", token)

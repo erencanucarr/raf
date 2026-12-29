@@ -61,7 +61,7 @@ notebook.raf-tabs > stack,
 columnview.raf-list,
 columnview.raf-list > listview,
 gridview.raf-grid {
-  background-color: var(--raf-ground);
+  background-color: transparent;
   color: var(--raf-text);
 }
 
@@ -529,6 +529,7 @@ list.raf-sidebar-list > row.current image {
   color: var(--raf-text);
 }
 
+.raf-preferences switch:disabled,
 .raf-preferences spinbutton > button:disabled {
   opacity: 0.35;
 }

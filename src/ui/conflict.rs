@@ -92,7 +92,7 @@ pub fn ask(
     dialog.set_transient_for(parent);
     dialog.set_resizable(false);
     dialog.set_title(Some(tr("File already exists")));
-    dialog.add_css_class("raf-window");
+    crate::ui::blur::register(&dialog);
     dialog.add_css_class("raf-preferences");
     dialog.add_css_class("raf-confirm");
 

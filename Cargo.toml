@@ -8,6 +8,9 @@ repository = "https://github.com/erencanucarr/raf"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_20"] }
+gdk-wayland = { package = "gdk4-wayland", version = "0.11", features = ["wayland_crate"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
 async-channel = "2"
 glib-unix = "0.22"
 toml_edit = "0.25"
@@ -58,6 +61,7 @@ assets = [
 
 [package.metadata.generate-rpm.requires]
 gtk4 = ">= 4.20"
+libwayland-client = "*"
 bsdtar = "*"
 
 [package.metadata.generate-rpm.recommends]
