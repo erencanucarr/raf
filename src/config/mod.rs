@@ -605,7 +605,7 @@ mod tests {
 
     #[test]
     fn each_kind_of_motion_turns_off_on_its_own() {
-        let (moving, _) = Config::read("");
+        let (moving, _) = Config::read("[motion]\nselection = true\n");
         assert_eq!(
             moving.motion,
             MotionConfig {
@@ -622,8 +622,8 @@ mod tests {
         assert!(css.starts_with("row, row > cell, gridview > child"));
         assert!(!css.contains(":not(row)"));
         let (calm, _) = Config::read("[motion]\ntransitions = false\nscrolling = false\n");
-        assert!(calm.motion.selection && !calm.motion.scrolling);
-        assert!(calm.motion.css().starts_with("*:not(row)"));
+        assert!(!calm.motion.selection && !calm.motion.scrolling);
+        assert!(calm.motion.css().contains("*:not(row)"));
     }
 
     #[test]

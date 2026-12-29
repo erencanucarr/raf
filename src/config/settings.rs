@@ -178,7 +178,7 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
     (
         "motion.selection",
         Kind::Bool,
-        Preset::Bool(true),
+        Preset::Bool(false),
         "Fade the highlight as the selection moves, for example with the arrow keys. When off, it moves at once.",
     ),
     (

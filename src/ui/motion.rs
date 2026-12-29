@@ -8,7 +8,7 @@ use crate::config::MotionConfig;
 thread_local! {
     static MOTION: Cell<MotionConfig> = const {
         Cell::new(MotionConfig {
-            selection: true,
+            selection: false,
             scrolling: true,
             transitions: true,
         })

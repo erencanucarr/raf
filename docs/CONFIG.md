@@ -79,7 +79,7 @@ restart for it.
 | `window.width` | 320 to 7680 | `960` | Size of a new window |
 | `window.height` | 240 to 4320 | `640` | |
 | `window.titlebar` | `"system"`, `"toolbar"`, `"raf"` | `"system"` | Who draws the title bar: `system` leaves it to the desktop; `toolbar` makes Raf's toolbar the title bar, with the window buttons at its end; `raf` puts Raf's own title bar above the toolbar, for desktops that draw none |
-| `motion.selection` | boolean | `true` | Fade the highlight as the selection moves, for example with the arrow keys; off, it moves at once. See [Motion](#motion) |
+| `motion.selection` | boolean | `false` | Fade the highlight as the selection moves, for example with the arrow keys; off, it moves at once. See [Motion](#motion) |
 | `motion.scrolling` | boolean | `true` | Glide when the mouse wheel scrolls a folder or the sidebar; off, each turn of the wheel jumps at once |
 | `motion.transitions` | boolean | `true` | Fade and slide between pages, as in Preferences and in menus, and fade buttons and fields under the pointer; off, they change at once |
 | `sidebar.show` | boolean | `true` | Show the sidebar; <kbd>F9</kbd> toggles it in a window |
@@ -162,14 +162,15 @@ is shown in and writes it to config.toml.
 ## Motion
 
 The three `motion` settings turn Raf's animations off one kind at a time, live, also in
-Preferences under Appearance. Turning off `motion.selection` makes the highlight jump to
-the next entry as you move with the arrow keys, while menus and pages still slide.
+Preferences under Appearance. `motion.selection` is off unless you turn it on, so the
+highlight jumps to the next entry as you move with the arrow keys, while menus and pages
+still slide.
 When the desktop turns animations off, through `gtk-enable-animations`, Raf has none of
 them, whatever these settings say.
 
 ```toml
 [motion]
-selection = false
+selection = true
 ```
 
 ## Renderer
