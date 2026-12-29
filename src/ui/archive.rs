@@ -25,7 +25,7 @@ pub(super) fn dialog(parent: Option<&gtk::Window>, title: &str) -> (gtk::Window,
     window.set_transient_for(parent);
     window.set_resizable(false);
     window.set_title(Some(title));
-    window.add_css_class("raf-window");
+    crate::ui::blur::register(&window);
     window.add_css_class("raf-preferences");
     window.add_css_class("raf-confirm");
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);

@@ -6,7 +6,7 @@ pkgdesc='Fast desktop-integrated Linux file manager'
 arch=('x86_64' 'aarch64')
 url='https://github.com/erencanucarr/raf'
 license=('GPL-3.0-or-later')
-depends=('gtk4' 'glib2' 'glibc' 'gcc-libs' 'cairo' 'pango' 'gdk-pixbuf2' 'graphene' 'hicolor-icon-theme' 'libarchive')
+depends=('gtk4' 'glib2' 'glibc' 'gcc-libs' 'cairo' 'pango' 'gdk-pixbuf2' 'graphene' 'hicolor-icon-theme' 'libarchive' 'wayland')
 makedepends=('cargo' 'git')
 optdepends=(
   'gvfs: trash, drives and network locations'

@@ -1447,6 +1447,9 @@ impl Tab {
             return;
         }
         let launch_context = gdk::Display::default().map(|display| display.app_launch_context());
+        if let Some(context) = &launch_context {
+            crate::service::renderer::restore_launch_environment(context);
+        }
         gio::AppInfo::launch_default_for_uri_async(
             &target.uri(),
             launch_context.as_ref(),

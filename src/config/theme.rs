@@ -148,6 +148,7 @@ pub struct Theme {
     pub radius: i64,
     pub row_spacing: i64,
     pub icon_theme: String,
+    pub blur: bool,
 }
 
 impl Default for Theme {
@@ -163,6 +164,7 @@ impl Default for Theme {
             radius: 8,
             row_spacing: 6,
             icon_theme: super::icon_themes::SYSTEM.to_string(),
+            blur: false,
         }
     }
 }
@@ -279,6 +281,18 @@ mod tests {
         assert!(dark.contains("--raf-row-spacing: 6px;"));
         assert!(!dark.contains("font-family"));
         assert!(theme.css(false).contains("--raf-ground: #f7f7f8;"));
+    }
+
+    #[test]
+    fn blur_does_not_add_a_client_side_filter() {
+        let plain = Theme::default();
+        let blurred = Theme {
+            blur: true,
+            ..Theme::default()
+        };
+        for dark in [false, true] {
+            assert_eq!(plain.css(dark), blurred.css(dark));
+        }
     }
 
     #[test]

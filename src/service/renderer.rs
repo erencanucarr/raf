@@ -40,11 +40,56 @@ pub fn value_to_export(configured: Renderer, inherited: Option<&OsStr>) -> Optio
     }
 }
 
+// GDK otherwise creates its own ext_background_effect_surface_v1 for each
+// window, even without a CSS filter. Reserve it before GTK opens the display,
+// in the same exec as GSK_RENDERER. Never change the live process environment.
+const DISABLE: &str = "GDK_WAYLAND_DISABLE";
+const PROTOCOL: &str = "ext_background_effect_manager_v1";
+const MARKER: &str = "RAF_SET_BACKGROUND_EFFECT";
+
+fn reserve(value: &str) -> Option<String> {
+    if value
+        .split([':', ';', ',', ' ', '\t'])
+        .any(|s| s == PROTOCOL)
+    {
+        return None;
+    }
+    Some(if value.is_empty() {
+        PROTOCOL.to_owned()
+    } else {
+        format!("{value}:{PROTOCOL}")
+    })
+}
+
+pub fn owns_blur() -> bool {
+    std::env::var_os(MARKER).is_some()
+        && std::env::var(DISABLE).is_ok_and(|value| reserve(&value).is_none())
+}
+
+pub fn restore_launch_environment(context: &gtk::gdk::AppLaunchContext) {
+    use gtk::prelude::*;
+    if !owns_blur() {
+        return;
+    }
+    context.unsetenv(MARKER);
+    let value = std::env::var(DISABLE).unwrap_or_default();
+    if value == PROTOCOL {
+        context.unsetenv(DISABLE);
+    } else if let Some(original) = value.strip_suffix(&format!(":{PROTOCOL}")) {
+        context.setenv(DISABLE, original);
+    }
+}
+
 pub fn restart_with(configured: Renderer) {
     let inherited = std::env::var_os(ENVIRONMENT_VARIABLE);
-    let Some(name) = value_to_export(configured, inherited.as_deref()) else {
+    let name = value_to_export(configured, inherited.as_deref());
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var_os("WAYLAND_SOCKET").is_some();
+    let disabled = std::env::var_os(DISABLE).unwrap_or_default();
+    let protocols = disabled.to_str().filter(|_| wayland).and_then(reserve);
+    if name.is_none() && protocols.is_none() {
         return;
-    };
+    }
     let Ok(program) = std::env::current_exe() else {
         crate::diagnostics::log::warn(
             "renderer",
@@ -55,22 +100,36 @@ pub fn restart_with(configured: Renderer) {
     };
     let mut arguments = std::env::args_os();
     let invoked_as = arguments.next().unwrap_or_else(|| OsString::from("raf"));
-    let failure = Command::new(program)
-        .arg0(invoked_as)
-        .args(arguments)
-        .env(ENVIRONMENT_VARIABLE, name)
-        .env(super::restart::RENDERER_MARKER, "1")
-        .exec();
+    let mut command = Command::new(program);
+    command.arg0(invoked_as).args(arguments);
+    if let Some(name) = name {
+        command
+            .env(ENVIRONMENT_VARIABLE, name)
+            .env(super::restart::RENDERER_MARKER, "1");
+    }
+    if let Some(protocols) = protocols {
+        command.env(DISABLE, protocols).env(MARKER, "1");
+    }
+    let failure = command.exec();
     crate::diagnostics::log::warn(
         "renderer",
         "cannot restart with the configured renderer; GTK chooses the renderer",
-        &[("renderer", &name), ("reason", &failure)],
+        &[("reason", &failure)],
     );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reserve_only_once_and_preserve_existing_disables() {
+        assert_eq!(reserve(""), Some(PROTOCOL.into()));
+        let extended = reserve("foo,bar").unwrap();
+        assert_eq!(extended, format!("foo,bar:{PROTOCOL}"));
+        assert_eq!(reserve(&extended), None);
+        assert_eq!(reserve(&format!("foo;{PROTOCOL} bar")), None);
+    }
 
     #[test]
     fn every_name_maps_to_its_renderer() {

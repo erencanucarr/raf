@@ -583,7 +583,7 @@ pub fn show(parent: Option<&gtk::Window>, source: Box<dyn Source>, position: u32
     window.set_transient_for(parent);
     window.set_modal(true);
     window.set_destroy_with_parent(true);
-    window.add_css_class("raf-window");
+    crate::ui::blur::register(&window);
     window.add_css_class("raf-preview");
     let (width, height) = parent.map_or((900, 700), |parent| (parent.width(), parent.height()));
     window.set_default_size(
