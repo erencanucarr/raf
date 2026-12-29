@@ -1351,6 +1351,7 @@ impl Tab {
             let view = &self.column_view;
             if let Some(adjustment) = view.vadjustment() {
                 let value = adjustment.value();
+                view.measure(gtk::Orientation::Vertical, view.width());
                 view.size_allocate(&gdk::Rectangle::new(0, 0, view.width(), view.height()), -1);
                 adjustment.set_value(value);
             }
