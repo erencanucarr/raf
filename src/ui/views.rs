@@ -187,18 +187,18 @@ fn set_child(item: &glib::Object, child: &impl IsA<gtk::Widget>) {
 }
 
 fn bind_icon_and_name(item: &glib::Object, runtime: &Runtime, hooks: &ViewHooks) {
+    thumbnails::set_shown(runtime.config().view.thumbnails);
     let (Some(object), Some(cell)) = (entry_of(item), child_of(item)) else {
         return;
     };
     let entry = object.entry();
     if let Some(image) = cell.first_child().and_downcast::<gtk::Image>()
-        && !(runtime.config().view.thumbnails
-            && thumbnails::show(
-                &image,
-                entry,
-                object.place().map(|place| place.folder.clone()),
-                &hooks.location,
-            ))
+        && !thumbnails::show(
+            &image,
+            entry,
+            object.place().map(|place| place.folder.clone()),
+            &hooks.location,
+        )
     {
         image.set_from_gicon(&icon_for(entry.content_type()));
     }

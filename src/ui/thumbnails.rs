@@ -48,6 +48,8 @@ static NEXT_SCRATCH: AtomicU64 = AtomicU64::new(0);
 
 thread_local! {
     static RECENT: RefCell<Vec<Thumbnail>> = RefCell::default();
+    static SHOWN: Cell<bool> = const { Cell::new(true) };
+    static LIVE: RefCell<Vec<glib::WeakRef<Thumbnail>>> = RefCell::default();
 }
 
 pub struct Source {
@@ -88,10 +90,13 @@ mod imp {
             let Some(image) = self.image.upgrade() else {
                 return;
             };
-            self.obj().request(width as i32 * image.scale_factor());
+            let shown = SHOWN.get();
+            if shown {
+                self.obj().request(width as i32 * image.scale_factor());
+            }
             match &*self.picture.borrow() {
-                Some(picture) => draw(picture, snapshot, width, height),
-                None => icon(&image, self.obj().source(), width as i32)
+                Some(picture) if shown => draw(picture, snapshot, width, height),
+                _ => icon(&image, self.obj().source(), width as i32)
                     .snapshot(snapshot, width, height),
             }
         }
@@ -107,6 +112,12 @@ impl Thumbnail {
         let thumbnail: Self = glib::Object::new();
         thumbnail.imp().image.set(Some(image));
         thumbnail.imp().source.get_or_init(|| Arc::new(source));
+        LIVE.with_borrow_mut(|live| {
+            if live.len() == live.capacity() {
+                live.retain(|known| known.upgrade().is_some());
+            }
+            live.push(thumbnail.downgrade());
+        });
         thumbnail
     }
 
@@ -208,6 +219,18 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
     }
+}
+
+pub fn set_shown(shown: bool) {
+    if SHOWN.replace(shown) == shown {
+        return;
+    }
+    LIVE.with_borrow_mut(|live| {
+        live.retain(|known| known.upgrade().is_some());
+        live.iter()
+            .filter_map(glib::WeakRef::upgrade)
+            .for_each(|known| known.invalidate_contents());
+    });
 }
 
 pub fn show(

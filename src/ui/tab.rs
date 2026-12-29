@@ -32,6 +32,7 @@ use crate::ui::motion;
 use crate::ui::pins;
 use crate::ui::preview;
 use crate::ui::smooth;
+use crate::ui::thumbnails;
 use crate::ui::typeahead::{self, Typeahead};
 use crate::ui::views::{self, ViewHooks};
 
@@ -1320,6 +1321,7 @@ impl Tab {
     }
 
     pub fn apply_config(self: &Rc<Self>, previous: &Config, current: &Config) {
+        thumbnails::set_shown(current.view.thumbnails);
         if previous.view.typing != current.view.typing {
             self.typeahead.borrow_mut().clear();
             if !self.filter.borrow().is_empty() {
@@ -1330,8 +1332,7 @@ impl Tab {
             self.set_view_mode(current.view.default);
         }
         let listing_changed = previous.sort_spec() != current.sort_spec()
-            || previous.view.show_hidden != current.view.show_hidden
-            || previous.view.thumbnails != current.view.thumbnails;
+            || previous.view.show_hidden != current.view.show_hidden;
         if listing_changed {
             let spec = current.sort_spec();
             self.reconfigure(spec, current.view.show_hidden);
