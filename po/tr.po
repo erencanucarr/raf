@@ -1374,3 +1374,27 @@ msgstr "Terminalde aç'ın klasörde başlattığı terminal, gereken argümanla
 #: src/config/settings.rs
 msgid "Open terminal"
 msgstr "Terminal aç"
+
+#: src/ui/tab.rs
+msgid "Search here and in every folder below"
+msgstr "Burada ve alttaki tüm klasörlerde ara"
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Searching… {count} item found · Esc goes back"
+msgid_plural "Searching… {count} items found · Esc goes back"
+msgstr[0] "Aranıyor… {count} öğe bulundu · Geri dönmek için Esc"
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "{count} item found for “{text}” · Esc goes back"
+msgid_plural "{count} items found for “{text}” · Esc goes back"
+msgstr[0] "“{text}” için {count} öğe bulundu · Geri dönmek için Esc"
+
+#: src/ui/views.rs
+msgid "Folder"
+msgstr "Klasör"
+
+#: src/config/settings.rs
+msgid "Search"
+msgstr "Ara"

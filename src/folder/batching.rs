@@ -49,6 +49,14 @@ impl<T> Batcher<T> {
         ))
     }
 
+    pub fn due(&mut self, now: Instant) -> Option<Vec<T>> {
+        if self.pending.is_empty() || now < self.deadline {
+            return None;
+        }
+        self.deadline = now + self.policy.delay;
+        Some(std::mem::take(&mut self.pending))
+    }
+
     pub fn finish(self) -> Option<Vec<T>> {
         (!self.pending.is_empty()).then_some(self.pending)
     }
@@ -120,6 +128,21 @@ mod tests {
         let mut batcher = Batcher::new(policy(), start);
         let flushed = batcher.push(1, start + Duration::from_millis(11));
         assert_eq!(flushed, Some(vec![1]));
+    }
+
+    #[test]
+    fn a_waiting_item_leaves_once_its_deadline_passes() {
+        let start = Instant::now();
+        let mut batcher = Batcher::new(policy(), start);
+        assert_eq!(batcher.due(start + Duration::from_millis(20)), None);
+        assert_eq!(batcher.push(1, start), None);
+        assert_eq!(batcher.due(start + Duration::from_millis(5)), None);
+        assert_eq!(
+            batcher.due(start + Duration::from_millis(11)),
+            Some(vec![1])
+        );
+        assert_eq!(batcher.due(start + Duration::from_millis(100)), None);
+        assert_eq!(batcher.finish(), None);
     }
 
     #[test]

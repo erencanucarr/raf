@@ -17,6 +17,6 @@ mod sidebar;
 mod smooth;
 pub mod styles;
 mod tab;
-mod typeahead;
+pub mod typeahead;
 mod views;
 pub mod window;

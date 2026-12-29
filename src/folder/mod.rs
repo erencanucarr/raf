@@ -7,5 +7,6 @@ pub mod folders;
 mod listing;
 mod messages;
 mod monitor;
+pub mod search;
 pub mod sorting;
 mod workers;

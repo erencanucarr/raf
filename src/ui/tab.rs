@@ -13,7 +13,9 @@ use crate::config::{Config, Typing, ViewMode};
 use crate::diagnostics::timing;
 use crate::folder::entry::Entry;
 use crate::folder::entry_list::{EntryListModel, Filter};
+use crate::folder::entry_object::EntryObject;
 use crate::folder::folders::{Folder, FolderEvent, LoadState, ObserverId};
+use crate::folder::search::{self, Found};
 use crate::folder::sorting::SortSpec;
 use crate::locale::{fill, noop, tr, tr_n};
 use crate::operations::tools::{self, ARCHIVES, Source};
@@ -44,8 +46,36 @@ struct Subscription {
     observer: ObserverId,
 }
 
+struct Search {
+    id: u64,
+    text: String,
+    wanted: String,
+    root: gio::File,
+    label: String,
+    show_hidden: bool,
+    cancellable: gio::Cancellable,
+    found: Vec<EntryObject>,
+    running: bool,
+}
+
+impl Drop for Search {
+    fn drop(&mut self) {
+        self.cancellable.cancel();
+    }
+}
+
+enum SearchMessage {
+    Batch(Vec<Found>),
+    Finished,
+}
+
 pub struct Tab {
     runtime: Rc<Runtime>,
+    root: gtk::Box,
+    search_bar: gtk::SearchBar,
+    search_entry: gtk::SearchEntry,
+    search: RefCell<Option<Search>>,
+    next_search: Cell<u64>,
     stack: gtk::Stack,
     column_view: gtk::ColumnView,
     grid_scroller: gtk::ScrolledWindow,
@@ -119,9 +149,28 @@ impl Tab {
         stack.add_named(&message, Some(MESSAGE_PAGE));
         stack.add_named(&connecting_page, Some(CONNECTING_PAGE));
 
+        let search_entry = gtk::SearchEntry::new();
+        search_entry.set_hexpand(true);
+        search_entry.set_width_chars(40);
+        search_entry.set_placeholder_text(Some(tr("Search here and in every folder below")));
+        let search_bar = gtk::SearchBar::new();
+        search_bar.set_child(Some(&search_entry));
+        search_bar.connect_entry(&search_entry);
+        search_bar.set_show_close_button(true);
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.set_vexpand(true);
+        root.set_hexpand(true);
+        root.append(&search_bar);
+        root.append(&stack);
+
         let tab = Rc::new(Self {
             runtime: Rc::clone(runtime),
             _live: Default::default(),
+            root,
+            search_bar,
+            search_entry,
+            search: RefCell::default(),
+            next_search: Cell::new(0),
             stack,
             column_view,
             grid_scroller,
@@ -152,6 +201,7 @@ impl Tab {
         });
         this.replace(Rc::downgrade(&tab));
         tab.connect_list_signals();
+        tab.connect_search_signals();
         tab.stack.add_controller(tab.empty_view_keys());
         tab.accept_drops();
         tab.set_view_mode(view_mode);
@@ -280,16 +330,12 @@ impl Tab {
         if !self.selection.is_selected(position) {
             self.selection.select_item(position, true);
         }
-        let location = self.location();
         let chosen = self.selection.selection();
         let entries: Vec<_> = (0..chosen.size())
             .filter_map(|index| self.model.entry_at(chosen.nth(index as u32)))
             .collect();
         let folders = entries.iter().all(|object| object.entry().is_directory());
-        let files = entries
-            .iter()
-            .map(|object| location.child(object.entry().file_name()))
-            .collect();
+        let files = entries.iter().map(|object| self.file_of(object)).collect();
         Some(dnd::Dragged {
             files,
             icon: icon_for(dragged.entry().content_type()),
@@ -298,14 +344,10 @@ impl Tab {
     }
 
     fn selected_entries(&self) -> Vec<(gio::File, bool)> {
-        let location = self.location();
         let chosen = self.selection.selection();
         (0..chosen.size())
             .filter_map(|index| self.model.entry_at(chosen.nth(index as u32)))
-            .map(|object| {
-                let entry = object.entry();
-                (location.child(entry.file_name()), entry.is_directory())
-            })
+            .map(|object| (self.file_of(&object), object.entry().is_directory()))
             .collect()
     }
 
@@ -468,7 +510,7 @@ impl Tab {
             compress.append(&back);
             compress.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             let name = archive::archive_base(&chosen);
-            let folder = self.location();
+            let folder = self.folder_for(&files);
             for format in ARCHIVES {
                 let weak = Rc::downgrade(self);
                 let files = files.clone();
@@ -585,11 +627,10 @@ impl Tab {
         if chosen.iter().any(|(_, is_directory)| *is_directory) {
             return None;
         }
-        let location = self.location();
         let selection = self.selection.selection();
         let mut sources = (0..selection.size())
             .filter_map(|index| self.model.entry_at(selection.nth(index as u32)))
-            .filter(|object| location.child(object.entry().file_name()).path().is_some())
+            .filter(|object| self.file_of(object).path().is_some())
             .map(|object| tools::source_of(&object.entry().content_type().name));
         let first = sources.next()??;
         sources.all(|other| other == Some(first)).then_some(first)
@@ -605,10 +646,17 @@ impl Tab {
             .clone()
             .unwrap_or_else(|| self.location());
         let done = Rc::clone(&self.hooks.done);
+        let sources = request.sources.clone();
+        let weak = Rc::downgrade(self);
         self.runtime.operations.start(
             request,
             dnd::asker(self.stack.upcast_ref()),
-            move |report| done(&folder, report),
+            move |report| {
+                done(&folder, report);
+                if let Some(tab) = weak.upgrade() {
+                    tab.recheck_found(sources.clone());
+                }
+            },
         );
     }
 
@@ -702,20 +750,27 @@ impl Tab {
 
     fn folder_at(&self, position: u32) -> Option<gio::File> {
         let object = self.model.entry_at(position)?;
-        let entry = object.entry();
-        entry
-            .is_directory()
-            .then(|| self.location().child(entry.file_name()))
+        object.entry().is_directory().then(|| self.file_of(&object))
     }
 
-    pub fn after_operation(&self, folder: &gio::File, report: &Report) {
+    pub fn after_operation(self: &Rc<Self>, folder: &gio::File, report: &Report) {
         let focus = self.stack.root().and_then(|root| root.focus());
         let strayed = focus
             .is_none_or(|widget| !widget.is_ancestor(&self.stack) && !widget.is::<gtk::Text>());
         if strayed && self.active.get() && self.stack.is_mapped() {
             self.request_focus();
         }
-        if folder.equal(&self.location()) {
+        if self.is_searching() {
+            let touched = report
+                .created
+                .iter()
+                .chain(report.moved.iter().flat_map(|(from, to)| [from, to]))
+                .chain(report.trashed.iter())
+                .chain(report.restored.iter())
+                .cloned()
+                .collect();
+            self.recheck_found(touched);
+        } else if folder.equal(&self.location()) {
             let names: Vec<OsString> = report
                 .created
                 .iter()
@@ -817,8 +872,8 @@ impl Tab {
         })
     }
 
-    pub fn widget(&self) -> &gtk::Stack {
-        &self.stack
+    pub fn widget(&self) -> &gtk::Box {
+        &self.root
     }
 
     pub fn connect_changed(&self, callback: impl Fn() + 'static) {
@@ -890,6 +945,22 @@ impl Tab {
         let selected = self.selection.selection().size();
         let values: [(&str, &dyn std::fmt::Display); 2] =
             [("count", &shown), ("selected", &selected)];
+        if let Some(search) = self.search.borrow().as_ref() {
+            let text = if search.running {
+                tr_n(
+                    "Searching… {count} item found · Esc goes back",
+                    "Searching… {count} items found · Esc goes back",
+                    shown.into(),
+                )
+            } else {
+                tr_n(
+                    "{count} item found for “{text}” · Esc goes back",
+                    "{count} items found for “{text}” · Esc goes back",
+                    shown.into(),
+                )
+            };
+            return fill(text, &[("count", &shown), ("text", &search.text.as_str())]);
+        }
         let filter = self.filter.borrow();
         if !filter.is_empty() {
             let text = tr_n(
@@ -923,6 +994,7 @@ impl Tab {
     }
 
     fn show_folder(self: &Rc<Self>, location: &gio::File, selection: Vec<OsString>) {
+        self.drop_search();
         self.unsubscribe();
         self.stop_connecting();
         let folder = self.runtime.folders.open(location);
@@ -978,6 +1050,9 @@ impl Tab {
     }
 
     fn handle_folder_event(self: &Rc<Self>, event: &FolderEvent) {
+        if self.is_searching() && !matches!(event, FolderEvent::StateChanged) {
+            return;
+        }
         match event {
             FolderEvent::Reset => self.model.reset(&[]),
             FolderEvent::Appended(batch) => {
@@ -1209,18 +1284,36 @@ impl Tab {
         self.notify_changed();
     }
 
-    fn reconfigure(&self, spec: SortSpec, show_hidden: bool) {
+    fn reconfigure(self: &Rc<Self>, spec: SortSpec, show_hidden: bool) {
+        let found = self.search.borrow().as_ref().map(|search| {
+            (
+                search.found.clone(),
+                search.show_hidden,
+                search.text.clone(),
+            )
+        });
         let folder = self.folder();
-        match &folder {
-            Some(folder) => self.model.configure(spec, show_hidden, &folder.entries()),
-            None => self.model.configure(spec, show_hidden, &[]),
+        match (&found, &folder) {
+            (Some((found, _, _)), _) => self.model.configure(spec, show_hidden, found),
+            (None, Some(folder)) => self.model.configure(spec, show_hidden, &folder.entries()),
+            (None, None) => self.model.configure(spec, show_hidden, &[]),
+        }
+        if let Some((_, searched_hidden, text)) = found
+            && searched_hidden != show_hidden
+        {
+            self.start_search(&text);
         }
         self.notify_changed();
     }
 
-    pub fn set_show_hidden(&self, show_hidden: bool) {
+    pub fn set_show_hidden(self: &Rc<Self>, show_hidden: bool) {
         self.reconfigure(self.model.sort_spec(), show_hidden);
-        self.request_focus();
+        if self.is_searching() {
+            self.search_entry.grab_focus();
+            self.search_entry.set_position(-1);
+        } else {
+            self.request_focus();
+        }
     }
 
     pub fn apply_config(self: &Rc<Self>, previous: &Config, current: &Config) {
@@ -1242,7 +1335,7 @@ impl Tab {
         }
     }
 
-    fn adopt_column_sort(&self) {
+    fn adopt_column_sort(self: &Rc<Self>) {
         let Some((key, order)) = views::chosen_sort(&self.column_view) else {
             return;
         };
@@ -1321,6 +1414,8 @@ impl Tab {
     }
 
     pub fn retranslate(&self) {
+        self.search_entry
+            .set_placeholder_text(Some(tr("Search here and in every folder below")));
         views::retranslate(&self.column_view);
     }
 
@@ -1339,7 +1434,7 @@ impl Tab {
         let object = self.model.entry_at(position)?;
         let entry = object.entry();
         Some((
-            self.location().child(entry.file_name()),
+            self.file_of(&object),
             entry.is_directory(),
             entry.display_name().into_owned(),
         ))
@@ -1401,19 +1496,25 @@ impl Tab {
             return glib::Propagation::Proceed;
         }
         let now = Instant::now();
-        if self.runtime.config().view.typing == Typing::Filter {
+        let searching = self.is_searching() || self.search_bar.is_search_mode();
+        if self.filters_typing() {
             return self.handle_filter_key(key, now);
         }
         if key == gdk::Key::BackSpace {
             let edited = self.typeahead.borrow_mut().pop(now).map(str::to_string);
             match edited {
                 Some(prefix) => self.search(&prefix),
-                None => self.go_up(),
+                None if !searching => self.go_up(),
+                None => {}
             }
             return glib::Propagation::Stop;
         }
         if key == gdk::Key::Escape {
             self.typeahead.borrow_mut().clear();
+            if searching {
+                self.close_search();
+                return glib::Propagation::Stop;
+            }
             return glib::Propagation::Proceed;
         }
         let typed = key.to_unicode().and_then(|character| {
@@ -1488,6 +1589,9 @@ impl Tab {
     }
 
     fn apply_filter(&self) {
+        if self.is_searching() {
+            return;
+        }
         let kept = self.chosen_name();
         let wanted = typeahead::loosened(&self.filter.borrow());
         let filter = (!wanted.is_empty()).then(|| {
@@ -1524,7 +1628,7 @@ impl Tab {
 
     pub fn continue_typeahead(&self, character: char) -> bool {
         let now = Instant::now();
-        if self.runtime.config().view.typing == Typing::Filter {
+        if self.filters_typing() {
             let recent = self.filter_typed_at.get().is_some_and(|typed| {
                 now.duration_since(typed) < typeahead::PAUSE_THAT_STARTS_A_NEW_SEARCH
             });
@@ -1547,6 +1651,330 @@ impl Tab {
         true
     }
 
+    fn file_of(&self, object: &EntryObject) -> gio::File {
+        match object.place() {
+            Some(place) => place.folder.child(object.entry().file_name()),
+            None => self.location().child(object.entry().file_name()),
+        }
+    }
+
+    fn folder_for(&self, files: &[gio::File]) -> gio::File {
+        let location = self.location();
+        if !self.is_searching() {
+            return location;
+        }
+        let mut parents = files.iter().map(|file| file.parent());
+        match parents.next().flatten() {
+            Some(first)
+                if parents.all(|parent| parent.is_some_and(|parent| parent.equal(&first))) =>
+            {
+                first
+            }
+            _ => location,
+        }
+    }
+
+    fn filters_typing(&self) -> bool {
+        self.runtime.config().view.typing == Typing::Filter && !self.search_bar.is_search_mode()
+    }
+
+    pub fn is_searching(&self) -> bool {
+        self.search.borrow().is_some()
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.is_loading()
+            || self
+                .search
+                .borrow()
+                .as_ref()
+                .is_some_and(|search| search.running)
+    }
+
+    fn connect_search_signals(self: &Rc<Self>) {
+        self.search_entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            move |entry| {
+                if tab.search_bar.is_search_mode() {
+                    tab.start_search(&entry.text());
+                }
+            }
+        ));
+        self.search_entry.connect_activate(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            move |_| tab.enter_results()
+        ));
+        self.search_bar
+            .connect_search_mode_enabled_notify(glib::clone!(
+                #[weak(rename_to = tab)]
+                self,
+                move |bar| {
+                    if !bar.is_search_mode() {
+                        tab.end_search();
+                    }
+                }
+            ));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gdk::Key::Down && tab.model.n_items() > 0 {
+                    tab.enter_results();
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            }
+        ));
+        self.search_entry.add_controller(keys);
+    }
+
+    pub fn open_search(&self) {
+        self.search_bar.set_search_mode(true);
+        self.search_entry.grab_focus();
+        self.search_entry.select_region(0, -1);
+    }
+
+    fn close_search(&self) {
+        self.search_bar.set_search_mode(false);
+        self.end_search();
+    }
+
+    fn drop_search(&self) -> bool {
+        let had = self.search.take().is_some();
+        if self.search_bar.is_search_mode() {
+            self.search_bar.set_search_mode(false);
+        }
+        if !self.search_entry.text().is_empty() {
+            self.search_entry.set_text("");
+        }
+        views::show_folder_column(&self.column_view, false);
+        had
+    }
+
+    fn end_search(&self) {
+        if self.drop_search() {
+            self.show_folder_entries();
+        }
+        self.request_focus();
+        self.notify_changed();
+    }
+
+    fn show_folder_entries(&self) {
+        match self.folder() {
+            Some(folder) => self.model.reset(&folder.entries()),
+            None => self.model.reset(&[]),
+        }
+    }
+
+    fn start_search(self: &Rc<Self>, text: &str) {
+        let text = text.trim();
+        let wanted = typeahead::loosened(text);
+        if wanted.is_empty() {
+            if self.search.take().is_some() {
+                views::show_folder_column(&self.column_view, false);
+                self.show_folder_entries();
+                self.notify_changed();
+            }
+            return;
+        }
+        let id = self.next_search.get() + 1;
+        self.next_search.set(id);
+        let root = self.location();
+        let label = short_title(&root);
+        let show_hidden = self.model.show_hidden();
+        let cancellable = gio::Cancellable::new();
+        self.search.replace(Some(Search {
+            id,
+            text: text.to_string(),
+            wanted: wanted.clone(),
+            root: root.clone(),
+            label: label.clone(),
+            show_hidden,
+            cancellable: cancellable.clone(),
+            found: Vec::new(),
+            running: true,
+        }));
+        self.filter.borrow_mut().clear();
+        self.filter_typed_at.set(None);
+        self.typeahead.borrow_mut().clear();
+        self.notice.replace(None);
+        self.model.set_filter(None, &[]);
+        views::show_folder_column(&self.column_view, true);
+        let (sender, receiver) = async_channel::unbounded();
+        let started = std::thread::Builder::new()
+            .name("raf-search".into())
+            .spawn(move || {
+                search::walk(
+                    &root,
+                    &label,
+                    show_hidden,
+                    |name| typeahead::contains_loosely(name, &wanted),
+                    &cancellable,
+                    |batch| {
+                        let _ = sender.send_blocking(SearchMessage::Batch(batch));
+                    },
+                );
+                let _ = sender.send_blocking(SearchMessage::Finished);
+            });
+        if started.is_err() {
+            self.finish_search(id);
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            while let Ok(message) = receiver.recv().await {
+                let Some(tab) = weak.upgrade() else {
+                    break;
+                };
+                if !tab.is_current_search(id) {
+                    break;
+                }
+                match message {
+                    SearchMessage::Batch(found) => tab.add_found(found),
+                    SearchMessage::Finished => tab.finish_search(id),
+                }
+            }
+        });
+        self.notify_changed();
+    }
+
+    fn is_current_search(&self, id: u64) -> bool {
+        self.search
+            .borrow()
+            .as_ref()
+            .is_some_and(|search| search.id == id)
+    }
+
+    fn add_found(&self, found: Vec<Found>) {
+        let objects: Vec<EntryObject> = found
+            .into_iter()
+            .map(|item| EntryObject::found(item.entry, item.folder, item.place))
+            .collect();
+        if let Some(search) = self.search.borrow_mut().as_mut() {
+            search.found.extend(objects.iter().cloned());
+        }
+        self.model.append(&objects);
+        self.notify_changed();
+    }
+
+    fn finish_search(&self, id: u64) {
+        if let Some(search) = self
+            .search
+            .borrow_mut()
+            .as_mut()
+            .filter(|search| search.id == id)
+        {
+            search.running = false;
+        }
+        self.notify_changed();
+    }
+
+    fn enter_results(&self) {
+        if self.model.n_items() == 0 {
+            return;
+        }
+        let chosen = self.selection.selection();
+        let position = if chosen.is_empty() {
+            0
+        } else {
+            chosen.minimum()
+        };
+        self.request_focus();
+        let flags = gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT;
+        self.scroll_to(position, flags);
+    }
+
+    fn recheck_found(self: &Rc<Self>, files: Vec<gio::File>) {
+        let Some((id, root)) = self
+            .search
+            .borrow()
+            .as_ref()
+            .map(|search| (search.id, search.root.clone()))
+        else {
+            return;
+        };
+        let files: Vec<gio::File> = files
+            .into_iter()
+            .filter(|file| file.has_prefix(&root))
+            .collect();
+        if files.is_empty() {
+            return;
+        }
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let mut looked = Vec::with_capacity(files.len());
+            for file in files {
+                let entry = search::look_up(&file).await;
+                looked.push((file, entry));
+            }
+            if let Some(tab) = weak.upgrade() {
+                tab.settle_found(id, looked);
+            }
+        });
+    }
+
+    fn settle_found(&self, id: u64, looked: Vec<(gio::File, Option<Entry>)>) {
+        let mut removed = Vec::new();
+        let mut added = Vec::new();
+        {
+            let mut current = self.search.borrow_mut();
+            let Some(search) = current.as_mut().filter(|search| search.id == id) else {
+                return;
+            };
+            for (file, entry) in looked {
+                let present = search.found.iter().position(|object| {
+                    object.place().is_some_and(|place| {
+                        place.folder.child(object.entry().file_name()).equal(&file)
+                    })
+                });
+                let kept = entry.filter(|entry| {
+                    (search.show_hidden || !entry.is_hidden())
+                        && typeahead::contains_loosely(&entry.display_name(), &search.wanted)
+                });
+                match (present, kept) {
+                    (Some(position), None) => removed.push(search.found.remove(position)),
+                    (None, Some(entry)) => {
+                        let Some(folder) = file.parent() else {
+                            continue;
+                        };
+                        let Some(place) = search::place_of(&search.root, &search.label, &folder)
+                        else {
+                            continue;
+                        };
+                        added.push(EntryObject::found(entry, folder, place));
+                    }
+                    _ => {}
+                }
+            }
+            search.found.extend(added.iter().cloned());
+        }
+        for object in &removed {
+            self.model.remove(object);
+        }
+        self.model.append(&added);
+        let positions: Vec<u32> = (0..self.model.n_items())
+            .filter(|position| {
+                self.model
+                    .entry_at(*position)
+                    .is_some_and(|object| added.contains(&object))
+            })
+            .collect();
+        if let Some((first, rest)) = positions.split_first() {
+            self.selection.unselect_all();
+            let flags = gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT;
+            self.scroll_to(*first, flags);
+            for position in rest {
+                self.selection.select_item(*position, false);
+            }
+        }
+        self.notify_changed();
+    }
+
     pub fn preview(self: &Rc<Self>, keys: preview::Keys) {
         let chosen = self.selection.selection();
         if chosen.is_empty() {
@@ -1564,7 +1992,7 @@ impl Tab {
         let object = self.model.entry_at(position)?;
         let entry = object.entry();
         Some(preview::Item {
-            file: self.location().child(entry.file_name()),
+            file: self.file_of(&object),
             name: entry.display_name().into_owned(),
             is_directory: entry.is_directory(),
             content_type: Arc::clone(entry.content_type()),

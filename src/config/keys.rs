@@ -124,6 +124,12 @@ pub const ACTIONS: &[KeyAction] = &[
         "Show or hide hidden files.",
     ),
     key(
+        "search",
+        "win.search",
+        &["<Control>f"],
+        "Search for a name in this folder and every folder below it; Escape goes back to the folder.",
+    ),
+    key(
         "preferences",
         "app.preferences",
         &["<Control>comma"],

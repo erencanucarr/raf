@@ -18,6 +18,8 @@ const NAME_COLUMN: &str = "name";
 const SIZE_COLUMN: &str = "size";
 const TYPE_COLUMN: &str = "type";
 const MODIFIED_COLUMN: &str = "modified";
+const FOLDER_COLUMN: &str = "folder";
+const END: pango::EllipsizeMode = pango::EllipsizeMode::End;
 
 fn column_id(key: SortKey) -> &'static str {
     match key {
@@ -48,6 +50,13 @@ fn size_text(entry: &Entry) -> String {
 
 fn type_text(entry: &Entry) -> String {
     entry.content_type().description.to_string()
+}
+
+fn place_text(object: &EntryObject) -> String {
+    object
+        .place()
+        .map(|place| place.label.clone())
+        .unwrap_or_default()
 }
 
 fn modified_text(entry: &Entry) -> String {
@@ -183,8 +192,18 @@ fn bind_icon_and_name(item: &glib::Object) {
     if let Some(image) = cell.first_child().and_downcast::<gtk::Image>() {
         image.set_from_gicon(&icon_for(entry.content_type()));
     }
-    if let Some(label) = cell.last_child().and_downcast::<gtk::Label>() {
+    let name = cell.first_child().and_then(|image| image.next_sibling());
+    if let Some(label) = name.clone().and_downcast::<gtk::Label>() {
         label.set_text(&entry.display_name());
+    }
+    if let Some(label) = name
+        .and_then(|name| name.next_sibling())
+        .and_downcast::<gtk::Label>()
+    {
+        let place = object.place().map(|place| place.label.as_str());
+        label.set_text(place.unwrap_or_default());
+        label.set_tooltip_text(place);
+        label.set_visible(place.is_some());
     }
 }
 
@@ -212,7 +231,8 @@ fn name_factory(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::SignalList
 
 fn text_factory(
     xalign: f32,
-    text: fn(&Entry) -> String,
+    ellipsize: pango::EllipsizeMode,
+    text: fn(&EntryObject) -> String,
     runtime: &Rc<Runtime>,
     hooks: &Rc<ViewHooks>,
 ) -> gtk::SignalListItemFactory {
@@ -222,7 +242,7 @@ fn text_factory(
     factory.connect_setup(move |_, item| {
         let label = gtk::Label::new(None);
         label.set_xalign(xalign);
-        label.set_ellipsize(pango::EllipsizeMode::End);
+        label.set_ellipsize(ellipsize);
         label.add_css_class("raf-secondary");
         label.add_css_class("raf-list-cell");
         attach_dnd(label.upcast_ref(), item, &setup_runtime, &setup_hooks);
@@ -232,7 +252,7 @@ fn text_factory(
         if let (Some(object), Some(label)) =
             (entry_of(item), child_of(item).and_downcast::<gtk::Label>())
         {
-            label.set_text(&text(object.entry()));
+            label.set_text(&text(&object));
         }
     });
     factory
@@ -243,6 +263,7 @@ fn english_title(id: &str) -> &'static str {
         NAME_COLUMN => noop("Name"),
         SIZE_COLUMN => noop("Size"),
         TYPE_COLUMN => noop("Type"),
+        FOLDER_COLUMN => noop("Folder"),
         _ => noop("Modified"),
     }
 }
@@ -263,6 +284,23 @@ fn column(
     column
 }
 
+fn folder_column(factory: gtk::SignalListItemFactory) -> gtk::ColumnViewColumn {
+    let column = gtk::ColumnViewColumn::new(Some(tr(english_title(FOLDER_COLUMN))), Some(factory));
+    column.set_id(Some(FOLDER_COLUMN));
+    column.set_resizable(true);
+    column.set_fixed_width(240);
+    column.set_visible(false);
+    column
+}
+
+pub fn show_folder_column(view: &gtk::ColumnView, shown: bool) {
+    for column in view.columns().iter::<gtk::ColumnViewColumn>().flatten() {
+        if column.id().as_deref() == Some(FOLDER_COLUMN) {
+            column.set_visible(shown);
+        }
+    }
+}
+
 pub fn build_column_view(
     runtime: &Rc<Runtime>,
     spec: SortSpec,
@@ -273,19 +311,32 @@ pub fn build_column_view(
     view.set_enable_rubberband(true);
     let columns = [
         column(NAME_COLUMN, name_factory(runtime, hooks), None),
+        folder_column(text_factory(
+            0.0,
+            pango::EllipsizeMode::Start,
+            place_text,
+            runtime,
+            hooks,
+        )),
         column(
             SIZE_COLUMN,
-            text_factory(1.0, size_text, runtime, hooks),
+            text_factory(1.0, END, |object| size_text(object.entry()), runtime, hooks),
             Some(100),
         ),
         column(
             TYPE_COLUMN,
-            text_factory(0.0, type_text, runtime, hooks),
+            text_factory(0.0, END, |object| type_text(object.entry()), runtime, hooks),
             Some(180),
         ),
         column(
             MODIFIED_COLUMN,
-            text_factory(0.0, modified_text, runtime, hooks),
+            text_factory(
+                0.0,
+                END,
+                |object| modified_text(object.entry()),
+                runtime,
+                hooks,
+            ),
             Some(150),
         ),
     ];
@@ -349,6 +400,14 @@ pub fn build_grid_view(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::Gri
         cell.add_css_class("raf-grid-item");
         cell.append(&image);
         cell.append(&label);
+        let place = gtk::Label::new(None);
+        place.set_justify(gtk::Justification::Center);
+        place.set_ellipsize(pango::EllipsizeMode::Start);
+        place.set_width_chars(12);
+        place.set_max_width_chars(12);
+        place.add_css_class("raf-secondary");
+        place.set_visible(false);
+        cell.append(&place);
         attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &cell);
     });

@@ -507,6 +507,7 @@ impl Window {
             self.tab_action("go-forward", Tab::go_forward),
             self.tab_action("go-up", Tab::go_up),
             self.tab_action("reload", |tab| tab.reload()),
+            self.tab_action("search", |tab| tab.open_search()),
             self.tab_action("view-list", |tab| tab.set_view_mode(ViewMode::List)),
             self.tab_action("view-grid", |tab| tab.set_view_mode(ViewMode::Grid)),
             self.tab_action("toggle-hidden", |tab| {
@@ -1372,7 +1373,7 @@ impl Window {
             self.shown_location.replace(Some(location));
         }
         self.status.set_text(&tab.status_text());
-        let loading = tab.is_loading();
+        let loading = tab.is_busy();
         self.spinner.set_visible(loading);
         self.spinner.set_spinning(loading);
         self.set_action_enabled("go-back", tab.can_go_back());

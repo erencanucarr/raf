@@ -288,6 +288,7 @@ raf quit            # stop the service</pre></div></div>
       <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application</td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. A pause of a second starts a new search. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
+      <tr><td><kbd>Ctrl</kbd> <kbd>F</kbd></td><td>search for a name in this folder and every folder below it; see <a href="#searching">Searching subfolders</a></td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>type a location: <code>~</code>, an absolute or relative path, or a URI</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd></td><td>a new tab on the same folder</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>2</kbd></td><td>switch to the grid view</td></tr>
@@ -296,6 +297,9 @@ raf quit            # stop the service</pre></div></div>
     <h3 id="filtering">Filtering by name</h3>
     <p>Set <a href="#cfg-view-typing"><code>view.typing</code></a> to <code>"filter"</code>, or pick Filter in Preferences under View, and typing in a folder shows only the names that contain what you typed, anywhere in the name: <code>png</code> leaves the pictures, <code>2024</code> the files from that year. The first match is selected, the status bar shows how many are left, and new files that match appear as they arrive.</p>
     <p><kbd>Backspace</kbd> takes back a letter, and goes to the parent folder once nothing is typed. <kbd>Esc</kbd> shows everything again and keeps the selected file selected. <kbd>Space</kbd> previews the selected item; right after a letter it joins what you typed only when a name has a space there, so <code>summer trip</code> still works. Opening another folder starts it unfiltered. I, ı, İ and i match each other here too.</p>
+    <h3 id="searching">Searching subfolders</h3>
+    <p><kbd>Ctrl</kbd> <kbd>F</kbd> opens a search bar above the folder. Type part of a name, and Raf looks for files and folders that contain it in this folder and in every folder below it. Upper and lower case count as the same, and I, ı, İ and i match each other, as in <a href="#filtering">filtering</a>. Results appear in the list or the grid while the search goes on, each with the folder it is in, and the status bar counts them. The key is <code>keys.search</code>; see <a href="#shortcuts">Keyboard shortcuts</a>.</p>
+    <p><kbd>Enter</kbd> or <kbd>↓</kbd> moves from the bar to the results. Open, copy, cut, rename, trash, preview and compress work on them as in a folder, and a renamed or trashed result changes in place. Opening a found folder leaves the search and goes there. Hidden files are searched only while they are shown (<kbd>Ctrl</kbd> <kbd>H</kbd>); changing that starts the search again. <kbd>Esc</kbd> stops the search and shows the folder again. Raf reads the folders as it goes, so it needs no index and finds files made a moment ago. It does not enter linked folders, skips folders it cannot read, and does not look inside files.</p>
   </section>
 
   <section id="service" data-related="install nix show-in-folder">
@@ -713,6 +717,7 @@ toggle_hidden = []</pre></div></div>
         <tr><td><code>reload</code></td><td><code>F5</code>, <code>&lt;Control&gt;r</code></td></tr>
         <tr><td><code>edit_location</code></td><td><code>&lt;Control&gt;l</code></td></tr>
         <tr><td><code>toggle_hidden</code></td><td><code>&lt;Control&gt;h</code></td></tr>
+        <tr><td><code>search</code></td><td><code>&lt;Control&gt;f</code></td></tr>
         <tr><td><code>preferences</code></td><td><code>&lt;Control&gt;comma</code></td></tr>
         <tr><td><code>toggle_sidebar</code></td><td><code>F9</code></td></tr>
         <tr><td><code>split_view</code></td><td><code>F3</code></td></tr>

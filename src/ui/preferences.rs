@@ -183,6 +183,7 @@ const PAGES: &[PageSpec] = &[
                     "keys.reload",
                     "keys.edit_location",
                     "keys.open_terminal",
+                    "keys.search",
                 ],
             ),
             compact(

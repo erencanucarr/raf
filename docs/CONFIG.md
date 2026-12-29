@@ -279,6 +279,7 @@ toggle_hidden = []
 | `reload` | `F5`, `<Control>r` |
 | `edit_location` | `<Control>l` |
 | `toggle_hidden` | `<Control>h` |
+| `search` | `<Control>f` |
 | `preferences` | `<Control>comma` |
 | `toggle_sidebar` | `F9` |
 | `split_view` | `F3` |
