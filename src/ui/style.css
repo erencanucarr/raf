@@ -150,6 +150,8 @@ columnview.raf-list > listview > row {
   border: none;
   outline: none;
   padding: 0;
+  /* GTK themes fade row changes, which makes arrow keys feel slow. */
+  transition: none;
 }
 
 columnview.raf-list > listview > row > cell {
