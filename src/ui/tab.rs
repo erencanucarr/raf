@@ -1624,6 +1624,10 @@ impl Tab {
 
     pub fn refilter(&self) {
         let filter = self.shown_filter();
+        if let Some(search) = self.search.borrow().as_ref() {
+            self.model.set_filter(filter, &search.found);
+            return;
+        }
         match self.folder() {
             Some(folder) => self.model.set_filter(filter, &folder.entries()),
             None => self.model.set_filter(filter, &[]),
@@ -1853,7 +1857,7 @@ impl Tab {
         self.filter_typed_at.set(None);
         self.typeahead.borrow_mut().clear();
         self.notice.replace(None);
-        self.model.set_filter(None, &[]);
+        self.model.set_filter(self.shown_filter(), &[]);
         views::show_folder_column(&self.column_view, true);
         let (sender, receiver) = async_channel::unbounded();
         let started = std::thread::Builder::new()
