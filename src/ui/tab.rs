@@ -85,6 +85,7 @@ pub struct Tab {
     next_search: Cell<u64>,
     stack: gtk::Stack,
     column_view: gtk::ColumnView,
+    folder_column: gtk::ColumnViewColumn,
     grid_scroller: gtk::ScrolledWindow,
     grid_view: OnceCell<gtk::GridView>,
     message: gtk::Label,
@@ -129,7 +130,7 @@ impl Tab {
         let selection = gtk::MultiSelection::new(Some(model.clone()));
         let this: Rc<RefCell<Weak<Tab>>> = Rc::default();
         let hooks = Rc::new(Self::hooks(&this));
-        let column_view = views::build_column_view(runtime, spec, &hooks);
+        let (column_view, folder_column) = views::build_column_view(runtime, spec, &hooks);
         let list_scroller = gtk::ScrolledWindow::new();
         list_scroller.set_child(Some(&column_view));
         let grid_scroller = gtk::ScrolledWindow::new();
@@ -185,6 +186,7 @@ impl Tab {
             next_search: Cell::new(0),
             stack,
             column_view,
+            folder_column,
             grid_scroller,
             grid_view: OnceCell::new(),
             message,
@@ -1014,6 +1016,7 @@ impl Tab {
             ));
             grid.add_controller(self.key_controller());
             self.grid_scroller.set_child(Some(&grid));
+            views::fit_columns(&grid, &self.grid_scroller);
             grid
         })
     }
@@ -1971,7 +1974,7 @@ impl Tab {
         if !self.search_entry.text().is_empty() {
             self.search_entry.set_text("");
         }
-        views::show_folder_column(&self.column_view, false);
+        views::show_folder_column(&self.column_view, &self.folder_column, false);
         had
     }
 
@@ -1995,7 +1998,7 @@ impl Tab {
         let wanted = typeahead::loosened(text);
         if wanted.is_empty() {
             if self.search.take().is_some() {
-                views::show_folder_column(&self.column_view, false);
+                views::show_folder_column(&self.column_view, &self.folder_column, false);
                 self.show_folder_entries();
                 self.notify_changed();
             }
@@ -2023,7 +2026,7 @@ impl Tab {
         self.typeahead.borrow_mut().clear();
         self.notice.replace(None);
         self.model.set_filter(self.shown_filter(), &[]);
-        views::show_folder_column(&self.column_view, true);
+        views::show_folder_column(&self.column_view, &self.folder_column, true);
         let (sender, receiver) = async_channel::unbounded();
         let started = std::thread::Builder::new()
             .name("raf-search".into())

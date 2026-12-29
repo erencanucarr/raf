@@ -2,6 +2,7 @@ use gtk::glib;
 use gtk::pango;
 use gtk::prelude::*;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gtk::gio;
@@ -21,6 +22,7 @@ const TYPE_COLUMN: &str = "type";
 const MODIFIED_COLUMN: &str = "modified";
 const FOLDER_COLUMN: &str = "folder";
 const END: pango::EllipsizeMode = pango::EllipsizeMode::End;
+const MAX_COLUMNS: u32 = 48;
 
 fn column_id(key: SortKey) -> &'static str {
     match key {
@@ -104,6 +106,40 @@ fn hold_rubberband() -> gtk::GestureDrag {
     gesture
 }
 
+fn cell_at(
+    widget: &gtk::Widget,
+    point: gtk::graphene::Point,
+) -> (gtk::Widget, gtk::graphene::Point) {
+    if widget.css_name() != "row" {
+        return (widget.clone(), point);
+    }
+    let picked = widget.pick(
+        f64::from(point.x()),
+        f64::from(point.y()),
+        gtk::PickFlags::DEFAULT,
+    );
+    let mut current = picked;
+    while let Some(candidate) = current.filter(|candidate| candidate != widget) {
+        let parent = candidate.parent();
+        if parent
+            .as_ref()
+            .is_some_and(|parent| parent.css_name() == "cell")
+        {
+            let inside = widget.compute_point(&candidate, &point).unwrap_or(point);
+            return (candidate, inside);
+        }
+        current = parent;
+    }
+    let first = widget.first_child().and_then(|cell| cell.first_child());
+    match first {
+        Some(first) => {
+            let inside = widget.compute_point(&first, &point).unwrap_or(point);
+            (first, inside)
+        }
+        None => (widget.clone(), point),
+    }
+}
+
 fn attach_dnd(
     widget: &gtk::Widget,
     item: &glib::Object,
@@ -122,11 +158,8 @@ fn attach_dnd(
             return;
         };
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        (menu_hooks.menu)(
-            position,
-            &widget,
-            gtk::graphene::Point::new(x as f32, y as f32),
-        );
+        let (anchor, point) = cell_at(&widget, gtk::graphene::Point::new(x as f32, y as f32));
+        (menu_hooks.menu)(position, &anchor, point);
     });
     widget.add_controller(menu);
     widget.add_controller(hold_rubberband());
@@ -232,7 +265,18 @@ fn name_factory(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::SignalList
         cell.add_css_class("first");
         cell.append(&image);
         cell.append(&label);
-        attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
+        let attached = Cell::new(false);
+        let owner = item.downgrade();
+        let runtime = Rc::clone(&setup_runtime);
+        let hooks = Rc::clone(&setup_hooks);
+        cell.connect_realize(move |cell| {
+            let row = cell.parent().and_then(|parent| parent.parent());
+            if let (Some(row), Some(owner)) = (row, owner.upgrade())
+                && !attached.replace(true)
+            {
+                attach_dnd(&row, &owner, &runtime, &hooks);
+            }
+        });
         set_child(item, &cell);
     });
     let bind_runtime = Rc::clone(runtime);
@@ -245,19 +289,14 @@ fn text_factory(
     xalign: f32,
     ellipsize: pango::EllipsizeMode,
     text: fn(&EntryObject) -> String,
-    runtime: &Rc<Runtime>,
-    hooks: &Rc<ViewHooks>,
 ) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
-    let setup_runtime = Rc::clone(runtime);
-    let setup_hooks = Rc::clone(hooks);
     factory.connect_setup(move |_, item| {
         let label = gtk::Label::new(None);
         label.set_xalign(xalign);
         label.set_ellipsize(ellipsize);
         label.add_css_class("raf-secondary");
         label.add_css_class("raf-list-cell");
-        attach_dnd(label.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &label);
     });
     factory.connect_bind(move |_, item| {
@@ -301,15 +340,16 @@ fn folder_column(factory: gtk::SignalListItemFactory) -> gtk::ColumnViewColumn {
     column.set_id(Some(FOLDER_COLUMN));
     column.set_resizable(true);
     column.set_fixed_width(240);
-    column.set_visible(false);
     column
 }
 
-pub fn show_folder_column(view: &gtk::ColumnView, shown: bool) {
-    for column in view.columns().iter::<gtk::ColumnViewColumn>().flatten() {
-        if column.id().as_deref() == Some(FOLDER_COLUMN) {
-            column.set_visible(shown);
-        }
+pub fn show_folder_column(view: &gtk::ColumnView, column: &gtk::ColumnViewColumn, shown: bool) {
+    let attached = column.column_view().is_some();
+    if shown && !attached {
+        column.set_title(Some(tr(english_title(FOLDER_COLUMN))));
+        view.insert_column(1, column);
+    } else if !shown && attached {
+        view.remove_column(column);
     }
 }
 
@@ -317,38 +357,25 @@ pub fn build_column_view(
     runtime: &Rc<Runtime>,
     spec: SortSpec,
     hooks: &Rc<ViewHooks>,
-) -> gtk::ColumnView {
+) -> (gtk::ColumnView, gtk::ColumnViewColumn) {
     let view = gtk::ColumnView::new(None::<gtk::MultiSelection>);
     view.add_css_class("raf-list");
     view.set_enable_rubberband(true);
     let columns = [
         column(NAME_COLUMN, name_factory(runtime, hooks), None),
-        folder_column(text_factory(
-            0.0,
-            pango::EllipsizeMode::Start,
-            place_text,
-            runtime,
-            hooks,
-        )),
         column(
             SIZE_COLUMN,
-            text_factory(1.0, END, |object| size_text(object.entry()), runtime, hooks),
+            text_factory(1.0, END, |object| size_text(object.entry())),
             Some(100),
         ),
         column(
             TYPE_COLUMN,
-            text_factory(0.0, END, |object| type_text(object.entry()), runtime, hooks),
+            text_factory(0.0, END, |object| type_text(object.entry())),
             Some(180),
         ),
         column(
             MODIFIED_COLUMN,
-            text_factory(
-                0.0,
-                END,
-                |object| modified_text(object.entry()),
-                runtime,
-                hooks,
-            ),
+            text_factory(0.0, END, |object| modified_text(object.entry())),
             Some(150),
         ),
     ];
@@ -356,7 +383,8 @@ pub fn build_column_view(
         view.append_column(column);
     }
     show_sort(&view, spec);
-    view
+    let folder = folder_column(text_factory(0.0, pango::EllipsizeMode::Start, place_text));
+    (view, folder)
 }
 
 pub fn retranslate(view: &gtk::ColumnView) {
@@ -429,6 +457,34 @@ pub fn build_grid_view(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::Gri
     let view = gtk::GridView::new(None::<gtk::MultiSelection>, Some(factory));
     view.add_css_class("raf-grid");
     view.set_enable_rubberband(true);
-    view.set_max_columns(48);
     view
+}
+
+pub fn fit_columns(grid: &gtk::GridView, scroller: &gtk::ScrolledWindow) {
+    grid.set_max_columns(1);
+    for adjustment in [scroller.hadjustment(), scroller.vadjustment()] {
+        adjustment.connect_changed(glib::clone!(
+            #[weak]
+            grid,
+            #[weak]
+            scroller,
+            move |_| fit(&grid, scroller.hadjustment().page_size())
+        ));
+    }
+}
+
+fn fit(grid: &gtk::GridView, width: f64) {
+    let mut widest = 0;
+    let mut child = grid.first_child();
+    while let Some(widget) = child {
+        widest = widest.max(widget.measure(gtk::Orientation::Horizontal, -1).0);
+        child = widget.next_sibling();
+    }
+    if widest <= 0 || width < 1.0 {
+        return;
+    }
+    let columns = (width as i32 / widest).clamp(1, MAX_COLUMNS as i32) as u32;
+    if grid.max_columns() != columns {
+        grid.set_max_columns(columns);
+    }
 }
