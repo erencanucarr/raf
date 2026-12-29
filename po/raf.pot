@@ -1404,7 +1404,7 @@ msgid "Could not mount {name}"
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Light or dark colours; \"auto\" follows the desktop."
+msgid "Light or dark colours; \"auto\" follows the desktop and is dark when the desktop has no preference."
 msgstr ""
 
 #: src/config/settings.rs

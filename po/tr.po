@@ -519,8 +519,8 @@ msgid "Could not connect to {address}"
 msgstr "{address} adresine bağlanılamadı"
 
 #: src/config/settings.rs
-msgid "Light or dark colours; \"auto\" follows the desktop."
-msgstr "Açık ya da koyu renkler. Otomatik, masaüstünün seçimini izler."
+msgid "Light or dark colours; \"auto\" follows the desktop and is dark when the desktop has no preference."
+msgstr "Açık ya da koyu renkler. Otomatik, masaüstünün seçimini izler; masaüstü bir tercih belirtmezse koyudur."
 
 #: src/config/settings.rs
 msgid "Auto"

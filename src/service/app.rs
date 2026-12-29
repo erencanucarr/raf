@@ -44,7 +44,6 @@ struct Service {
     runtime: Rc<Runtime>,
     styles: Option<Styles>,
     desktop: Option<Desktop>,
-    forces_colour_scheme: Cell<bool>,
     forces_icon_theme: Cell<bool>,
     windows: RefCell<Vec<Rc<Window>>>,
     spare: RefCell<Option<Rc<Window>>>,
@@ -85,16 +84,6 @@ fn report_palettes(palettes: &Palettes) {
     }
 }
 
-fn wants_dark(appearance: Appearance, settings: &gtk::Settings) -> bool {
-    match appearance {
-        Appearance::Dark => true,
-        Appearance::Light => false,
-        Appearance::Auto => {
-            settings.gtk_interface_color_scheme() == gtk::InterfaceColorScheme::Dark
-        }
-    }
-}
-
 fn forget<T>(open: &mut Vec<Rc<T>>, closing: &Weak<T>) {
     if let Some(closing) = closing.upgrade() {
         open.retain(|kept| !Rc::ptr_eq(kept, &closing));
@@ -128,7 +117,6 @@ impl Service {
             runtime,
             styles: gdk::Display::default().map(|display| Styles::install(&display)),
             desktop: gdk::Display::default().map(|_| Desktop::new()),
-            forces_colour_scheme: Cell::new(false),
             forces_icon_theme: Cell::new(false),
             windows: RefCell::default(),
             spare: RefCell::default(),
@@ -143,12 +131,12 @@ impl Service {
             styles.set_user_styles(&snapshot.user_styles);
         }
         service.install_actions();
+        service.follow_desktop_appearance();
         service.apply_theme();
         service.apply_motion();
         service.apply_icon_theme();
         service.apply_keys();
         crate::ui::dnd::set_pins_by_drag(service.runtime.config().sidebar.drag_to_pin);
-        service.follow_desktop_appearance();
         service.follow_config_files(directory);
         service.export_file_manager();
         service.serve_pickers(calls);
@@ -242,20 +230,21 @@ impl Service {
             return;
         };
         let config = self.runtime.config();
-        let forced = match config.appearance {
-            Appearance::Auto => None,
-            Appearance::Dark => Some(gtk::InterfaceColorScheme::Dark),
-            Appearance::Light => Some(gtk::InterfaceColorScheme::Light),
+        let dark = match config.appearance {
+            Appearance::Dark => true,
+            Appearance::Light => false,
+            Appearance::Auto => self
+                .desktop
+                .as_ref()
+                .is_none_or(|desktop| desktop.prefers_dark(&settings)),
         };
-        match forced {
-            Some(scheme) if settings.gtk_interface_color_scheme() != scheme => {
-                self.forces_colour_scheme.set(true);
-                settings.set_gtk_interface_color_scheme(scheme);
-            }
-            None if self.forces_colour_scheme.replace(false) => {
-                settings.reset_property("gtk-interface-color-scheme");
-            }
-            _ => {}
+        let scheme = if dark {
+            gtk::InterfaceColorScheme::Dark
+        } else {
+            gtk::InterfaceColorScheme::Light
+        };
+        if settings.gtk_interface_color_scheme() != scheme {
+            settings.set_gtk_interface_color_scheme(scheme);
         }
         let found = self.read_desktop_colours(&settings);
         self.show_palettes_if_changed();
@@ -264,13 +253,13 @@ impl Service {
         let css = if chosen.is_system() {
             let dark = match (config.appearance, &found) {
                 (Appearance::Auto, Some(found)) => found.dark,
-                _ => wants_dark(config.appearance, &settings),
+                _ => dark,
             };
             config
                 .theme
                 .css_of(&config.theme.on(chosen.colours(dark), dark))
         } else {
-            config.theme.css(wants_dark(config.appearance, &settings))
+            config.theme.css(dark)
         };
         crate::ui::blur::set_enabled(config.theme.blur);
         styles.set_density(config.view.density);

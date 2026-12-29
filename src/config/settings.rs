@@ -77,7 +77,7 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "appearance",
         Kind::Choice(APPEARANCES),
         Preset::Text("auto"),
-        "Light or dark colours; \"auto\" follows the desktop.",
+        "Light or dark colours; \"auto\" follows the desktop and is dark when the desktop has no preference.",
     ),
     (
         "language",

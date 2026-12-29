@@ -62,7 +62,7 @@ restart for it.
 
 | Key | Values | Default | |
 |---|---|---|---|
-| `appearance` | `"auto"`, `"light"`, `"dark"` | `"auto"` | `auto` follows the desktop |
+| `appearance` | `"auto"`, `"light"`, `"dark"` | `"auto"` | `auto` follows the desktop: the colour scheme of the XDG desktop portal, then GNOME's `color-scheme`, then a GTK theme whose name ends in `-dark` or `-light`, and is dark when none of them says. It changes as soon as the desktop does |
 | `language` | `"auto"`, `"en"`, `"tr"` | `"auto"` | Language of the windows; `auto` follows the system. See [Translating](TRANSLATING.md) |
 | `view.default` | `"list"`, `"grid"` | `"list"` | View that new tabs start in |
 | `view.density` | `"modern"`, `"compact"` | `"modern"` | How roomy the windows look. See [Density](#density) |
