@@ -15,16 +15,17 @@ use crate::folder::entry::Entry;
 use crate::folder::entry_list::{EntryListModel, Filter};
 use crate::folder::folders::{Folder, FolderEvent, LoadState, ObserverId};
 use crate::folder::sorting::SortSpec;
-use crate::locale::{fill, tr, tr_n};
+use crate::locale::{fill, noop, tr, tr_n};
 use crate::operations::tools::{self, ARCHIVES, Source};
 use crate::operations::{self, Kind, Report, Request};
+use crate::places::mounting::{Attempt, MOUNT_TIMEOUT, Outcome, outcome_of};
 use crate::service::runtime::Runtime;
 use crate::ui::archive;
 use crate::ui::clipboard;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::edit;
 use crate::ui::icons::icon_for;
-use crate::ui::location::short_title;
+use crate::ui::location::{display_location, short_title};
 use crate::ui::motion;
 use crate::ui::pins;
 use crate::ui::preview;
@@ -35,6 +36,7 @@ use crate::ui::views::{self, ViewHooks};
 const LIST_PAGE: &str = "list";
 const GRID_PAGE: &str = "grid";
 const MESSAGE_PAGE: &str = "message";
+const CONNECTING_PAGE: &str = "connecting";
 const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
 
 struct Subscription {
@@ -49,6 +51,8 @@ pub struct Tab {
     grid_scroller: gtk::ScrolledWindow,
     grid_view: OnceCell<gtk::GridView>,
     message: gtk::Label,
+    connecting: gtk::Label,
+    connecting_spinner: gtk::Spinner,
     model: EntryListModel,
     selection: gtk::MultiSelection,
     subscription: RefCell<Option<Subscription>>,
@@ -65,6 +69,9 @@ pub struct Tab {
     filter: RefCell<String>,
     filter_typed_at: Cell<Option<Instant>>,
     notice: RefCell<Option<String>>,
+    connection: RefCell<Option<gio::Cancellable>>,
+    connect_tried: Cell<bool>,
+    connect_failure: RefCell<Option<String>>,
     changed: RefCell<Option<Rc<dyn Fn()>>>,
     _live: crate::diagnostics::census::TabCount,
 }
@@ -92,6 +99,17 @@ impl Tab {
         message.set_wrap(true);
         message.set_justify(gtk::Justification::Center);
         message.add_css_class("raf-message");
+        let connecting = gtk::Label::new(None);
+        connecting.set_wrap(true);
+        connecting.set_justify(gtk::Justification::Center);
+        connecting.add_css_class("raf-message");
+        let connecting_spinner = gtk::Spinner::new();
+        connecting_spinner.set_size_request(32, 32);
+        let connecting_page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        connecting_page.set_valign(gtk::Align::Center);
+        connecting_page.set_halign(gtk::Align::Center);
+        connecting_page.append(&connecting_spinner);
+        connecting_page.append(&connecting);
 
         let stack = gtk::Stack::new();
         stack.set_vexpand(true);
@@ -99,6 +117,7 @@ impl Tab {
         stack.add_named(&list_scroller, Some(LIST_PAGE));
         stack.add_named(&grid_scroller, Some(GRID_PAGE));
         stack.add_named(&message, Some(MESSAGE_PAGE));
+        stack.add_named(&connecting_page, Some(CONNECTING_PAGE));
 
         let tab = Rc::new(Self {
             runtime: Rc::clone(runtime),
@@ -108,6 +127,8 @@ impl Tab {
             grid_scroller,
             grid_view: OnceCell::new(),
             message,
+            connecting,
+            connecting_spinner,
             model,
             selection,
             subscription: RefCell::default(),
@@ -124,6 +145,9 @@ impl Tab {
             filter: RefCell::default(),
             filter_typed_at: Cell::new(None),
             notice: RefCell::default(),
+            connection: RefCell::default(),
+            connect_tried: Cell::new(false),
+            connect_failure: RefCell::default(),
             changed: RefCell::default(),
         });
         this.replace(Rc::downgrade(&tab));
@@ -826,7 +850,11 @@ impl Tab {
     }
 
     pub fn is_loading(&self) -> bool {
-        self.folder().is_some_and(|folder| folder.is_loading())
+        self.is_connecting() || self.folder().is_some_and(|folder| folder.is_loading())
+    }
+
+    fn is_connecting(&self) -> bool {
+        self.connection.borrow().is_some()
     }
 
     pub fn can_go_back(&self) -> bool {
@@ -887,6 +915,7 @@ impl Tab {
 
     fn show_folder(self: &Rc<Self>, location: &gio::File, selection: Vec<OsString>) {
         self.unsubscribe();
+        self.stop_connecting();
         let folder = self.runtime.folders.open(location);
         self.filter.borrow_mut().clear();
         self.filter_typed_at.set(None);
@@ -954,6 +983,8 @@ impl Tab {
                 self.model.append(std::slice::from_ref(*new));
             }
             FolderEvent::StateChanged => {
+                self.connect_failure.replace(None);
+                self.connect_if_unmounted();
                 self.refresh_page();
                 let awaiting = self
                     .arrivals_until
@@ -968,9 +999,111 @@ impl Tab {
         self.notify_changed();
     }
 
+    fn stop_connecting(&self) {
+        if let Some(cancellable) = self.connection.take() {
+            cancellable.cancel();
+        }
+        self.connect_tried.set(false);
+        self.connect_failure.replace(None);
+    }
+
+    fn connect_if_unmounted(self: &Rc<Self>) {
+        let Some(folder) = self.folder() else {
+            return;
+        };
+        if !folder.needs_mount() || self.connect_tried.get() || self.is_connecting() {
+            return;
+        }
+        let Some(window) = self.parent_window() else {
+            return;
+        };
+        self.connect_tried.set(true);
+        let attempt = Attempt::start(&window, MOUNT_TIMEOUT);
+        let (operation, cancellable) = (attempt.operation.clone(), attempt.cancellable.clone());
+        self.connection.replace(Some(cancellable.clone()));
+        let tab = Rc::downgrade(self);
+        let started = cancellable.clone();
+        folder.location().mount_enclosing_volume(
+            gio::MountMountFlags::NONE,
+            Some(&operation),
+            Some(&cancellable),
+            move |result| {
+                let timed_out = attempt.finish();
+                if let Some(tab) = tab.upgrade() {
+                    tab.finish_connecting(&started, outcome_of(&result, timed_out));
+                }
+            },
+        );
+    }
+
+    fn finish_connecting(&self, started: &gio::Cancellable, outcome: Outcome) {
+        let current = self
+            .connection
+            .borrow()
+            .as_ref()
+            .is_some_and(|cancellable| cancellable == started);
+        if !current {
+            return;
+        }
+        self.connection.replace(None);
+        let address = display_location(&self.location());
+        let values: [(&str, &dyn std::fmt::Display); 1] = [("address", &address)];
+        let what = noop("Could not connect to {address}");
+        let waited = noop("no answer after {seconds} s");
+        let seconds = MOUNT_TIMEOUT.as_secs();
+        let (logged, shown) = match outcome {
+            Outcome::Connected => {
+                if let Some(folder) = self.folder() {
+                    self.wants_focus.set(true);
+                    self.runtime.folders.reload(&folder);
+                }
+                self.refresh_page();
+                self.notify_changed();
+                return;
+            }
+            Outcome::Cancelled => {
+                let cancelled = noop("Connecting to {address} was cancelled.");
+                (fill(cancelled, &values), fill(tr(cancelled), &values))
+            }
+            Outcome::TimedOut => (
+                format!(
+                    "{}: {}",
+                    fill(what, &values),
+                    fill(waited, &[("seconds", &seconds)])
+                ),
+                format!(
+                    "{}: {}",
+                    fill(tr(what), &values),
+                    fill(tr(waited), &[("seconds", &seconds)])
+                ),
+            ),
+            Outcome::Failed(reason) => (
+                format!("{}: {reason}", fill(what, &values)),
+                format!("{}: {reason}", fill(tr(what), &values)),
+            ),
+        };
+        crate::diagnostics::log::warn("mount", &logged, &[("uri", &address)]);
+        self.connect_failure.replace(Some(shown));
+        self.refresh_page();
+        self.notify_changed();
+    }
+
     fn refresh_page(&self) {
+        let connecting = self.is_connecting();
+        self.connecting_spinner.set_spinning(connecting);
+        if connecting {
+            let address = display_location(&self.location());
+            self.connecting.set_text(&fill(
+                tr("Connecting to {address}…"),
+                &[("address", &address)],
+            ));
+            self.stack.set_visible_child_name(CONNECTING_PAGE);
+            return;
+        }
         let failure = match self.folder().map(|folder| folder.state()) {
-            Some(LoadState::Failed(reason)) => Some(reason),
+            Some(LoadState::Failed(reason)) => {
+                Some(self.connect_failure.borrow().clone().unwrap_or(reason))
+            }
             _ => None,
         };
         let page = match (&failure, self.view_mode.get()) {
@@ -1167,6 +1300,11 @@ impl Tab {
     }
 
     pub fn reload(&self) {
+        if self.is_connecting() {
+            return;
+        }
+        self.connect_tried.set(false);
+        self.connect_failure.replace(None);
         if let Some(folder) = self.folder() {
             self.wants_focus.set(true);
             self.runtime.folders.reload(&folder);
@@ -1454,6 +1592,9 @@ impl preview::Source for PreviewSource {
 
 impl Drop for Tab {
     fn drop(&mut self) {
+        if let Some(cancellable) = self.connection.take() {
+            cancellable.cancel();
+        }
         self.unsubscribe();
     }
 }

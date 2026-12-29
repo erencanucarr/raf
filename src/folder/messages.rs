@@ -12,6 +12,12 @@ pub struct DirectoryStamp {
 }
 
 #[derive(Debug)]
+pub struct Failure {
+    pub reason: String,
+    pub not_mounted: bool,
+}
+
+#[derive(Debug)]
 pub enum FolderMessage {
     Batch {
         folder: FolderId,
@@ -21,7 +27,7 @@ pub enum FolderMessage {
     Finished {
         folder: FolderId,
         generation: u64,
-        outcome: Result<Option<DirectoryStamp>, String>,
+        outcome: Result<Option<DirectoryStamp>, Failure>,
     },
     Revisited {
         folder: FolderId,

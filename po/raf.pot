@@ -1126,6 +1126,26 @@ msgid_plural "{selected} of {count} items selected"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/ui/tab.rs src/ui/window.rs
+#, python-brace-format
+msgid "Could not connect to {address}"
+msgstr ""
+
+#: src/ui/tab.rs src/ui/window.rs
+#, python-brace-format
+msgid "no answer after {seconds} s"
+msgstr ""
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Connecting to {address} was cancelled."
+msgstr ""
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Connecting to {address}…"
+msgstr ""
+
 #: src/ui/tab.rs
 #, python-brace-format
 msgid "Could not open {name}: {reason}"
@@ -1274,17 +1294,7 @@ msgstr ""
 
 #: src/ui/window.rs
 #, python-brace-format
-msgid "no answer after {seconds} s"
-msgstr ""
-
-#: src/ui/window.rs
-#, python-brace-format
 msgid "Could not mount {name}"
-msgstr ""
-
-#: src/ui/window.rs
-#, python-brace-format
-msgid "Could not connect to {address}"
 msgstr ""
 
 #: src/config/settings.rs

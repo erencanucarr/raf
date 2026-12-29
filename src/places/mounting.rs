@@ -64,3 +64,60 @@ impl Attempt {
         self.timed_out.get()
     }
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Connected,
+    Cancelled,
+    TimedOut,
+    Failed(String),
+}
+
+pub fn outcome_of(result: &Result<(), glib::Error>, timed_out: bool) -> Outcome {
+    match result {
+        _ if timed_out => Outcome::TimedOut,
+        Ok(()) => Outcome::Connected,
+        Err(error) if error.matches(gio::IOErrorEnum::AlreadyMounted) => Outcome::Connected,
+        Err(error)
+            if error.matches(gio::IOErrorEnum::FailedHandled)
+                || error.matches(gio::IOErrorEnum::Cancelled) =>
+        {
+            Outcome::Cancelled
+        }
+        Err(error) => Outcome::Failed(error.message().to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failed(kind: gio::IOErrorEnum) -> Result<(), glib::Error> {
+        Err(glib::Error::new(kind, "reason"))
+    }
+
+    #[test]
+    fn mount_results_read_as_outcomes() {
+        assert_eq!(outcome_of(&Ok(()), false), Outcome::Connected);
+        assert_eq!(
+            outcome_of(&failed(gio::IOErrorEnum::AlreadyMounted), false),
+            Outcome::Connected
+        );
+        assert_eq!(
+            outcome_of(&failed(gio::IOErrorEnum::FailedHandled), false),
+            Outcome::Cancelled
+        );
+        assert_eq!(
+            outcome_of(&failed(gio::IOErrorEnum::Cancelled), false),
+            Outcome::Cancelled
+        );
+        assert_eq!(
+            outcome_of(&failed(gio::IOErrorEnum::Cancelled), true),
+            Outcome::TimedOut
+        );
+        assert_eq!(
+            outcome_of(&failed(gio::IOErrorEnum::PermissionDenied), false),
+            Outcome::Failed("reason".into())
+        );
+    }
+}

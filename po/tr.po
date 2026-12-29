@@ -413,6 +413,16 @@ msgstr[0] "{count} öğe"
 msgid "Could not open {name}: {reason}"
 msgstr "{name} açılamadı: {reason}"
 
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Connecting to {address} was cancelled."
+msgstr "{address} adresine bağlanma iptal edildi."
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Connecting to {address}…"
+msgstr "{address} adresine bağlanılıyor…"
+
 #: src/ui/views.rs src/config/settings.rs
 msgid "Name"
 msgstr "Ad"

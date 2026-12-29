@@ -13,7 +13,7 @@ use crate::folder::cache::LruCache;
 use crate::folder::entry::Entry;
 use crate::folder::entry_object::EntryObject;
 use crate::folder::listing::{directory_stamp, read_directory};
-use crate::folder::messages::{DirectoryStamp, FolderId, FolderMessage};
+use crate::folder::messages::{DirectoryStamp, Failure, FolderId, FolderMessage};
 use crate::folder::monitor::MonitorService;
 use crate::folder::workers::WorkerPool;
 use crate::places::network;
@@ -48,6 +48,7 @@ pub struct Folder {
     id: FolderId,
     location: gio::File,
     state: RefCell<LoadState>,
+    not_mounted: Cell<bool>,
     generation: Cell<u64>,
     stamp: Cell<Option<DirectoryStamp>>,
     cancellable: RefCell<gio::Cancellable>,
@@ -64,6 +65,7 @@ impl Folder {
             id,
             location,
             state: RefCell::new(LoadState::Loading),
+            not_mounted: Cell::new(false),
             generation: Cell::new(0),
             stamp: Cell::new(None),
             cancellable: RefCell::new(gio::Cancellable::new()),
@@ -85,6 +87,10 @@ impl Folder {
 
     pub fn is_loading(&self) -> bool {
         *self.state.borrow() == LoadState::Loading
+    }
+
+    pub fn needs_mount(&self) -> bool {
+        self.not_mounted.get() && self.is_failed()
     }
 
     pub fn entries(&self) -> Ref<'_, Vec<EntryObject>> {
@@ -138,12 +144,14 @@ impl Folder {
         let cancellable = gio::Cancellable::new();
         self.cancellable.replace(cancellable.clone()).cancel();
         self.generation.set(self.generation.get() + 1);
+        self.not_mounted.set(false);
         self.clear();
         self.set_state(LoadState::Loading);
         (self.generation.get(), cancellable)
     }
 
-    fn fail(&self, reason: String) {
+    fn fail(&self, reason: String, not_mounted: bool) {
+        self.not_mounted.set(not_mounted);
         self.cancellable.borrow().cancel();
         self.generation.set(self.generation.get() + 1);
         self.clear();
@@ -283,7 +291,7 @@ impl FolderCache {
                     ("reason", &unsupported.logged),
                 ],
             );
-            folder.fail(unsupported.shown);
+            folder.fail(unsupported.shown, false);
             return;
         }
         let (generation, cancellable) = folder.begin_loading();
@@ -304,9 +312,10 @@ impl FolderCache {
                     });
                 },
             );
-            let outcome = listed
-                .map(|()| stamp)
-                .map_err(|error| error.message().to_string());
+            let outcome = listed.map(|()| stamp).map_err(|error| Failure {
+                reason: error.message().to_string(),
+                not_mounted: error.matches(gio::IOErrorEnum::NotMounted),
+            });
             let _ = messages.try_send(FolderMessage::Finished {
                 folder: id,
                 generation,
@@ -372,7 +381,10 @@ impl FolderCache {
                             folder.stamp.set(stamp);
                             folder.set_state(LoadState::Ready);
                         }
-                        Err(reason) => {
+                        Err(Failure {
+                            reason,
+                            not_mounted,
+                        }) => {
                             crate::diagnostics::log::warn(
                                 "folder",
                                 "cannot list the folder",
@@ -382,7 +394,7 @@ impl FolderCache {
                                     ("reason", &reason),
                                 ],
                             );
-                            folder.fail(reason);
+                            folder.fail(reason, not_mounted);
                         }
                     }
                     self.update_weight(&folder);
@@ -425,7 +437,10 @@ impl FolderCache {
             }
             FolderMessage::Vanished { folder } => {
                 if let Some(folder) = self.folder(folder) {
-                    folder.fail(crate::locale::tr("This folder no longer exists.").to_string());
+                    folder.fail(
+                        crate::locale::tr("This folder no longer exists.").to_string(),
+                        false,
+                    );
                     self.update_weight(&folder);
                 }
             }
@@ -526,12 +541,24 @@ mod tests {
     fn failure_drops_entries_and_keeps_the_reason() {
         let folder = folder();
         folder.add_batch(vec![file("a", 1)]);
-        folder.fail("Permission denied".to_string());
+        folder.fail("Permission denied".to_string(), false);
         assert_eq!(folder.len(), 0);
         assert_eq!(
             folder.state(),
             LoadState::Failed("Permission denied".into())
         );
+        assert!(!folder.needs_mount());
+    }
+
+    #[test]
+    fn an_unmounted_location_asks_for_a_mount_until_it_loads_again() {
+        let folder = folder();
+        folder.fail("The specified location is not mounted".to_string(), true);
+        assert!(folder.needs_mount());
+        folder.begin_loading();
+        assert!(!folder.needs_mount());
+        folder.set_state(LoadState::Ready);
+        assert!(!folder.needs_mount());
     }
 
     #[test]
