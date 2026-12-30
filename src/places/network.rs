@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use gtk::gio;
 use gtk::gio::prelude::*;
@@ -118,10 +119,30 @@ pub struct Unsupported {
     pub shown: String,
 }
 
+/// The address schemes GIO can open, read once for the whole run.
+///
+/// GIO builds its own list on first use without a lock, so two threads that
+/// ask at the same moment can free the list while the other is still reading
+/// it. Asking only here, once, keeps that from happening when folders open on
+/// several threads, as they do in the tests.
+static SUPPORTED: LazyLock<Vec<String>> = LazyLock::new(|| {
+    gio::Vfs::default()
+        .supported_uri_schemes()
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+});
+
+/// Reads the schemes GIO can open now, on the main thread, before any other
+/// thread starts. GIO's list is then built once and is safe to read from any
+/// thread, including from GIO or GTK themselves.
+pub fn read_supported_schemes() {
+    LazyLock::force(&SUPPORTED);
+}
+
 pub fn unsupported(file: &gio::File) -> Option<Unsupported> {
     let scheme = file.uri_scheme()?;
-    let supported = gio::Vfs::default().supported_uri_schemes();
-    let missing = missing_support(&scheme, &supported)?;
+    let missing = missing_support(&scheme, &SUPPORTED)?;
     Some(Unsupported {
         logged: missing.english(&scheme),
         shown: missing.shown(&scheme),
@@ -199,5 +220,25 @@ mod tests {
     #[test]
     fn plain_paths_are_never_unsupported() {
         assert!(unsupported(&gio::File::for_path("/tmp")).is_none());
+    }
+
+    #[test]
+    fn folders_opening_on_many_threads_at_once_read_the_schemes_safely() {
+        use std::sync::{Arc, Barrier};
+        // Before the fix this crashed in most runs where these threads were
+        // the first to ask GIO for its schemes.
+        let barrier = Arc::new(Barrier::new(8));
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let barrier = Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    assert!(unsupported(&gio::File::for_path("/tmp")).is_none());
+                })
+            })
+            .collect();
+        for thread in threads {
+            thread.join().unwrap();
+        }
     }
 }

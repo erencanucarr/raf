@@ -20,6 +20,7 @@ use crate::diagnostics::log;
 use crate::diagnostics::timing;
 use crate::folder::folders::FolderCache;
 use crate::locale::{self, fill, tr};
+use crate::places::network;
 use crate::service::file_chooser;
 use crate::service::file_manager1;
 use crate::service::launcher;
@@ -806,6 +807,9 @@ pub fn run(arguments: &[OsString], as_service: bool) -> glib::ExitCode {
     if launcher::show_in_running_service(APPLICATION_ID, arguments) {
         return glib::ExitCode::SUCCESS;
     }
+    // Before the file picker thread and the folder workers start, as GIO's
+    // list of schemes is not safe to build from two threads at once.
+    network::read_supported_schemes();
     let application = gtk::Application::builder()
         .application_id(APPLICATION_ID)
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
