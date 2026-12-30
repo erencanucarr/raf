@@ -58,6 +58,10 @@ struct Service {
     keep_alive: RefCell<Option<gio::ApplicationHoldGuard>>,
     busy: RefCell<Option<gio::ApplicationHoldGuard>>,
     operations_watcher: OnceCell<Rc<dyn Fn()>>,
+    /// A release is being downloaded and installed from the notification.
+    updating: Cell<bool>,
+    /// A new release is installed, and Raf restarts once no copy or move is running.
+    restart_when_idle: Cell<bool>,
 }
 
 fn log_diagnostics(file: &str, diagnostics: &[config::check::Diagnostic]) {
@@ -132,6 +136,8 @@ impl Service {
             keep_alive: RefCell::default(),
             busy: RefCell::default(),
             operations_watcher: OnceCell::new(),
+            updating: Cell::new(false),
+            restart_when_idle: Cell::new(false),
         });
         if let Some(styles) = &service.styles {
             styles.set_user_styles(&snapshot.user_styles);
@@ -208,6 +214,21 @@ impl Service {
                 }
             ))
             .build();
+        let install_update = gio::ActionEntry::builder("update")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(glib::clone!(
+                #[weak(rename_to = service)]
+                self,
+                move |_: &gtk::Application, _, parameter| {
+                    let version = parameter
+                        .and_then(|parameter| parameter.str())
+                        .and_then(update::Version::parse);
+                    if let Some(version) = version {
+                        service.install_update(version);
+                    }
+                }
+            ))
+            .build();
         let restyle = gio::ActionEntry::builder("restyle")
             .activate(glib::clone!(
                 #[weak(rename_to = service)]
@@ -215,8 +236,14 @@ impl Service {
                 move |_: &gtk::Application, _, _| service.apply_theme()
             ))
             .build();
-        self.application
-            .add_action_entries([new_window, quit, open_preferences, restart, restyle]);
+        self.application.add_action_entries([
+            new_window,
+            quit,
+            open_preferences,
+            restart,
+            install_update,
+            restyle,
+        ]);
         if census::is_requested() {
             let report = gio::ActionEntry::builder("census")
                 .activate(|_: &gtk::Application, _, _| {
@@ -517,7 +544,8 @@ impl Service {
         });
     }
 
-    /// Shows a notification for a release newer than this one, once for each release.
+    /// Shows a notification for a release newer than this one, once for each release. Where
+    /// Raf can install the release itself, the notification has a button that does.
     fn tell_about_release(&self, latest: update::Version) {
         let mut checked = update::Checked::load();
         if latest <= update::Version::current() || checked.told == Some(latest) {
@@ -527,11 +555,96 @@ impl Service {
         let version = latest.to_string();
         let notification =
             gio::Notification::new(&fill(tr("Raf {version} is out"), &[("version", &version)]));
-        notification.set_body(Some(tr("Run raf update in a terminal to install it.")));
+        let installable = std::env::current_exe()
+            .is_ok_and(|program| update::installs_from_notification(&update::detect(&program)));
+        if installable {
+            notification.set_body(Some(tr("Update now, or later with raf update.")));
+            notification.add_button_with_target_value(
+                tr("Update"),
+                "app.update",
+                Some(&version.to_variant()),
+            );
+        } else {
+            notification.set_body(Some(tr("Run raf update in a terminal to install it.")));
+        }
         self.application
             .send_notification(Some("update"), &notification);
         checked.told = Some(latest);
         checked.save();
+    }
+
+    /// Downloads and installs `version` off the main thread, then restarts with the open
+    /// windows, waiting for any copy or move to finish first.
+    fn install_update(self: &Rc<Self>, version: update::Version) {
+        if self.updating.replace(true) {
+            return;
+        }
+        self.application.withdraw_notification("update");
+        let Ok(program) = std::env::current_exe() else {
+            self.updating.set(false);
+            return;
+        };
+        log::info(
+            "update",
+            "installing a new release",
+            &[("version", &version)],
+        );
+        let (sender, outcome) = async_channel::bounded(1);
+        std::thread::Builder::new()
+            .name("raf-update".into())
+            .spawn(move || {
+                let installed = update::install_archive(&program, version, std::env::consts::ARCH);
+                let _ = sender.send_blocking(installed);
+            })
+            .ok();
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let installed = outcome
+                .recv()
+                .await
+                .unwrap_or_else(|_| Err("the update stopped".to_string()));
+            let Some(service) = weak.upgrade() else {
+                return;
+            };
+            service.updating.set(false);
+            match installed {
+                Ok(()) => service.restart_after_update(version),
+                Err(problem) => {
+                    log::warn(
+                        "update",
+                        "cannot install the new release",
+                        &[("reason", &problem)],
+                    );
+                    let notification = gio::Notification::new(tr("Could not update Raf"));
+                    notification.set_body(Some(&problem));
+                    service
+                        .application
+                        .send_notification(Some("update"), &notification);
+                }
+            }
+        });
+    }
+
+    fn restart_after_update(&self, version: update::Version) {
+        log::info(
+            "update",
+            "installed the new release",
+            &[("version", &version)],
+        );
+        if self.runtime.operations.jobs().is_empty() {
+            self.application.activate_action("restart", None);
+            return;
+        }
+        self.restart_when_idle.set(true);
+        let notification = gio::Notification::new(&fill(
+            tr("Raf {version} is installed"),
+            &[("version", &version.to_string())],
+        ));
+        notification.set_body(Some(tr(
+            "Raf restarts with the new version once the copying is done.",
+        )));
+        self.application
+            .send_notification(Some("update"), &notification);
     }
 
     fn export_file_manager(self: &Rc<Self>) {
@@ -631,6 +744,9 @@ impl Service {
         } else if !busy && held {
             let released = self.busy.take();
             drop(released);
+        }
+        if !busy && self.restart_when_idle.replace(false) {
+            self.application.activate_action("restart", None);
         }
     }
 

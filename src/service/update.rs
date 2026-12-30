@@ -178,6 +178,13 @@ pub fn detect(program: &Path) -> Install {
     detect_with(program, package_owner, can_write_in, RELEASE_BUILD)
 }
 
+/// Whether the update notification may install the release itself: only for a release
+/// archive in a folder of the user's. A build from source takes long and prints much, so it
+/// stays with raf update in a terminal, and packages stay with their package manager.
+pub fn installs_from_notification(install: &Install) -> bool {
+    matches!(install, Install::Archive { .. })
+}
+
 fn first_line(command: &mut Command) -> Option<String> {
     let output = command
         .stdin(Stdio::null())
@@ -600,6 +607,25 @@ mod tests {
             detect_with(&program, |_| None, |_| true, false),
             Install::Built { .. }
         ));
+    }
+
+    #[test]
+    fn only_a_release_archive_updates_from_the_notification() {
+        let program = PathBuf::from("/home/me/.local/bin/raf");
+        assert!(installs_from_notification(&Install::Archive {
+            program: program.clone()
+        }));
+        assert!(!installs_from_notification(&Install::Built {
+            program: program.clone()
+        }));
+        assert!(!installs_from_notification(&Install::Unwritable {
+            program
+        }));
+        assert!(!installs_from_notification(&Install::Nix));
+        assert!(!installs_from_notification(&Install::Source {
+            checkout: PathBuf::from("/src/raf"),
+            profile: "release".to_string()
+        }));
     }
 
     #[test]

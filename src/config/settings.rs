@@ -382,7 +382,7 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "update.check",
         Kind::Bool,
         Preset::Bool(false),
-        "Look for a new release once a day and show a notification when one is out. Raf only asks GitHub where its latest release is. raf update installs it either way.",
+        "Look for a new release once a day and show a notification when one is out; for a release archive, its Update button installs it. Raf only asks GitHub where its latest release is. raf update installs it either way.",
     ),
 ];
 

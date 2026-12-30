@@ -1602,8 +1602,8 @@ msgid "Look for new releases"
 msgstr "Yeni sürümleri denetle"
 
 #: src/config/settings.rs
-msgid "Look for a new release once a day and show a notification when one is out. Raf only asks GitHub where its latest release is. raf update installs it either way."
-msgstr "Günde bir kez yeni sürüm olup olmadığına bakar ve çıktığında bildirim gösterir. Raf yalnızca GitHub'a son sürümünün nerede olduğunu sorar. raf update her durumda kurar."
+msgid "Look for a new release once a day and show a notification when one is out; for a release archive, its Update button installs it. Raf only asks GitHub where its latest release is. raf update installs it either way."
+msgstr "Günde bir kez yeni sürüm olup olmadığına bakar ve çıktığında bildirim gösterir; release arşivi kurulumlarında bildirimdeki Güncelle düğmesi onu kurar. Raf yalnızca GitHub'a son sürümünün nerede olduğunu sorar. raf update her durumda kurar."
 
 #: src/ui/properties.rs
 #, python-brace-format
@@ -1689,3 +1689,24 @@ msgstr[0] "{count} yol kopyalandı"
 msgid "Properties of {count} item"
 msgid_plural "Properties of {count} items"
 msgstr[0] "{count} öğenin özellikleri"
+
+#: src/service/app.rs
+msgid "Update now, or later with raf update."
+msgstr "Şimdi güncelleyin ya da daha sonra raf update ile."
+
+#: src/service/app.rs
+msgid "Update"
+msgstr "Güncelle"
+
+#: src/service/app.rs
+msgid "Could not update Raf"
+msgstr "Raf güncellenemedi"
+
+#: src/service/app.rs
+#, python-brace-format
+msgid "Raf {version} is installed"
+msgstr "Raf {version} kuruldu"
+
+#: src/service/app.rs
+msgid "Raf restarts with the new version once the copying is done."
+msgstr "Kopyalama bitince Raf yeni sürümle yeniden başlayacak."

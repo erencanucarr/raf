@@ -113,7 +113,7 @@ restart for it.
 | `compress.name_after_folder` | boolean | `true` | Name a new archive of several items after the folder they are in; off, it is called `Archive`. A name typed in the Compress menu wins either way |
 | `service.renderer` | `"cairo"`, `"gl"`, `"vulkan"`, `"auto"` | `"cairo"` | What GTK draws with; see [Renderer](#renderer) |
 | `service.stay_running` | boolean | `true` | Keep running after the last window closes. Off, Raf quits when its last window closes, once no copy or move runs and nothing it copied is on the clipboard. A service started with the session, by D-Bus or by `raf daemon` always stays |
-| `update.check` | boolean | `false` | Look for a new release once a day and show a notification when one is out; see [Updates](#updates) |
+| `update.check` | boolean | `false` | Look for a new release once a day and show a notification when one is out, with an Update button for a release archive; see [Updates](#updates) |
 
 ## Terminal
 
@@ -271,7 +271,10 @@ archive's checksum shows that the download is complete, not who made it.
 
 `update.check = true`, or Look for new releases in Preferences under Advanced, makes the
 service look for a new release a little after it starts and then once a day, and show a
-desktop notification once for each new release. It asks GitHub where the latest release
+desktop notification once for each new release. For a release archive in a folder of
+yours, the notification has an Update button: it installs the release as `raf update`
+does and restarts Raf with its windows, after any copy or move that is running. For other
+installs the notification says to run `raf update`. It asks GitHub where the latest release
 is and sends nothing else. When it is off, which is the default, Raf never looks on its
 own, and turning it off deletes `$XDG_STATE_HOME/raf/update`, where it notes when it last
 looked.

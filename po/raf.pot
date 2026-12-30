@@ -72,7 +72,28 @@ msgid "Raf {version} is out"
 msgstr ""
 
 #: src/service/app.rs
+msgid "Update now, or later with raf update."
+msgstr ""
+
+#: src/service/app.rs
+msgid "Update"
+msgstr ""
+
+#: src/service/app.rs
 msgid "Run raf update in a terminal to install it."
+msgstr ""
+
+#: src/service/app.rs
+msgid "Could not update Raf"
+msgstr ""
+
+#: src/service/app.rs
+#, python-brace-format
+msgid "Raf {version} is installed"
+msgstr ""
+
+#: src/service/app.rs
+msgid "Raf restarts with the new version once the copying is done."
 msgstr ""
 
 #: src/ui/archive.rs src/ui/dnd.rs src/ui/mount_dialog.rs src/ui/preferences.rs
@@ -1813,7 +1834,7 @@ msgid "Keep running after the last window closes, so the next window opens at on
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Look for a new release once a day and show a notification when one is out. Raf only asks GitHub where its latest release is. raf update installs it either way."
+msgid "Look for a new release once a day and show a notification when one is out; for a release archive, its Update button installs it. Raf only asks GitHub where its latest release is. raf update installs it either way."
 msgstr ""
 
 #: src/config/settings.rs
