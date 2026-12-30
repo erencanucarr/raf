@@ -1168,7 +1168,13 @@ impl Tab {
             folder: Rc::clone(&folder),
             observer,
         }));
-        self.model.reset(&folder.entries());
+        let (view_mode, spec) = self.look_for(location);
+        self.model
+            .configure(spec, self.show_hidden(), &folder.entries());
+        views::show_sort(&self.column_view, spec);
+        if view_mode != self.view_mode() {
+            self.set_view_mode(view_mode);
+        }
         self.runtime.folders.trim();
 
         self.pending_selection.replace(selection);
@@ -1432,7 +1438,32 @@ impl Tab {
         self.wants_focus.set(false);
     }
 
-    pub fn set_view_mode(self: &Rc<Self>, mode: ViewMode) {
+    pub fn choose_view_mode(self: &Rc<Self>, mode: ViewMode) {
+        self.set_view_mode(mode);
+        if self.runtime.config().view.remember_folders {
+            self.runtime.looks.set_view(&self.location(), mode);
+        }
+    }
+
+    fn starting_look(&self, location: &gio::File) -> (ViewMode, SortSpec) {
+        let config = self.runtime.config();
+        let looks = &self.runtime.looks;
+        let mut spec = config.sort_spec();
+        if let Some((key, order)) = looks.sort(location) {
+            (spec.key, spec.order) = (key, order);
+        }
+        (looks.view(location).unwrap_or(config.view.default), spec)
+    }
+
+    fn look_for(&self, location: &gio::File) -> (ViewMode, SortSpec) {
+        if self.runtime.config().view.remember_folders {
+            self.starting_look(location)
+        } else {
+            (self.view_mode(), self.sort_spec())
+        }
+    }
+
+    fn set_view_mode(self: &Rc<Self>, mode: ViewMode) {
         match mode {
             ViewMode::List => {
                 if let Some(grid) = self.grid_view.get() {
@@ -1492,13 +1523,13 @@ impl Tab {
                 self.clear_filter();
             }
         }
+        let (view_mode, spec) = self.starting_look(&self.location());
         if previous.view.default != current.view.default {
-            self.set_view_mode(current.view.default);
+            self.set_view_mode(view_mode);
         }
         let listing_changed = previous.sort_spec() != current.sort_spec()
             || previous.view.show_hidden != current.view.show_hidden;
         if listing_changed {
-            let spec = current.sort_spec();
             self.reconfigure(spec, current.view.show_hidden);
             views::show_sort(&self.column_view, spec);
         }
@@ -1516,6 +1547,9 @@ impl Tab {
         if spec != self.model.sort_spec() {
             self.reconfigure(spec, self.model.show_hidden());
             self.request_focus();
+            if self.runtime.config().view.remember_folders {
+                self.runtime.looks.set_sort(&self.location(), key, order);
+            }
             if !self.runtime.config().sort.keep_scroll {
                 return;
             }
@@ -1551,7 +1585,8 @@ impl Tab {
     }
 
     pub fn replace_location(self: &Rc<Self>, location: &gio::File, selection: Vec<OsString>) {
-        if selection.is_empty() && self.location().equal(location) {
+        let unchanged = self.look_for(location) == (self.view_mode(), self.sort_spec());
+        if selection.is_empty() && self.location().equal(location) && unchanged {
             return;
         }
         self.show_folder(location, selection);

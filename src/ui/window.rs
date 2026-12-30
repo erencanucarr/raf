@@ -543,8 +543,8 @@ impl Window {
             self.tab_action("go-up", Tab::go_up),
             self.tab_action("reload", |tab| tab.reload()),
             self.tab_action("search", |tab| tab.open_search()),
-            self.tab_action("view-list", |tab| tab.set_view_mode(ViewMode::List)),
-            self.tab_action("view-grid", |tab| tab.set_view_mode(ViewMode::Grid)),
+            self.tab_action("view-list", |tab| tab.choose_view_mode(ViewMode::List)),
+            self.tab_action("view-grid", |tab| tab.choose_view_mode(ViewMode::Grid)),
             self.tab_action("toggle-hidden", |tab| {
                 tab.set_show_hidden(!tab.show_hidden())
             }),
@@ -1154,7 +1154,8 @@ impl Window {
 
     pub fn show_locations(self: &Rc<Self>, locations: Vec<(gio::File, Vec<OsString>)>) {
         let mut locations = locations.into_iter();
-        if let (Some((location, selection)), Some(tab)) = (locations.next(), self.current_tab()) {
+        if let Some(tab) = self.current_tab() {
+            let (location, selection) = locations.next().unwrap_or((tab.location(), Vec::new()));
             tab.replace_location(&location, selection);
         }
         let first_page = self.notebook.current_page();

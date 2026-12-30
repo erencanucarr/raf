@@ -27,6 +27,15 @@ impl SortKey {
             _ => Self::Name,
         }
     }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Size => "size",
+            Self::Modified => "modified",
+            Self::Type => "type",
+        }
+    }
 }
 
 impl SortOrder {
@@ -34,6 +43,13 @@ impl SortOrder {
         match name {
             "descending" => Self::Descending,
             _ => Self::Ascending,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Ascending => "ascending",
+            Self::Descending => "descending",
         }
     }
 }

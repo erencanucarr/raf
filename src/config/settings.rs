@@ -90,7 +90,13 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "view.default",
         Kind::Choice(VIEW_MODES),
         Preset::Text("list"),
-        "View that new tabs start in.",
+        "View that new tabs start in. With view.remember_folders on, also the view of every folder without a remembered one.",
+    ),
+    (
+        "view.remember_folders",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Open each folder with the view and sorting last chosen in it; the others follow the defaults. When off, nothing is saved, what was saved is deleted, and a tab keeps its view and sorting from folder to folder.",
     ),
     (
         "view.density",

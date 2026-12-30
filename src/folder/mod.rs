@@ -5,6 +5,7 @@ pub mod entry_list;
 pub mod entry_object;
 pub mod folders;
 mod listing;
+pub mod looks;
 mod messages;
 mod monitor;
 pub mod search;

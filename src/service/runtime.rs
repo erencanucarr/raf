@@ -5,12 +5,14 @@ use gtk::gio;
 
 use crate::config::Config;
 use crate::folder::folders::FolderCache;
+use crate::folder::looks::Looks;
 use crate::operations::Operations;
 use crate::places::Places;
 
 pub struct Runtime {
     config: RefCell<Rc<Config>>,
     pub folders: FolderCache,
+    pub looks: Looks,
     pub home: gio::File,
     pub places: Rc<Places>,
     pub operations: Rc<Operations>,
@@ -25,9 +27,14 @@ impl Runtime {
             config.history.keep_days,
             crate::operations::history::file_path(),
         );
+        let looks = Looks::load(crate::diagnostics::log::file_path().with_file_name("folders"));
+        if !config.view.remember_folders {
+            looks.forget();
+        }
         Self {
             config: RefCell::new(Rc::new(config)),
             folders,
+            looks,
             places,
             home,
             operations,

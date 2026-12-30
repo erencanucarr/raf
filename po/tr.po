@@ -198,6 +198,10 @@ msgid "Default view"
 msgstr "Varsayılan görünüm"
 
 #: src/ui/preferences.rs src/config/settings.rs
+msgid "Remember each folder's view"
+msgstr "Her klasörün görünümünü hatırla"
+
+#: src/ui/preferences.rs src/config/settings.rs
 msgid "Density"
 msgstr "Yoğunluk"
 
@@ -535,8 +539,12 @@ msgid "Language of the windows; \"auto\" follows the system. The command line an
 msgstr "Pencerelerin dili. Otomatik, sistemin dilini izler. Komut satırı ve günlük İngilizce kalır."
 
 #: src/config/settings.rs
-msgid "View that new tabs start in."
-msgstr "Yeni sekmelerin açıldığı görünüm."
+msgid "View that new tabs start in. With view.remember_folders on, also the view of every folder without a remembered one."
+msgstr "Yeni sekmelerin açıldığı görünüm. view.remember_folders açıkken, görünümü hatırlanmayan her klasörün de görünümü."
+
+#: src/config/settings.rs
+msgid "Open each folder with the view and sorting last chosen in it; the others follow the defaults. When off, nothing is saved, what was saved is deleted, and a tab keeps its view and sorting from folder to folder."
+msgstr "Her klasörü, orada en son seçilen görünüm ve sıralamayla açar; diğerleri varsayılanlara uyar. Kapalıyken hiçbir şey kaydedilmez, kayıtlı olanlar silinir ve sekme görünümünü ve sıralamasını klasörden klasöre korur."
 
 #: src/config/settings.rs
 msgid "List"

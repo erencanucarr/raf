@@ -67,6 +67,7 @@ const PAGES: &[PageSpec] = &[
                 noop("Layout"),
                 &[
                     "view.default",
+                    "view.remember_folders",
                     "view.typing",
                     "view.show_hidden",
                     "view.folders_first",
@@ -267,6 +268,7 @@ const EDITOR_DELAY: Duration = Duration::from_millis(300);
 const TITLES: &[(&str, &str)] = &[
     ("appearance", noop("Theme")),
     ("view.default", noop("Default view")),
+    ("view.remember_folders", noop("Remember each folder's view")),
     ("view.density", noop("Density")),
     ("view.list_icon_size", noop("List icons")),
     ("view.grid_icon_size", noop("Grid icons")),
