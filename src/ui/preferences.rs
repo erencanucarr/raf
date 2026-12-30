@@ -8,6 +8,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::config::Config;
 use crate::config::check;
 use crate::config::icon_themes;
 use crate::config::palettes::{self, Palette, Palettes};
@@ -1118,9 +1119,15 @@ impl Preferences {
             if shared.is_some() {
                 return shared.cloned();
             }
-            let palettes = self.palettes.borrow();
-            let base = palettes.chosen(&chosen_palette(values));
-            let colour = base.colour(variant == "dark", setting.name());
+            // The colour in use, with your own on top: the selection can be
+            // made from an accent you set.
+            let theme = Config::with_palettes(values, &self.palettes.borrow()).theme;
+            let colours = if variant == "dark" {
+                &theme.dark
+            } else {
+                &theme.light
+            };
+            let colour = colours.get(setting.name()).unwrap_or_default();
             return Some(Value::Text(colour.to_string()));
         }
         setting.default_for(settings::density(values)).cloned()

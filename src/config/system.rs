@@ -1,4 +1,4 @@
-use super::theme::Colours;
+use super::theme::{Colours, Theme};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Rgba {
@@ -28,7 +28,7 @@ const TEXT: &[&str] = &[
 const ACCENT: &[&str] = &["accent_color", "accent_bg_color", "theme_selected_bg_color"];
 const SELECTION: &[&str] = &["accent_bg_color", "theme_selected_bg_color", "accent_color"];
 
-const READABLE: f64 = 4.5;
+pub(super) const READABLE: f64 = 4.5;
 const VISIBLE: f64 = 3.0;
 const DISTINCT: f64 = 1.3;
 
@@ -66,7 +66,7 @@ impl Rgba {
         }
     }
 
-    fn over(self, under: Self) -> Self {
+    pub(super) fn over(self, under: Self) -> Self {
         let alpha = self.alpha.clamp(0.0, 1.0);
         let blend = |top: f64, bottom: f64| top * alpha + bottom * (1.0 - alpha);
         Self::opaque(
@@ -76,7 +76,7 @@ impl Rgba {
         )
     }
 
-    fn mix(self, other: Self, amount: f64) -> Self {
+    pub(super) fn mix(self, other: Self, amount: f64) -> Self {
         let blend = |from: f64, to: f64| from + (to - from) * amount;
         Self::opaque(
             blend(self.red, other.red),
@@ -96,7 +96,7 @@ impl Rgba {
         0.2126 * linear(self.red) + 0.7152 * linear(self.green) + 0.0722 * linear(self.blue)
     }
 
-    fn contrast(self, other: Self) -> f64 {
+    pub(super) fn contrast(self, other: Self) -> f64 {
         let (one, two) = (self.luminance(), other.luminance());
         (one.max(two) + 0.05) / (one.min(two) + 0.05)
     }
@@ -204,11 +204,15 @@ pub fn variants(found: Option<&Found>) -> (Colours, Colours) {
     let Some(found) = found else {
         return (Colours::default_for(false), Colours::default_for(true));
     };
-    let mut other = Colours::default_for(!found.dark);
+    let graphite_colours = Colours::default_for(!found.dark);
     let ground = graphite(!found.dark, "ground");
-    if let Some(accent) = found.colours.get("accent").and_then(Rgba::parse) {
-        other.set("accent", &accent.standing_out_from(ground).hex());
-    }
+    let accent = found
+        .colours
+        .get("accent")
+        .and_then(Rgba::parse)
+        .map(|accent| ("accent", accent.standing_out_from(ground).hex()));
+    // Layered, so graphite's selection is tinted with the desktop accent too.
+    let other = Theme::layered(&graphite_colours, accent.as_slice());
     if found.dark {
         (other, found.colours.clone())
     } else {
@@ -340,6 +344,11 @@ mod tests {
         assert_eq!(dark, found.colours);
         assert_eq!(light.get("ground"), Some("#f7f7f8"));
         assert_eq!(light.get("accent"), Some("#8752aa"));
+        assert!(light.follows_accent("select") && light.follows_accent("select_raised"));
+        assert_ne!(
+            light.get("select"),
+            Colours::default_for(false).get("select")
+        );
         let pale = read(&theme(&[
             ("view_bg_color", "#000000"),
             ("view_fg_color", "#ffffff"),

@@ -185,6 +185,11 @@ columnview.raf-list > listview:focus-within > row:focus-visible {
   color: var(--raf-dim);
 }
 
+columnview.raf-list > listview > row:selected .raf-secondary,
+gridview.raf-grid > child:selected .raf-secondary {
+  color: color-mix(in srgb, var(--raf-dim) 60%, var(--raf-bright));
+}
+
 gridview.raf-grid {
   padding: 12px;
 }
