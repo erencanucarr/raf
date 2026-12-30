@@ -16,6 +16,7 @@ use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
 use crate::places::network;
 use crate::service::runtime::Runtime;
 use crate::service::terminal::{self, Choice};
+use crate::ui::blur;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::picker::Picker;
@@ -269,7 +270,8 @@ impl Window {
     pub fn new(application: &gtk::Application, runtime: &Rc<Runtime>) -> Rc<Self> {
         let window = gtk::ApplicationWindow::new(application);
         window.set_title(Some("Raf"));
-        crate::ui::blur::register(&window);
+        blur::register(&window);
+        window.add_css_class("raf-parted");
         window.connect_realize(timing::log_frame_costs);
         window.set_icon_name(Some(crate::service::app::APPLICATION_ID));
         let config = runtime.config();
@@ -281,6 +283,7 @@ impl Window {
 
         let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         toolbar.add_css_class("raf-toolbar");
+        blur::mark(&toolbar, blur::Part::TopBar);
         let mut tooltips = Vec::new();
         for (index, tools) in TOOLS.iter().enumerate() {
             if index == LOCATION_AFTER {
@@ -312,6 +315,12 @@ impl Window {
         notebook.set_scrollable(true);
         notebook.set_show_tabs(false);
         notebook.set_vexpand(true);
+        if let Some(tabs) = notebook
+            .first_child()
+            .filter(|child| child.css_name() == "header")
+        {
+            blur::mark(&tabs, blur::Part::TopBar);
+        }
 
         let spinner = gtk::Spinner::new();
         spinner.set_visible(false);
@@ -1212,6 +1221,7 @@ impl Window {
             Titlebar::Raf => {
                 let bar = gtk::HeaderBar::new();
                 bar.add_css_class("raf-titlebar");
+                blur::mark(&bar, blur::Part::TopBar);
                 self.window.set_titlebar(Some(&bar));
             }
         }

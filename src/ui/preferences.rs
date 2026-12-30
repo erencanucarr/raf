@@ -15,6 +15,7 @@ use crate::config::settings::{self, Kind, Setting, Value};
 use crate::config::store;
 use crate::locale::{self, fill, heading, noop, tr};
 use crate::places::{Places, pinned_file, pinned_text};
+use crate::ui::blur;
 use crate::ui::motion;
 use crate::ui::reorder::{self, Moved};
 
@@ -164,14 +165,10 @@ const PAGES: &[PageSpec] = &[
             key == "theme.palette"
                 || key == "theme.blur"
                 || key == "theme.blur_areas"
-                || key == "theme.blur_opacity"
                 || key.starts_with("theme.dark.")
                 || key.starts_with("theme.light.")
         },
-        groups: &[group(
-            noop("Window"),
-            &["theme.blur", "theme.blur_areas", "theme.blur_opacity"],
-        )],
+        groups: &[group(noop("Window"), &["theme.blur", "theme.blur_areas"])],
     },
     PageSpec {
         id: "keys",
@@ -278,7 +275,6 @@ const TITLES: &[(&str, &str)] = &[
     ("theme.font_family", noop("Font")),
     ("theme.radius", noop("Corner radius")),
     ("theme.blur_areas", noop("Blur behind")),
-    ("theme.blur_opacity", noop("Opacity of blurred areas")),
     ("cache.max_folders", noop("Cached folders")),
     ("cache.max_entries", noop("Cached entries")),
     ("cache.thumbnail_memory", noop("Picture memory")),
@@ -357,7 +353,7 @@ fn english_choice(choice: &str) -> Option<String> {
     match choice {
         "gl" => Some("GL".to_string()),
         code if locale::name_of(code).is_some() => None,
-        other => Some(capitalised(other)),
+        other => Some(capitalised(&other.replace('_', " "))),
     }
 }
 
@@ -380,6 +376,46 @@ pub fn colour_text(rgba: &gdk::RGBA) -> String {
         text.push_str(&format!("{:02x}", byte(rgba.alpha())));
     }
     text
+}
+
+fn with_alpha(colour: gdk::RGBA, alpha: f32) -> gdk::RGBA {
+    gdk::RGBA::new(colour.red(), colour.green(), colour.blue(), alpha)
+}
+
+fn opacity_line(opacity: &gtk::Adjustment) -> gtk::Box {
+    let scale = gtk::Scale::new(gtk::Orientation::Horizontal, Some(opacity));
+    scale.set_hexpand(true);
+    scale.set_digits(0);
+    scale.set_draw_value(true);
+    scale.set_value_pos(gtk::PositionType::Right);
+    scale.set_format_value_func(|_, value| format!("{value:.0}%"));
+    let name = label(tr("Opacity"), "raf-opacity-name");
+    scale.update_relation(&[gtk::accessible::Relation::LabelledBy(&[name.upcast_ref()])]);
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    line.add_css_class("raf-opacity");
+    line.append(&name);
+    line.append(&scale);
+    line
+}
+
+#[allow(deprecated)]
+fn place_opacity(chooser: &gtk::ColorChooserWidget, content: &gtk::Box, opacity: &gtk::Adjustment) {
+    let below = opacity_line(opacity);
+    below.add_css_class("below");
+    content.append(&below);
+    let palette = chooser.first_child().and_downcast::<gtk::Box>();
+    let custom = palette.as_ref().and_then(|palette| {
+        std::iter::successors(palette.first_child(), |child| child.next_sibling())
+            .find(|child| child.is::<gtk::Label>())
+    });
+    if let (Some(palette), Some(custom)) = (palette, custom) {
+        let between = opacity_line(opacity);
+        palette.insert_child_after(&between, custom.prev_sibling().as_ref());
+        chooser
+            .bind_property("show-editor", &below, "visible")
+            .sync_create()
+            .build();
+    }
 }
 
 pub fn input_of(value: &Value) -> String {
@@ -457,6 +493,7 @@ enum Control {
     Switch(gtk::Switch),
     Spin(gtk::SpinButton),
     Segments(Vec<gtk::ToggleButton>, &'static [&'static str]),
+    Several(Vec<gtk::ToggleButton>, &'static [&'static str]),
     Entry(gtk::Entry),
     Colour(ColourPick, gtk::Label),
     Pick(gtk::DropDown, Vec<String>),
@@ -549,6 +586,13 @@ fn control_for(setting: &Setting) -> Control {
             }
             Control::Segments(buttons, choices)
         }
+        Kind::Several(choices) => {
+            let buttons = choices
+                .iter()
+                .map(|choice| gtk::ToggleButton::with_label(&choice_label(choice)))
+                .collect();
+            Control::Several(buttons, choices)
+        }
         Kind::Text | Kind::Keys | Kind::Order(_) | Kind::Paths => {
             let entry = gtk::Entry::new();
             entry.set_width_chars(if setting.kind == Kind::Keys { 32 } else { 22 });
@@ -579,9 +623,12 @@ impl Control {
         match self {
             Self::Switch(switch) => switch.clone().upcast(),
             Self::Spin(spin) => spin.clone().upcast(),
-            Self::Segments(buttons, _) => {
+            Self::Segments(buttons, _) | Self::Several(buttons, _) => {
                 let frame = gtk::Box::new(gtk::Orientation::Horizontal, 2);
                 frame.add_css_class("raf-segmented");
+                if matches!(self, Self::Several(..)) {
+                    frame.add_css_class("several");
+                }
                 for button in buttons {
                     frame.append(button);
                 }
@@ -605,6 +652,11 @@ impl Control {
             (Self::Segments(buttons, choices), Some(Value::Text(text))) => {
                 if let Some(index) = choices.iter().position(|choice| choice == text) {
                     buttons[index].set_active(true);
+                }
+            }
+            (Self::Several(buttons, choices), Some(Value::List(chosen))) => {
+                for (button, choice) in buttons.iter().zip(*choices) {
+                    button.set_active(chosen.iter().any(|name| name == choice));
                 }
             }
             (Self::Entry(entry), Some(value)) => entry.set_text(&input_of(value)),
@@ -632,6 +684,14 @@ impl Control {
                 .position(|button| button.is_active())
                 .and_then(|index| choices.get(index))
                 .map_or_else(String::new, |choice| choice.to_string()),
+            Self::Several(buttons, choices) => input_of(&Value::List(
+                buttons
+                    .iter()
+                    .zip(*choices)
+                    .filter(|(button, _)| button.is_active())
+                    .map(|(_, choice)| choice.to_string())
+                    .collect(),
+            )),
             Self::Entry(entry) => entry.text().to_string(),
             Self::Colour(pick, _) => colour_text(&pick.rgba.get()),
             Self::Pick(drop_down, ids) => usize::try_from(drop_down.selected())
@@ -661,11 +721,13 @@ impl Preferences {
     pub fn new(path: PathBuf, palettes: Rc<Palettes>, places: Rc<Places>) -> Rc<Self> {
         let window = gtk::Window::new();
         window.set_title(Some(tr("Raf Preferences")));
-        crate::ui::blur::register(&window);
+        blur::register(&window);
+        window.add_css_class("raf-parted");
         window.add_css_class("raf-preferences");
         window.set_default_size(880, 640);
 
         let pages = gtk::Stack::new();
+        pages.add_css_class("raf-pref-pages");
         pages.set_vexpand(true);
         pages.set_hexpand(true);
         motion::stack(&pages, gtk::StackTransitionType::Crossfade);
@@ -706,6 +768,7 @@ impl Preferences {
         column.append(&where_label);
         let side = gtk::ScrolledWindow::new();
         side.add_css_class("raf-sidebar");
+        blur::mark(&side, blur::Part::Sidebar);
         side.set_hscrollbar_policy(gtk::PolicyType::Never);
         side.set_child(Some(&column));
 
@@ -898,11 +961,11 @@ impl Preferences {
 
     fn build_colours(self: &Rc<Self>, body: &gtk::Box, header: &gtk::Box) {
         self.build_palettes(body);
-        if crate::ui::blur::is_wayland() {
+        if blur::is_wayland() {
             self.append_group(
                 body,
                 "Window",
-                &["theme.blur", "theme.blur_areas", "theme.blur_opacity"]
+                &["theme.blur", "theme.blur_areas"]
                     .into_iter()
                     .filter_map(settings::find)
                     .collect::<Vec<_>>(),
@@ -1443,7 +1506,7 @@ impl Preferences {
         text.set_hexpand(true);
         text.set_valign(gtk::Align::Center);
         text.append(&label(&title_of(setting), "raf-pref-title"));
-        let unavailable = setting.key == "theme.blur" && !crate::ui::blur::supported();
+        let unavailable = setting.key == "theme.blur" && !blur::supported();
         if !compact {
             let summary = label(
                 if unavailable {
@@ -1520,6 +1583,12 @@ impl Preferences {
                     });
                 }
             }
+            Control::Several(buttons, _) => {
+                for button in buttons {
+                    let chosen = commit.clone();
+                    button.connect_toggled(move |_| chosen());
+                }
+            }
             Control::Colour(pick, _) => {
                 let weak = Rc::downgrade(self);
                 let target = Rc::downgrade(row);
@@ -1575,6 +1644,7 @@ impl Preferences {
             return;
         };
         let original = pick.rgba.get();
+        let alpha = Rc::new(Cell::new(original.alpha()));
         let before = store::read(&self.path).ok();
         let wrote = Rc::new(Cell::new(false));
         let dialog = gtk::Window::builder()
@@ -1594,13 +1664,24 @@ impl Preferences {
         bar.pack_end(&choose);
         dialog.set_titlebar(Some(&bar));
         let chooser = gtk::ColorChooserWidget::new();
-        chooser.set_use_alpha(true);
-        chooser.set_rgba(&original);
+        chooser.set_use_alpha(false);
+        chooser.set_rgba(&with_alpha(original, 1.0));
         chooser.set_margin_top(12);
         chooser.set_margin_bottom(12);
         chooser.set_margin_start(12);
         chooser.set_margin_end(12);
-        dialog.set_child(Some(&chooser));
+        let opacity = gtk::Adjustment::new(
+            f64::from(original.alpha() * 100.0).round(),
+            0.0,
+            100.0,
+            1.0,
+            10.0,
+            0.0,
+        );
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&chooser);
+        place_opacity(&chooser, &content, &opacity);
+        dialog.set_child(Some(&content));
         let escape = gtk::ShortcutController::new();
         escape.add_shortcut(gtk::Shortcut::new(
             gtk::ShortcutTrigger::parse_string("Escape"),
@@ -1652,7 +1733,19 @@ impl Preferences {
             }
         };
 
-        chooser.connect_rgba_notify(move |chooser| preview(chooser.rgba()));
+        let on_colour = preview.clone();
+        let kept = Rc::clone(&alpha);
+        chooser.connect_rgba_notify(move |chooser| {
+            on_colour(with_alpha(chooser.rgba(), kept.get()));
+        });
+        let shown = chooser.downgrade();
+        let kept = Rc::clone(&alpha);
+        opacity.connect_value_changed(move |opacity| {
+            kept.set((opacity.value() / 100.0) as f32);
+            if let Some(chooser) = shown.upgrade() {
+                preview(with_alpha(chooser.rgba(), kept.get()));
+            }
+        });
         let chosen = Rc::new(Cell::new(false));
         let accept = {
             let chosen = Rc::clone(&chosen);
@@ -1664,7 +1757,7 @@ impl Preferences {
                     return;
                 };
                 chosen.set(true);
-                settle(chooser.rgba());
+                settle(with_alpha(chooser.rgba(), alpha.get()));
                 dialog.close();
             }
         };
@@ -1760,6 +1853,9 @@ impl Preferences {
         self.editor.view.set_editable(!managed);
         self.load_editor(false);
 
+        let blur_is_on = settings::find("theme.blur")
+            .and_then(|setting| self.shown_value(setting, &checked.values))
+            == Some(Value::Bool(true));
         self.updating.set(true);
         for row in self.rows.borrow().iter() {
             let set_in_file = checked.values.get(&row.setting.key);
@@ -1767,6 +1863,9 @@ impl Preferences {
                 .show(self.shown_value(row.setting, &checked.values).as_ref());
             row.reset
                 .set_opacity(if set_in_file.is_some() { 1.0 } else { 0.0 });
+            if row.setting.key == "theme.blur_areas" {
+                row.line.set_visible(blur_is_on);
+            }
             row.reset.set_can_target(set_in_file.is_some());
             row.reset.set_can_focus(set_in_file.is_some());
             if set_in_file.is_some() {
@@ -1939,7 +2038,7 @@ fn confirm(parent: &gtk::Window, answer: impl Fn(bool) + 'static) {
     dialog.set_transient_for(Some(parent));
     dialog.set_resizable(false);
     dialog.set_title(Some(tr("Apply the configuration")));
-    crate::ui::blur::register(&dialog);
+    blur::register(&dialog);
     dialog.add_css_class("raf-preferences");
     dialog.add_css_class("raf-confirm");
 
@@ -2082,7 +2181,7 @@ pub fn registry_texts() -> Vec<String> {
         if shows_summary {
             texts.push(setting.summary.clone());
         }
-        if let Kind::Choice(choices) = setting.kind {
+        if let Kind::Choice(choices) | Kind::Several(choices) = setting.kind {
             texts.extend(choices.iter().filter_map(|choice| english_choice(choice)));
         }
     }

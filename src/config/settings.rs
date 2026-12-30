@@ -16,6 +16,7 @@ pub enum Kind {
     Colour,
     Keys,
     Order(&'static [&'static str]),
+    Several(&'static [&'static str]),
     Paths,
 }
 
@@ -52,7 +53,15 @@ pub const THEME_VARIANTS: [&str; 2] = ["light", "dark"];
 pub const DENSITIES: &[&str] = &["modern", "compact"];
 pub const TYPING_MODES: &[&str] = &["select", "filter"];
 pub const TITLEBARS: &[&str] = &["system", "toolbar", "raf"];
-pub const BLUR_AREAS: &[&str] = &["colours", "content", "sidebar", "both"];
+pub const BLUR_AREAS: &[&str] = &["files", "sidebar", "top_bar"];
+/// Single names theme.blur_areas took before it became a list, and the
+/// areas each one means now.
+const OLD_BLUR_AREAS: &[(&str, &[&str])] = &[
+    ("colours", BLUR_AREAS),
+    ("content", &["files"]),
+    ("both", &["files", "sidebar"]),
+    ("sidebar", &["sidebar"]),
+];
 pub const MODERN: &str = "modern";
 pub const COMPACT: &str = "compact";
 
@@ -67,6 +76,7 @@ enum Preset {
     Bool(bool),
     Int(i64),
     Text(&'static str),
+    Names(&'static [&'static str]),
 }
 
 const fn int(min: i64, max: i64) -> Kind {
@@ -415,15 +425,9 @@ const THEME_METRICS: &[(&str, Kind, Preset, &str)] = &[
     ),
     (
         "theme.blur_areas",
-        Kind::Choice(BLUR_AREAS),
-        Preset::Text("colours"),
-        "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on.",
-    ),
-    (
-        "theme.blur_opacity",
-        int(10, 100),
-        Preset::Int(70),
-        "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through.",
+        Kind::Several(BLUR_AREAS),
+        Preset::Names(BLUR_AREAS),
+        "Parts of the window that blur what is behind them. A part shows the blur once its colour is less than fully opaque: Ground for the files, Panel for the sidebar and the top bar.",
     ),
 ];
 
@@ -435,6 +439,9 @@ fn plain(entries: &[(&str, Kind, Preset, &str)]) -> impl Iterator<Item = Setting
             Preset::Bool(value) => Value::Bool(*value),
             Preset::Int(value) => Value::Int(*value),
             Preset::Text(value) => Value::Text(value.to_string()),
+            Preset::Names(names) => {
+                Value::List(names.iter().map(|name| name.to_string()).collect())
+            }
         }),
         summary: summary.to_string(),
     })
@@ -588,7 +595,9 @@ impl Setting {
                 "a key such as \"<Control>t\", or a list of keys; \"\" or [] means no shortcut"
                     .to_string()
             }
-            Kind::Order(names) => format!("a list of {}", choice_list(names)),
+            Kind::Order(names) | Kind::Several(names) => {
+                format!("a list of {}", choice_list(names))
+            }
             Kind::Paths => "a list of folders, such as [\"~/Projects\"]".to_string(),
         }
     }
@@ -650,16 +659,7 @@ impl Setting {
                     let Raw::Text(text) = item else {
                         return Err(mismatch());
                     };
-                    if !names.contains(&text.as_str()) {
-                        let hint = suggest(text, names.iter().copied())
-                            .map(|close| format!("; did you mean \"{close}\"?"))
-                            .unwrap_or_default();
-                        return Err(format!(
-                            "{}: \"{text}\" is not one of {}{hint}",
-                            self.key,
-                            choice_list(names)
-                        ));
-                    }
+                    self.known_name(names, text)?;
                     if !order.contains(text) {
                         order.push(text.clone());
                     }
@@ -672,6 +672,39 @@ impl Setting {
                         .collect::<Vec<_>>(),
                 );
                 Ok((Value::List(order), None))
+            }
+            (Kind::Several(names), Raw::Text(value)) => {
+                // A single name is read as a list of one. theme.blur_areas is
+                // the only setting of this kind that used to take one name, so
+                // its old names are translated here, with a note.
+                let old = OLD_BLUR_AREAS.iter().find(|(old, _)| old == value);
+                let Some((_, areas)) = old.filter(|_| self.key == "theme.blur_areas") else {
+                    return self.coerce(&Raw::List(vec![Raw::Text(value.clone())]));
+                };
+                debug_assert!(areas.iter().all(|area| names.contains(area)));
+                let value = Value::List(areas.iter().map(|area| area.to_string()).collect());
+                let note = format!("{} is a list now; using {}", self.key, value.shown());
+                Ok((value, Some(note)))
+            }
+            (Kind::Several(names), Raw::List(items)) => {
+                let mut chosen: Vec<&str> = Vec::with_capacity(names.len());
+                for item in items {
+                    let Raw::Text(text) = item else {
+                        return Err(mismatch());
+                    };
+                    self.known_name(names, text)?;
+                    chosen.push(text);
+                }
+                Ok((
+                    Value::List(
+                        names
+                            .iter()
+                            .filter(|name| chosen.contains(name))
+                            .map(|name| name.to_string())
+                            .collect(),
+                    ),
+                    None,
+                ))
             }
             (Kind::Paths, Raw::List(items)) => {
                 let mut paths: Vec<String> = Vec::with_capacity(items.len());
@@ -693,6 +726,20 @@ impl Setting {
             }
             _ => Err(mismatch()),
         }
+    }
+
+    fn known_name(&self, names: &[&str], text: &str) -> Result<(), String> {
+        if names.contains(&text) {
+            return Ok(());
+        }
+        let hint = suggest(text, names.iter().copied())
+            .map(|close| format!("; did you mean \"{close}\"?"))
+            .unwrap_or_default();
+        Err(format!(
+            "{}: \"{text}\" is not one of {}{hint}",
+            self.key,
+            choice_list(names)
+        ))
     }
 }
 
@@ -833,6 +880,35 @@ mod tests {
         assert_eq!(items.len(), PLACE_ENTRIES.len());
         let wrong = order.coerce(&Raw::List(vec![text("hom")])).unwrap_err();
         assert!(wrong.contains("did you mean \"home\""), "{wrong}");
+    }
+
+    #[test]
+    fn blur_areas_take_any_of_their_names_and_read_the_old_choices() {
+        let areas = setting("theme.blur_areas");
+        let list =
+            |names: &[&str]| Value::List(names.iter().map(|name| name.to_string()).collect());
+        assert_eq!(
+            areas.coerce(&Raw::List(vec![
+                text("top_bar"),
+                text("files"),
+                text("files")
+            ])),
+            Ok((list(&["files", "top_bar"]), None))
+        );
+        assert_eq!(areas.coerce(&Raw::List(Vec::new())), Ok((list(&[]), None)));
+        assert_eq!(areas.coerce(&text("files")), Ok((list(&["files"]), None)));
+        for (old, now) in [
+            ("sidebar", &["sidebar"][..]),
+            ("colours", BLUR_AREAS),
+            ("content", &["files"]),
+            ("both", &["files", "sidebar"]),
+        ] {
+            let (value, note) = areas.coerce(&text(old)).unwrap();
+            assert_eq!(value, list(now), "{old}");
+            assert!(note.is_some_and(|note| note.contains("is a list now")));
+        }
+        let wrong = areas.coerce(&Raw::List(vec![text("file")])).unwrap_err();
+        assert!(wrong.contains("did you mean \"files\""), "{wrong}");
     }
 
     #[test]

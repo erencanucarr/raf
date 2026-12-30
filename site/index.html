@@ -285,7 +285,7 @@ raf ~/Music /tmp    # one window, a tab per folder
 raf quit            # stop the service</pre></div></div>
     <h3 id="first-moves">Getting around</h3>
     <div class="card"><table>
-      <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick Open with</td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. A pause of a second starts a new search. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>F</kbd></td><td>search for a name in this folder and every folder below it; see <a href="#searching">Searching subfolders</a></td></tr>
@@ -881,6 +881,16 @@ raf config set language de</pre></div></div>
         </div>
       </li>
       <li>
+        <span class="dot"></span>
+        <div class="card">
+          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="body"><ul>
+            <li>Open with in the right-click menu of files and folders: the apps for that type first, and Other app… to pick any installed app, with a search.</li>
+            <li>Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right, as in most apps.</li>
+          </ul></div>
+        </div>
+      </li>
+      <li>
         <span class="dot ok"></span>
         <div class="card">
           <div class="title"><h4>0.3.0</h4><span class="meta">2026-12-29</span></div>
@@ -1283,8 +1293,7 @@ raf config set language de</pre></div></div>
     ["row_spacing", "space above and below each list row, in pixels, 0 to 24; the default follows view.density", "6, compact 2"],
     ["icon_theme", "icon theme of Raf's windows: the folder name of an installed icon theme; \"system\" follows the desktop", '"system"'],
     ["blur", "ask the Wayland compositor to blur the background behind transparent colours. The desktop controls the strength. The switch is hidden on X11", "false"],
-    ["blur_areas", "where the blur shows: <code>\"colours\"</code> only where your colours are transparent, <code>\"content\"</code> behind the files, <code>\"sidebar\"</code> behind the sidebar, <code>\"both\"</code> behind both; Raf makes those areas see-through by <code>blur_opacity</code>", "\"colours\""],
-    ["blur_opacity", "how opaque the blurred areas stay, 10 to 100 percent; lower lets more blur through", "70"],
+    ["blur_areas", "parts of the window that blur what is behind them: any of <code>\"files\"</code>, <code>\"sidebar\"</code> and <code>\"top_bar\"</code>. A part shows the blur once its colour is less than fully opaque: <code>ground</code> for the files, <code>panel</code> for the other two", '["files", "sidebar", "top_bar"]'],
   ];
   document.getElementById("tokens").insertAdjacentHTML("beforeend", tokens.map(([k, d, dark, light]) =>
     `<tr id="cfg-theme-${k}"><td><code>${k}</code></td><td>${d}</td><td>${swatch(dark)}</td><td>${swatch(light)}</td></tr>`).join(""));

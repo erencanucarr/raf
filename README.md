@@ -33,7 +33,7 @@ With `service.stay_running = false` it quits when its last window closes instead
 - **List and grid views** that stay smooth in folders with 100 000 entries.
 - **Tabs**, a **split view** (F3) and full **keyboard navigation**, with type-to-jump.
 - **Quick preview** with Space: pictures, videos, sound, the first page of a PDF, text files and folders, stepping through them with the arrow keys.
-- **Opens files** with their default application.
+- **Opens files** with their default application, or with any other app from Open with in the right-click menu.
 - **A history of file operations** (Ctrl+Alt+Z) that survives a restart, where any step can be undone, not only the last; it can be turned off.
 - **"Show in folder"** from browsers and other apps, through `org.freedesktop.FileManager1`.
 - **The file picker of other apps**, once you choose it for the desktop portal: they open, choose folders and save in a Raf window, and dropping a file or folder on it goes there.

@@ -601,6 +601,34 @@ msgstr ""
 msgid "Please confirm"
 msgstr ""
 
+#: src/ui/open_with.rs src/ui/preview.rs src/ui/tab.rs
+#, python-brace-format
+msgid "{count} item"
+msgid_plural "{count} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/open_with.rs
+#, python-brace-format
+msgid "Could not open {name} with {app}: {reason}"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "Open with"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "No suggested app for this selection"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "Other app…"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "Search apps"
+msgstr ""
+
 #: src/ui/picker.rs src/ui/views.rs src/config/settings.rs
 msgid "Name"
 msgstr ""
@@ -686,7 +714,7 @@ msgstr ""
 msgid "Motion"
 msgstr ""
 
-#: src/ui/preferences.rs src/config/settings.rs
+#: src/ui/preferences.rs
 msgid "Colours"
 msgstr ""
 
@@ -795,10 +823,6 @@ msgid "Blur behind"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
-msgid "Opacity of blurred areas"
-msgstr ""
-
-#: src/ui/preferences.rs src/config/settings.rs
 msgid "Cached folders"
 msgstr ""
 
@@ -865,6 +889,10 @@ msgstr ""
 #: src/ui/preferences.rs
 #, python-brace-format
 msgid "Tab {number}"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Opacity"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
@@ -1094,13 +1122,6 @@ msgstr ""
 #, python-brace-format
 msgid "Only the first {size} are shown."
 msgstr ""
-
-#: src/ui/preview.rs src/ui/tab.rs
-#, python-brace-format
-msgid "{count} item"
-msgid_plural "{count} items"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/ui/preview.rs
 #, python-brace-format
@@ -1776,19 +1797,15 @@ msgid "Blur what is behind the window where its colours are transparent. The des
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on."
+msgid "Parts of the window that blur what is behind them. A part shows the blur once its colour is less than fully opaque: Ground for the files, Panel for the sidebar and the top bar."
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Content"
+msgid "Files"
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Both"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through."
+msgid "Top bar"
 msgstr ""
 
 #: src/config/settings.rs
