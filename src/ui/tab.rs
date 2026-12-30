@@ -128,6 +128,12 @@ impl Tab {
         spec: SortSpec,
         show_hidden: bool,
     ) -> Rc<Self> {
+        // Start in the folder's own look, so that only one view is built.
+        let (view_mode, spec) = if runtime.config().view.remember_folders {
+            starting_look(runtime, location)
+        } else {
+            (view_mode, spec)
+        };
         let model = EntryListModel::new(spec, show_hidden);
         let selection = gtk::MultiSelection::new(Some(model.clone()));
         let this: Rc<RefCell<Weak<Tab>>> = Rc::default();
@@ -1175,7 +1181,13 @@ impl Tab {
             folder: Rc::clone(&folder),
             observer,
         }));
-        self.model.reset(&folder.entries());
+        let (view_mode, spec) = self.look_for(location);
+        self.model
+            .configure(spec, self.show_hidden(), &folder.entries());
+        views::show_sort(&self.column_view, spec);
+        if view_mode != self.view_mode() {
+            self.set_view_mode(view_mode);
+        }
         self.runtime.folders.trim();
 
         self.pending_selection.replace(selection);
@@ -1439,7 +1451,31 @@ impl Tab {
         self.wants_focus.set(false);
     }
 
-    pub fn set_view_mode(self: &Rc<Self>, mode: ViewMode) {
+    pub fn choose_view_mode(self: &Rc<Self>, mode: ViewMode) {
+        if mode == self.view_mode() {
+            return;
+        }
+        self.set_view_mode(mode);
+        if self.remembers_looks() {
+            self.runtime.looks.set_view(&self.location(), mode);
+        }
+    }
+
+    /// Whether a view or sorting chosen now belongs to the folder. Choices
+    /// made while a search is open are about the results, not the folder.
+    fn remembers_looks(&self) -> bool {
+        self.runtime.config().view.remember_folders && !self.is_searching()
+    }
+
+    fn look_for(&self, location: &gio::File) -> (ViewMode, SortSpec) {
+        if self.runtime.config().view.remember_folders {
+            starting_look(&self.runtime, location)
+        } else {
+            (self.view_mode(), self.sort_spec())
+        }
+    }
+
+    fn set_view_mode(self: &Rc<Self>, mode: ViewMode) {
         match mode {
             ViewMode::List => {
                 if let Some(grid) = self.grid_view.get() {
@@ -1499,13 +1535,13 @@ impl Tab {
                 self.clear_filter();
             }
         }
+        let (view_mode, spec) = starting_look(&self.runtime, &self.location());
         if previous.view.default != current.view.default {
-            self.set_view_mode(current.view.default);
+            self.set_view_mode(view_mode);
         }
         let listing_changed = previous.sort_spec() != current.sort_spec()
             || previous.view.show_hidden != current.view.show_hidden;
         if listing_changed {
-            let spec = current.sort_spec();
             self.reconfigure(spec, current.view.show_hidden);
             views::show_sort(&self.column_view, spec);
         }
@@ -1523,6 +1559,9 @@ impl Tab {
         if spec != self.model.sort_spec() {
             self.reconfigure(spec, self.model.show_hidden());
             self.request_focus();
+            if self.remembers_looks() {
+                self.runtime.looks.set_sort(&self.location(), key, order);
+            }
             if !self.runtime.config().sort.keep_scroll {
                 return;
             }
@@ -1558,7 +1597,8 @@ impl Tab {
     }
 
     pub fn replace_location(self: &Rc<Self>, location: &gio::File, selection: Vec<OsString>) {
-        if selection.is_empty() && self.location().equal(location) {
+        let unchanged = self.look_for(location) == (self.view_mode(), self.sort_spec());
+        if selection.is_empty() && self.location().equal(location) && unchanged {
             return;
         }
         self.show_folder(location, selection);
@@ -2265,6 +2305,18 @@ impl Drop for Tab {
         }
         self.unsubscribe();
     }
+}
+
+/// The view and sorting a folder opens with: its remembered ones, or the
+/// configured defaults.
+fn starting_look(runtime: &Runtime, location: &gio::File) -> (ViewMode, SortSpec) {
+    let config = runtime.config();
+    let looks = &runtime.looks;
+    let mut spec = config.sort_spec();
+    if let Some((key, order)) = looks.sort(location) {
+        (spec.key, spec.order) = (key, order);
+    }
+    (looks.view(location).unwrap_or(config.view.default), spec)
 }
 
 fn zoomed_icon_size(view_mode: ViewMode, size: i32, steps: i32) -> (&'static str, i32) {

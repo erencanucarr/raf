@@ -405,6 +405,7 @@ pub fn show_sort(view: &gtk::ColumnView, spec: SortSpec) {
         SortOrder::Ascending => gtk::SortType::Ascending,
         SortOrder::Descending => gtk::SortType::Descending,
     };
+    view.sort_by_column(None, direction);
     view.sort_by_column(sorted_column.as_ref(), direction);
 }
 

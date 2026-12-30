@@ -427,6 +427,9 @@ impl Service {
                 crate::operations::history::file_path(),
             );
         }
+        if !current.view.remember_folders {
+            self.runtime.looks.forget();
+        }
         let spare = self.spare.borrow().clone();
         if let Some(spare) = &spare {
             spare

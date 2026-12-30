@@ -21,7 +21,7 @@ fn managed_error(path: &Path) -> String {
     )
 }
 
-fn write(path: &Path, text: &str) -> Result<(), String> {
+pub fn write(path: &Path, text: &str) -> Result<(), String> {
     let problem = |error: std::io::Error| format!("cannot write {}: {error}", path.display());
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory).map_err(problem)?;

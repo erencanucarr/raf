@@ -25,6 +25,22 @@ pub enum ViewMode {
     Grid,
 }
 
+impl ViewMode {
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "grid" => Self::Grid,
+            _ => Self::List,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::List => "list",
+            Self::Grid => "grid",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Density {
     Modern,
@@ -54,6 +70,7 @@ pub enum Appearance {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewConfig {
     pub default: ViewMode,
+    pub remember_folders: bool,
     pub density: Density,
     pub typing: Typing,
     pub show_hidden: bool,
@@ -298,10 +315,8 @@ impl Config {
             },
             language: read.text("language").to_string(),
             view: ViewConfig {
-                default: match read.text("view.default") {
-                    "grid" => ViewMode::Grid,
-                    _ => ViewMode::List,
-                },
+                default: ViewMode::from_name(read.text("view.default")),
+                remember_folders: read.flag("view.remember_folders"),
                 density: match read.density {
                     settings::COMPACT => Density::Compact,
                     _ => Density::Modern,
@@ -664,6 +679,7 @@ mod tests {
     fn newer_features_are_on_until_turned_off() {
         let config = Config::default();
         assert!(config.view.wheel_zoom);
+        assert!(config.view.remember_folders);
         assert!(config.sort.keep_scroll);
         assert!(config.sidebar.drag_to_pin);
         assert!(config.terminal.menu);
@@ -675,10 +691,11 @@ mod tests {
             }
         );
         let (off, diagnostics) = Config::read(
-            "[view]\nwheel_zoom = false\n[sort]\nkeep_scroll = false\n[sidebar]\ndrag_to_pin = false\n[terminal]\nmenu = false\n[network]\nauto_connect = false\nown_dialogs = false\n",
+            "[view]\nwheel_zoom = false\nremember_folders = false\n[sort]\nkeep_scroll = false\n[sidebar]\ndrag_to_pin = false\n[terminal]\nmenu = false\n[network]\nauto_connect = false\nown_dialogs = false\n",
         );
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert!(!off.view.wheel_zoom);
+        assert!(!off.view.remember_folders);
         assert!(!off.sort.keep_scroll);
         assert!(!off.sidebar.drag_to_pin);
         assert!(!off.terminal.menu);

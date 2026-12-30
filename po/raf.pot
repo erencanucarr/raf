@@ -783,6 +783,10 @@ msgid "Default view"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
+msgid "Remember each folder's view"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
 msgid "Density"
 msgstr ""
 
@@ -1449,7 +1453,7 @@ msgid "Language of the windows; \"auto\" follows the system. The command line an
 msgstr ""
 
 #: src/config/settings.rs
-msgid "View that new tabs start in."
+msgid "View that new tabs start in. With view.remember_folders on, also the view of every folder without a remembered one."
 msgstr ""
 
 #: src/config/settings.rs
@@ -1458,6 +1462,10 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Grid"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Open each folder with the view and sorting last chosen in it; the others follow the defaults. When off, nothing is saved, what was saved is deleted, and a tab keeps its view and sorting from folder to folder."
 msgstr ""
 
 #: src/config/settings.rs
@@ -1525,11 +1533,11 @@ msgid "Icon size in the grid view, in pixels. Its default depends on the density
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Column that entries are sorted by."
+msgid "Column that entries are sorted by. With view.remember_folders on, the default for every folder without a remembered sorting."
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Sort direction."
+msgid "Sort direction. With view.remember_folders on, the default for every folder without a remembered sorting."
 msgstr ""
 
 #: src/config/settings.rs

@@ -100,7 +100,13 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "view.default",
         Kind::Choice(VIEW_MODES),
         Preset::Text("list"),
-        "View that new tabs start in.",
+        "View that new tabs start in. With view.remember_folders on, also the view of every folder without a remembered one.",
+    ),
+    (
+        "view.remember_folders",
+        Kind::Bool,
+        Preset::Bool(true),
+        "Open each folder with the view and sorting last chosen in it; the others follow the defaults. When off, nothing is saved, what was saved is deleted, and a tab keeps its view and sorting from folder to folder.",
     ),
     (
         "view.density",
@@ -154,13 +160,13 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "sort.by",
         Kind::Choice(SORT_KEYS),
         Preset::Text("name"),
-        "Column that entries are sorted by.",
+        "Column that entries are sorted by. With view.remember_folders on, the default for every folder without a remembered sorting.",
     ),
     (
         "sort.order",
         Kind::Choice(SORT_ORDERS),
         Preset::Text("ascending"),
-        "Sort direction.",
+        "Sort direction. With view.remember_folders on, the default for every folder without a remembered sorting.",
     ),
     (
         "sort.keep_scroll",

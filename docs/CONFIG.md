@@ -64,7 +64,8 @@ restart for it.
 |---|---|---|---|
 | `appearance` | `"auto"`, `"light"`, `"dark"` | `"auto"` | `auto` follows the desktop: the colour scheme of the XDG desktop portal, then GNOME's `color-scheme`, then a GTK theme whose name ends in `-dark` or `-light`, and is dark when none of them says. It changes as soon as the desktop does |
 | `language` | `"auto"`, `"en"`, `"tr"` | `"auto"` | Language of the windows; `auto` follows the system. See [Translating](TRANSLATING.md) |
-| `view.default` | `"list"`, `"grid"` | `"list"` | View that new tabs start in |
+| `view.default` | `"list"`, `"grid"` | `"list"` | View that new tabs start in. With `view.remember_folders` on, also the view of every folder without a remembered one |
+| `view.remember_folders` | boolean | `true` | Open each folder with the view and sorting last chosen in it. See [Folder views](#folder-views) |
 | `view.density` | `"modern"`, `"compact"` | `"modern"` | How roomy the windows look. See [Density](#density) |
 | `view.typing` | `"select"`, `"filter"` | `"select"` | What typing in a folder does: `select` jumps to the first name that starts with it; `filter` shows only the names that contain it, until Esc |
 | `view.show_hidden` | boolean | `false` | Show hidden files |
@@ -73,8 +74,8 @@ restart for it.
 | `view.wheel_zoom` | boolean | `true` | <kbd>Ctrl</kbd> and the mouse wheel over a folder change the icon size, saved to `view.list_icon_size` or `view.grid_icon_size` once the wheel stops; off, they do nothing special |
 | `view.list_icon_size` | 12 to 64 | `20`, compact `16` | Pixels; the default follows `view.density` |
 | `view.grid_icon_size` | 24 to 256 | `64`, compact `48` | Pixels; the default follows `view.density` |
-| `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | |
-| `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | |
+| `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | Column that entries are sorted by. With `view.remember_folders` on, the default for every folder without a remembered sorting |
+| `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | Sort direction. With `view.remember_folders` on, the default for every folder without a remembered sorting |
 | `sort.keep_scroll` | boolean | `true` | Keep the scroll position when a click on a column header sorts the list; off, the list is sorted without holding its place |
 | `cache.max_folders` | 1 to 512 | `24` | Folder listings kept in memory |
 | `cache.max_entries` | 1000 to 5000000 | `120000` | Entries kept in memory across those folders |
@@ -245,6 +246,28 @@ message in the status bar when it is not, instead of undoing half:
   An item that changed since keeps its place, and the step shows Changed since
   instead of Undo.
 - Delete for good cannot be undone and has no Undo button.
+
+## Folder views
+
+With `view.remember_folders` on, the view and the sorting you choose in a folder stay
+with that folder, also after a restart. A folder you never changed opens with
+`view.default`, `sort.by` and `sort.order`; a choice made in a folder wins over them.
+It holds for that folder only, not for the folders inside it. A view or a sorting
+chosen while a search is open is not remembered.
+
+Raf keeps the choices in `$XDG_STATE_HOME/raf/folders` (`~/.local/state/raf/folders`
+when `XDG_STATE_HOME` is unset), a TOML file with one line per folder, for the last
+1000 folders you changed:
+
+```toml
+"file:///home/me/Downloads" = { view = "grid", sort_by = "modified", sort_order = "descending" }
+```
+
+Raf reads the file when the service starts and replaces it on every change, so run
+`raf quit` before editing it. A file it cannot read counts as empty.
+
+`view.remember_folders = false` writes nothing to disk and deletes the file; a tab then
+keeps its view and sorting from folder to folder until it is closed.
 
 ## Language
 
