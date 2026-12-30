@@ -275,6 +275,7 @@ impl Tab {
         .flatten()
         {
             area.add_controller(self.background_menu());
+            area.add_controller(self.background_click());
             let weak = Rc::downgrade(self);
             area.add_controller(dnd::drop_target(
                 &self.runtime,
@@ -289,6 +290,26 @@ impl Tab {
                 },
             ));
         }
+    }
+
+    // A click on empty space selects nothing. It acts on release: a press that
+    // turns into a rubber band cancels the click, so the band keeps what it
+    // selected.
+    fn background_click(self: &Rc<Self>) -> gtk::GestureClick {
+        let gesture = gtk::GestureClick::new();
+        gesture.set_button(gdk::BUTTON_PRIMARY);
+        let weak = Rc::downgrade(self);
+        gesture.connect_released(move |gesture, _, x, y| {
+            let (Some(tab), Some(area)) = (weak.upgrade(), gesture.widget()) else {
+                return;
+            };
+            if keeps_selection(gesture.current_event_state()) || !views::is_empty_space(&area, x, y)
+            {
+                return;
+            }
+            tab.selection.unselect_all();
+        });
+        gesture
     }
 
     fn background_menu(self: &Rc<Self>) -> gtk::GestureClick {
@@ -1851,6 +1872,9 @@ impl Tab {
         if modifiers.intersects(chord) {
             return glib::Propagation::Proceed;
         }
+        if key == gdk::Key::Escape {
+            return self.escape();
+        }
         let now = Instant::now();
         let searching = self.is_searching() || self.search_bar.is_search_mode();
         if self.filters_typing() {
@@ -1864,14 +1888,6 @@ impl Tab {
                 None => {}
             }
             return glib::Propagation::Stop;
-        }
-        if key == gdk::Key::Escape {
-            self.typeahead.borrow_mut().clear();
-            if searching {
-                self.close_search();
-                return glib::Propagation::Stop;
-            }
-            return glib::Propagation::Proceed;
         }
         let typed = key.to_unicode().and_then(|character| {
             self.typeahead
@@ -1900,17 +1916,29 @@ impl Tab {
             }
             return glib::Propagation::Stop;
         }
-        if key == gdk::Key::Escape {
-            if empty {
-                return glib::Propagation::Proceed;
-            }
-            self.clear_filter();
-            return glib::Propagation::Stop;
-        }
         match key.to_unicode() {
             Some(character) if self.extend_filter(character, now) => glib::Propagation::Stop,
             _ => glib::Propagation::Proceed,
         }
+    }
+
+    fn escape(self: &Rc<Self>) -> glib::Propagation {
+        self.typeahead.borrow_mut().clear();
+        let state = Escaping {
+            filtered: self.filters_typing() && !self.filter.borrow().is_empty(),
+            searching: self.is_searching() || self.search_bar.is_search_mode(),
+            picking: self.picker.get().is_some(),
+            selected: !self.selection.selection().is_empty(),
+        };
+        match escape_step(state) {
+            Escape::ClearFilter => self.clear_filter(),
+            Escape::CloseSearch => self.close_search(),
+            Escape::Deselect => {
+                self.selection.unselect_all();
+            }
+            Escape::PassOn => return glib::Propagation::Proceed,
+        }
+        glib::Propagation::Stop
     }
 
     fn extend_filter(&self, character: char, now: Instant) -> bool {
@@ -2447,6 +2475,43 @@ fn starting_look(runtime: &Runtime, location: &gio::File) -> (ViewMode, SortSpec
     (looks.view(location).unwrap_or(config.view.default), spec)
 }
 
+#[derive(Clone, Copy, Default)]
+struct Escaping {
+    filtered: bool,
+    searching: bool,
+    picking: bool,
+    selected: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Escape {
+    ClearFilter,
+    CloseSearch,
+    Deselect,
+    PassOn,
+}
+
+// Each Escape undoes one thing: a typed filter, then a search, then the
+// selection. The file picker leaves the selection to its own Escape, which
+// closes the window.
+fn escape_step(state: Escaping) -> Escape {
+    if state.filtered {
+        Escape::ClearFilter
+    } else if state.searching {
+        Escape::CloseSearch
+    } else if state.selected && !state.picking {
+        Escape::Deselect
+    } else {
+        Escape::PassOn
+    }
+}
+
+// Ctrl or Shift held on a click in empty space keeps the selection, so a
+// Ctrl-click that misses a file does not lose the others.
+fn keeps_selection(modifiers: gdk::ModifierType) -> bool {
+    modifiers.intersects(gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::SHIFT_MASK)
+}
+
 fn zoomed_icon_size(view_mode: ViewMode, size: i32, steps: i32) -> (&'static str, i32) {
     let (key, step) = match view_mode {
         ViewMode::List => (LIST_ICON_SIZE, 4),
@@ -2482,6 +2547,51 @@ mod tests {
             zoomed_icon_size(ViewMode::Grid, 64, -1),
             (GRID_ICON_SIZE, 48)
         );
+    }
+
+    #[test]
+    fn escape_clears_the_filter_then_closes_the_search_then_deselects() {
+        let selected = Escaping {
+            selected: true,
+            ..Escaping::default()
+        };
+        let searching = Escaping {
+            searching: true,
+            ..selected
+        };
+        let filtered = Escaping {
+            filtered: true,
+            ..selected
+        };
+        assert_eq!(escape_step(filtered), Escape::ClearFilter);
+        assert_eq!(escape_step(searching), Escape::CloseSearch);
+        assert_eq!(escape_step(selected), Escape::Deselect);
+        assert_eq!(escape_step(Escaping::default()), Escape::PassOn);
+    }
+
+    #[test]
+    fn escape_in_the_picker_leaves_the_selection_to_the_window() {
+        let picking = Escaping {
+            picking: true,
+            selected: true,
+            ..Escaping::default()
+        };
+        assert_eq!(escape_step(picking), Escape::PassOn);
+        let filtered = Escaping {
+            filtered: true,
+            ..picking
+        };
+        assert_eq!(escape_step(filtered), Escape::ClearFilter);
+    }
+
+    #[test]
+    fn ctrl_or_shift_keeps_the_selection_on_a_click_in_empty_space() {
+        use gdk::ModifierType as M;
+        assert!(keeps_selection(M::CONTROL_MASK));
+        assert!(keeps_selection(M::SHIFT_MASK));
+        assert!(keeps_selection(M::CONTROL_MASK | M::SHIFT_MASK));
+        assert!(!keeps_selection(M::empty()));
+        assert!(!keeps_selection(M::BUTTON1_MASK | M::LOCK_MASK));
     }
 
     #[test]

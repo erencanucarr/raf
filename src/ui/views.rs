@@ -89,6 +89,13 @@ fn position_of(item: &glib::Object) -> Option<u32> {
     (position != gtk::INVALID_LIST_POSITION).then_some(position)
 }
 
+// True when the point, in the coordinates of the area, lies on the view itself
+// rather than on an item, a column header or a scrollbar.
+pub fn is_empty_space(area: &gtk::Widget, x: f64, y: f64) -> bool {
+    area.pick(x, y, gtk::PickFlags::DEFAULT)
+        .is_some_and(|picked| picked.is::<gtk::ListBase>())
+}
+
 fn set_rubberband(gesture: &gtk::GestureDrag, enabled: bool) {
     let list = gesture
         .widget()

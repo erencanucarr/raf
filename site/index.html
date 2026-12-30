@@ -296,13 +296,14 @@ raf quit            # stop the service</pre></div></div>
     <div class="card"><table>
       <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick <a href="#open-with">Open with</a></td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td>close the search or show every name again, then select nothing. A click on empty space in the list or the grid selects nothing too, unless you hold <kbd>Ctrl</kbd> or <kbd>Shift</kbd>; dragging from empty space still selects the items the box covers.</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. A pause of a second starts a new search. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>F</kbd></td><td>search for a name in this folder and every folder below it; see <a href="#searching">Searching subfolders</a></td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>type a location: <code>~</code>, an absolute or relative path, or a URI</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd></td><td>a new tab on the same folder</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>2</kbd></td><td>switch this folder to the grid view</td></tr>
     </table></div>
-    <p>Every key except Enter, Backspace, the arrows and type-to-jump can be changed; see <a href="#shortcuts">Keyboard shortcuts</a>.</p>
+    <p>Every key except Enter, Backspace, Esc, the arrows and type-to-jump can be changed; see <a href="#shortcuts">Keyboard shortcuts</a>.</p>
     <h3 id="open-with">Opening with another app</h3>
     <p>Right-click a file or folder and choose <b>Open with</b>. The apps that can open it come first, with its default app at the top; with several items selected, only the apps that can open all of them are listed. <b>Other app…</b> lists every installed app, with a search field. Raf does not change the default app, and says in the status bar when an app could not be started. Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right.</p>
     <h3 id="context-menu">The right-click menu</h3>
@@ -311,7 +312,7 @@ raf quit            # stop the service</pre></div></div>
     <p>Right-click empty space in a folder for <b>New folder</b>, <b>New file</b>, Paste and Open in terminal. A new item gets a free name, such as <code>New folder (1)</code>, is selected and opens for renaming at once. <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the renaming first, then moves the new item to the trash while it is unchanged. Both are greyed out where you cannot write. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> makes a new folder; New file has no key until you set <a href="#cfg-keys"><code>keys.new_file</code></a>. <a href="#cfg-terminal-menu"><code>terminal.menu</code></a> hides Open in terminal in both menus.</p>
     <h3 id="filtering">Filtering by name</h3>
     <p>Set <a href="#cfg-view-typing"><code>view.typing</code></a> to <code>"filter"</code>, or pick Filter in Preferences under View, and typing in a folder shows only the names that contain what you typed, anywhere in the name: <code>png</code> leaves the pictures, <code>2024</code> the files from that year. The first match is selected, the status bar shows how many are left, and new files that match appear as they arrive.</p>
-    <p><kbd>Backspace</kbd> takes back a letter, and goes to the parent folder once nothing is typed. <kbd>Esc</kbd> shows everything again and keeps the selected file selected. <kbd>Space</kbd> previews the selected item; right after a letter it joins what you typed only when a name has a space there, so <code>summer trip</code> still works. Opening another folder starts it unfiltered. I, ı, İ and i match each other here too.</p>
+    <p><kbd>Backspace</kbd> takes back a letter, and goes to the parent folder once nothing is typed. <kbd>Esc</kbd> shows everything again and keeps the selected file selected; a second <kbd>Esc</kbd> selects nothing. <kbd>Space</kbd> previews the selected item; right after a letter it joins what you typed only when a name has a space there, so <code>summer trip</code> still works. Opening another folder starts it unfiltered. I, ı, İ and i match each other here too.</p>
     <h3 id="searching">Searching subfolders</h3>
     <p><kbd>Ctrl</kbd> <kbd>F</kbd> opens a search bar above the folder. Type part of a name, and Raf looks for files and folders that contain it in this folder and in every folder below it. Upper and lower case count as the same, and I, ı, İ and i match each other, as in <a href="#filtering">filtering</a>. Results appear in the list or the grid while the search goes on, each with the folder it is in, and the status bar counts them. The key is <code>keys.search</code>; see <a href="#shortcuts">Keyboard shortcuts</a>.</p>
     <p><kbd>Enter</kbd> or <kbd>↓</kbd> moves from the bar to the results. Open, copy, cut, rename, trash, preview and compress work on them as in a folder, and a renamed or trashed result changes in place. Opening a found folder leaves the search and goes there. Hidden files are searched only while they are shown (<kbd>Ctrl</kbd> <kbd>H</kbd>); changing that starts the search again. <kbd>Esc</kbd> stops the search and shows the folder again. Raf reads the folders as it goes, so it needs no index and finds files made a moment ago. It does not enter linked folders, skips folders it cannot read, and does not look inside files.</p>
@@ -613,6 +614,7 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
         <tr><td><kbd>Enter</kbd></td><td>open</td></tr>
         <tr><td><kbd>Backspace</kbd></td><td>parent folder</td></tr>
         <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>move the selection</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>select nothing</td></tr>
         <tr><td>letters</td><td>jump to a name</td></tr>
       </table></div>
     </div>
@@ -934,6 +936,7 @@ raf config set language de</pre></div></div>
             <li>Copy path in the right-click menu of files and folders copies their paths, one per line, or their addresses on a server.</li>
             <li>Properties in the right-click menu: name, type, location, size, modified time, permissions and owner of one item, and the total size of a folder or of several items, counted while you watch without holding up the window.</li>
             <li><code>raf update</code> installs the latest release, or prints the command that does when a package manager installed Raf. <a href="#cfg-update-check"><code>update.check</code></a>, or <b>Look for new releases</b> in Preferences under Advanced, shows a notification when a new release is out, with an <b>Update</b> button for a release archive; it is off by default. See <a href="#updates">Updates</a>.</li>
+            <li><kbd>Esc</kbd> or a click on empty space selects nothing, in the list and the grid. <kbd>Esc</kbd> still closes a search or a typed filter first, and in the file picker it still closes the window. Hold <kbd>Ctrl</kbd> or <kbd>Shift</kbd> to click empty space without losing the selection.</li>
             <li>Fixed a rare crash when folders were opened on several threads at the same moment, as the file picker and the windows can.</li>
           </ul></div>
         </div>
