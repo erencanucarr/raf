@@ -84,7 +84,12 @@ pub fn tally_text(tally: Tally, inside: bool, running: bool) -> String {
     text
 }
 
+/// The size in a readable unit, with the exact bytes when the unit rounds them. Below a
+/// kilobyte GLib already shows the bytes.
 fn file_size_text(size: u64) -> String {
+    if size < 1000 {
+        return glib::format_size(size).to_string();
+    }
     fill(
         tr("{size} ({bytes} bytes)"),
         &[("size", &glib::format_size(size)), ("bytes", &size)],
@@ -398,6 +403,12 @@ mod tests {
         let kept = outermost(&[inner, a.clone(), ab.clone()]);
         assert_eq!(kept.len(), 2);
         assert!(kept[0].equal(&a) && kept[1].equal(&ab));
+    }
+
+    #[test]
+    fn small_files_show_their_bytes_once() {
+        assert_eq!(file_size_text(6), glib::format_size(6).to_string());
+        assert!(file_size_text(4096).contains("4096"));
     }
 
     #[test]
