@@ -285,7 +285,7 @@ raf ~/Music /tmp    # one window, a tab per folder
 raf quit            # stop the service</pre></div></div>
     <h3 id="first-moves">Getting around</h3>
     <div class="card"><table>
-      <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick Open with</td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. A pause of a second starts a new search. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>F</kbd></td><td>search for a name in this folder and every folder below it; see <a href="#searching">Searching subfolders</a></td></tr>
@@ -877,6 +877,16 @@ raf config set language de</pre></div></div>
           <div class="body"><ul>
           <li>Remote mounts.</li>
         </ul></div>
+        </div>
+      </li>
+      <li>
+        <span class="dot"></span>
+        <div class="card">
+          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="body"><ul>
+            <li>Open with in the right-click menu of files and folders: the apps for that type first, and Other app… to pick any installed app, with a search.</li>
+            <li>Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right, as in most apps.</li>
+          </ul></div>
         </div>
       </li>
       <li>

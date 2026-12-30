@@ -32,6 +32,7 @@ use crate::ui::icons::icon_for;
 use crate::ui::location::{display_location, short_title};
 use crate::ui::menus;
 use crate::ui::motion;
+use crate::ui::open_with;
 use crate::ui::picker::Picker;
 use crate::ui::pins;
 use crate::ui::preview;
@@ -373,6 +374,14 @@ impl Tab {
             .collect()
     }
 
+    fn selected_types(&self) -> Vec<String> {
+        let chosen = self.selection.selection();
+        (0..chosen.size())
+            .filter_map(|index| self.model.entry_at(chosen.nth(index as u32)))
+            .map(|object| object.entry().content_type().name.to_string())
+            .collect()
+    }
+
     fn show_menu(self: &Rc<Self>, position: u32, widget: &gtk::Widget, x: f64, y: f64) {
         if !self.selection.is_selected(position) {
             self.selection.select_item(position, true);
@@ -424,6 +433,25 @@ impl Tab {
                 }
             }),
         );
+        if self.picker.get().is_none() && !chosen.is_empty() {
+            let weak = Rc::downgrade(self);
+            let pages = open_with::Pages {
+                stack: pages.downgrade(),
+                popover: popover.downgrade(),
+                failed: Rc::new(move |problem| {
+                    if let Some(tab) = weak.upgrade() {
+                        tab.show_notice(problem);
+                    }
+                }),
+            };
+            let chosen = open_with::Chosen {
+                files: chosen.iter().map(|(file, _)| file.clone()).collect(),
+                types: self.selected_types(),
+            };
+            if let Some(row) = pages.add(chosen) {
+                column.append(&row);
+            }
+        }
         if let [folder] = folders.as_slice()
             && only_folders
         {

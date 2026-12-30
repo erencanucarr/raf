@@ -880,6 +880,11 @@ popover.raf-drop-menu entry.raf-archive-name selection {
   color: var(--raf-bright);
 }
 
+popover.raf-drop-menu label.raf-menu-note {
+  color: var(--raf-dim);
+  padding: 5px 12px;
+}
+
 popover.raf-drop-menu button:hover {
   background-color: var(--raf-select);
 }

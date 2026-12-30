@@ -601,6 +601,34 @@ msgstr ""
 msgid "Please confirm"
 msgstr ""
 
+#: src/ui/open_with.rs src/ui/preview.rs src/ui/tab.rs
+#, python-brace-format
+msgid "{count} item"
+msgid_plural "{count} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/open_with.rs
+#, python-brace-format
+msgid "Could not open {name} with {app}: {reason}"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "Open with"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "No suggested app for this selection"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "Other app…"
+msgstr ""
+
+#: src/ui/open_with.rs
+msgid "Search apps"
+msgstr ""
+
 #: src/ui/picker.rs src/ui/views.rs src/config/settings.rs
 msgid "Name"
 msgstr ""
@@ -1090,13 +1118,6 @@ msgstr ""
 #, python-brace-format
 msgid "Only the first {size} are shown."
 msgstr ""
-
-#: src/ui/preview.rs src/ui/tab.rs
-#, python-brace-format
-msgid "{count} item"
-msgid_plural "{count} items"
-msgstr[0] ""
-msgstr[1] ""
 
 #: src/ui/preview.rs
 #, python-brace-format

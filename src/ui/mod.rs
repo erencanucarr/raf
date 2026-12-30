@@ -12,6 +12,7 @@ pub mod location;
 mod menus;
 pub mod motion;
 pub mod mount_dialog;
+mod open_with;
 pub mod picker;
 mod pins;
 pub mod preferences;

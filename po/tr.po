@@ -449,6 +449,27 @@ msgstr[0] "{count} öğe"
 msgid "Could not open {name}: {reason}"
 msgstr "{name} açılamadı: {reason}"
 
+#: src/ui/open_with.rs
+#, python-brace-format
+msgid "Could not open {name} with {app}: {reason}"
+msgstr "{name}, {app} ile açılamadı: {reason}"
+
+#: src/ui/open_with.rs
+msgid "Open with"
+msgstr "Birlikte aç"
+
+#: src/ui/open_with.rs
+msgid "No suggested app for this selection"
+msgstr "Bu seçim için önerilen uygulama yok"
+
+#: src/ui/open_with.rs
+msgid "Other app…"
+msgstr "Başka uygulama…"
+
+#: src/ui/open_with.rs
+msgid "Search apps"
+msgstr "Uygulama ara"
+
 #: src/ui/tab.rs
 #, python-brace-format
 msgid "Connecting to {address} was cancelled."
