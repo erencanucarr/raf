@@ -601,7 +601,7 @@ msgstr ""
 msgid "Please confirm"
 msgstr ""
 
-#: src/ui/open_with.rs src/ui/preview.rs src/ui/tab.rs
+#: src/ui/open_with.rs src/ui/preview.rs src/ui/properties.rs src/ui/tab.rs
 #, python-brace-format
 msgid "{count} item"
 msgid_plural "{count} items"
@@ -1087,15 +1087,15 @@ msgstr ""
 msgid "The image is empty."
 msgstr ""
 
-#: src/ui/preview.rs src/ui/views.rs src/config/settings.rs
+#: src/ui/preview.rs src/ui/properties.rs src/ui/views.rs src/config/settings.rs
 msgid "Type"
 msgstr ""
 
-#: src/ui/preview.rs src/ui/views.rs src/config/settings.rs
+#: src/ui/preview.rs src/ui/properties.rs src/ui/views.rs src/config/settings.rs
 msgid "Size"
 msgstr ""
 
-#: src/ui/preview.rs src/ui/views.rs src/config/settings.rs
+#: src/ui/preview.rs src/ui/properties.rs src/ui/views.rs src/config/settings.rs
 msgid "Modified"
 msgstr ""
 
@@ -1151,6 +1151,70 @@ msgstr ""
 msgid "There are too many items to count them all."
 msgstr ""
 
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "Counting… {size}, {items}"
+msgstr ""
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "{size}, {items}"
+msgstr ""
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid " ({count} could not be read)"
+msgstr ""
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "{size} ({bytes} bytes)"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Unknown"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Link to"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Location"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Permissions"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Owner"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Group"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Close"
+msgstr ""
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "{name} Properties"
+msgstr ""
+
+#: src/ui/properties.rs
+msgid "Problem"
+msgstr ""
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "Properties of {count} item"
+msgid_plural "Properties of {count} items"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/ui/reorder.rs
 msgid "Drag to reorder"
 msgstr ""
@@ -1170,6 +1234,14 @@ msgstr ""
 
 #: src/ui/tab.rs
 msgid "Search here and in every folder below"
+msgstr ""
+
+#: src/ui/tab.rs src/config/settings.rs
+msgid "New folder"
+msgstr ""
+
+#: src/ui/tab.rs src/config/settings.rs
+msgid "New file"
 msgstr ""
 
 #: src/ui/tab.rs src/config/settings.rs
@@ -1197,6 +1269,10 @@ msgid "Copy"
 msgstr ""
 
 #: src/ui/tab.rs
+msgid "Copy path"
+msgstr ""
+
+#: src/ui/tab.rs
 msgid "Move to the trash"
 msgstr ""
 
@@ -1215,6 +1291,17 @@ msgstr ""
 #: src/ui/tab.rs
 msgid "Convert…"
 msgstr ""
+
+#: src/ui/tab.rs
+msgid "Properties"
+msgstr ""
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Copied {count} path"
+msgid_plural "Copied {count} paths"
+msgstr[0] ""
+msgstr[1] ""
 
 #: src/ui/tab.rs
 #, python-brace-format

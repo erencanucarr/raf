@@ -94,6 +94,18 @@ pub const ACTIONS: &[KeyAction] = &[
         "Rename the selected items, one or many at once.",
     ),
     key(
+        "new_folder",
+        "win.new-folder",
+        &["<Control><Shift>n"],
+        "Make a new folder here and name it.",
+    ),
+    key(
+        "new_file",
+        "win.new-file",
+        &[],
+        "Make a new empty file here and name it.",
+    ),
+    key(
         "trash",
         "win.trash",
         &["Delete"],

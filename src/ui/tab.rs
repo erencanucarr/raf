@@ -308,38 +308,81 @@ impl Tab {
             popover.add_css_class("raf-drop-menu");
             popover.set_parent(&widget);
             menus::at_pointer(&popover, x, y);
-            let paste = gtk::Button::with_label(tr("Paste"));
-            paste.set_has_frame(false);
-            if let Some(label) = paste.child().and_downcast::<gtk::Label>() {
-                label.set_xalign(0.0);
+            let item = |title: &str, run: Box<dyn Fn()>| {
+                let button = gtk::Button::with_label(title);
+                button.set_has_frame(false);
+                if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+                    label.set_xalign(0.0);
+                }
+                let shown = popover.downgrade();
+                button.connect_clicked(move |_| {
+                    if let Some(popover) = shown.upgrade() {
+                        popover.popdown();
+                    }
+                    run();
+                });
+                button
+            };
+            let making = Rc::downgrade(&tab);
+            let new_folder = item(
+                tr("New folder"),
+                Box::new(move || {
+                    if let Some(tab) = making.upgrade() {
+                        tab.new_folder();
+                    }
+                }),
+            );
+            let making = Rc::downgrade(&tab);
+            let new_file = item(
+                tr("New file"),
+                Box::new(move || {
+                    if let Some(tab) = making.upgrade() {
+                        tab.new_file();
+                    }
+                }),
+            );
+            new_folder.set_sensitive(false);
+            new_file.set_sensitive(false);
+            if !tab.has_failed() {
+                let location = tab.location();
+                let enabling = [new_folder.downgrade(), new_file.downgrade()];
+                glib::spawn_future_local(async move {
+                    let writable = location
+                        .query_info_future(
+                            gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE,
+                            gio::FileQueryInfoFlags::NONE,
+                            glib::Priority::DEFAULT,
+                        )
+                        .await
+                        .is_ok_and(|info| can_write(&info));
+                    for button in enabling.iter().filter_map(glib::WeakRef::upgrade) {
+                        button.set_sensitive(writable);
+                    }
+                });
             }
-            paste.set_sensitive(clipboard::holds_files(&widget.clipboard()));
-            let shown = popover.downgrade();
             let pasting = Rc::downgrade(&tab);
-            paste.connect_clicked(move |_| {
-                if let Some(popover) = shown.upgrade() {
-                    popover.popdown();
-                }
-                if let Some(tab) = pasting.upgrade() {
-                    tab.paste();
-                }
-            });
-            let terminal = gtk::Button::with_label(tr("Open in terminal"));
-            terminal.set_has_frame(false);
-            if let Some(label) = terminal.child().and_downcast::<gtk::Label>() {
-                label.set_xalign(0.0);
-            }
-            let shown = popover.downgrade();
+            let paste = item(
+                tr("Paste"),
+                Box::new(move || {
+                    if let Some(tab) = pasting.upgrade() {
+                        tab.paste();
+                    }
+                }),
+            );
+            paste.set_sensitive(clipboard::holds_files(&widget.clipboard()));
             let source = widget.downgrade();
-            terminal.connect_clicked(move |_| {
-                if let Some(popover) = shown.upgrade() {
-                    popover.popdown();
-                }
-                if let Some(widget) = source.upgrade() {
-                    let _ = widget.activate_action("win.open-terminal", None);
-                }
-            });
+            let terminal = item(
+                tr("Open in terminal"),
+                Box::new(move || {
+                    if let Some(widget) = source.upgrade() {
+                        let _ = widget.activate_action("win.open-terminal", None);
+                    }
+                }),
+            );
             let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+            column.append(&new_folder);
+            column.append(&new_file);
+            column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             column.append(&paste);
             if tab.runtime.config().terminal.menu {
                 column.append(&terminal);
@@ -534,6 +577,15 @@ impl Tab {
         if !chosen.is_empty() {
             let weak = Rc::downgrade(self);
             add(
+                tr("Copy path"),
+                Box::new(move || {
+                    if let Some(tab) = weak.upgrade() {
+                        tab.copy_paths();
+                    }
+                }),
+            );
+            let weak = Rc::downgrade(self);
+            add(
                 tr("Rename"),
                 Box::new(move || {
                     if let Some(tab) = weak.upgrade() {
@@ -705,6 +757,18 @@ impl Tab {
                 }
             }
         }
+        if !chosen.is_empty() {
+            column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            let weak = Rc::downgrade(self);
+            add(
+                tr("Properties"),
+                Box::new(move || {
+                    if let Some(tab) = weak.upgrade() {
+                        tab.show_properties();
+                    }
+                }),
+            );
+        }
         popover.connect_closed(|popover| {
             let popover = popover.clone();
             glib::idle_add_local_once(move || popover.unparent());
@@ -730,6 +794,14 @@ impl Tab {
     }
 
     fn start_operation(self: &Rc<Self>, request: Request) {
+        self.start_then(request, |_, _| {});
+    }
+
+    fn start_then(
+        self: &Rc<Self>,
+        request: Request,
+        then: impl FnOnce(&Rc<Self>, &Report) + 'static,
+    ) {
         let folder = request
             .destination
             .clone()
@@ -744,9 +816,60 @@ impl Tab {
                 done(&folder, report);
                 if let Some(tab) = weak.upgrade() {
                     tab.recheck_found(sources.clone());
+                    then(&tab, report);
                 }
             },
         );
+    }
+
+    pub fn new_folder(self: &Rc<Self>) {
+        self.make_new(true);
+    }
+
+    pub fn new_file(self: &Rc<Self>) {
+        self.make_new(false);
+    }
+
+    fn make_new(self: &Rc<Self>, is_directory: bool) {
+        if self.has_failed() {
+            return;
+        }
+        let folder = self.location();
+        let request = if is_directory {
+            Request::create_folder(&folder, tr("New folder"))
+        } else {
+            Request::create(&folder, tr("New file"), Vec::new())
+        };
+        self.start_then(request, move |tab, report| {
+            if let ([made], true) = (report.created.as_slice(), report.failures.is_empty()) {
+                edit::ask_rename(
+                    tab.parent_window().as_ref(),
+                    made.clone(),
+                    is_directory,
+                    tab.starter(),
+                );
+            }
+        });
+    }
+
+    pub fn copy_paths(&self) {
+        let files = self.selected_files();
+        if files.is_empty() {
+            return;
+        }
+        clipboard::put_text(&self.stack.clipboard(), &clipboard::path_text(&files));
+        let count = files.len() as u64;
+        self.show_notice(fill(
+            tr_n("Copied {count} path", "Copied {count} paths", count),
+            &[("count", &count)],
+        ));
+    }
+
+    pub fn show_properties(&self) {
+        let files = self.selected_files();
+        if !files.is_empty() {
+            crate::ui::properties::show(self.parent_window().as_ref(), files);
+        }
     }
 
     fn starter(self: &Rc<Self>) -> archive::Start {
@@ -2309,6 +2432,11 @@ impl Drop for Tab {
 
 /// The view and sorting a folder opens with: its remembered ones, or the
 /// configured defaults.
+fn can_write(info: &gio::FileInfo) -> bool {
+    !info.has_attribute(gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE)
+        || info.boolean(gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE)
+}
+
 fn starting_look(runtime: &Runtime, location: &gio::File) -> (ViewMode, SortSpec) {
     let config = runtime.config();
     let looks = &runtime.looks;

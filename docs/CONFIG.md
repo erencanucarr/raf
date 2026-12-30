@@ -290,7 +290,7 @@ plain letters jump to a name in the list.
 ```toml
 [keys]
 reload = "F5"
-new_tab = ["<Control>t", "<Control><Shift>n"]
+new_tab = ["<Control>t", "<Control><Alt>t"]
 toggle_hidden = ""
 ```
 
@@ -312,6 +312,8 @@ toggle_hidden = ""
 | `cut` | `<Control>x` |
 | `paste` | `<Control>v` |
 | `rename` | `F2` |
+| `new_folder` | `<Control><Shift>n` |
+| `new_file` | none |
 | `trash` | `Delete` |
 | `delete` | `<Shift>Delete` |
 | `reload` | `F5`, `<Control>r` |

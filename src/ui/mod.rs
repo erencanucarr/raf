@@ -17,6 +17,7 @@ pub mod picker;
 mod pins;
 pub mod preferences;
 mod preview;
+mod properties;
 mod reorder;
 mod sidebar;
 mod smooth;

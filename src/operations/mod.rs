@@ -662,6 +662,35 @@ mod tests {
     }
 
     #[test]
+    fn a_new_folder_is_undone_only_while_it_is_unchanged() {
+        let root = tempfile::tempdir().unwrap();
+        struct Silent;
+        impl worker::Host for Silent {
+            fn progress(&mut self, _: &Progress) {}
+            fn ask(&mut self, _: Conflict) -> Answer {
+                Answer {
+                    choice: Choice::Cancel,
+                    for_all: true,
+                }
+            }
+        }
+        let request = Request::create_folder(&gio::File::for_path(root.path()), "New folder");
+        let report = worker::run(&request, &mut Silent, &gio::Cancellable::new());
+        let stamps = stamps_of(Kind::Create, &report);
+        let Some(Step::Trash(made)) = undo_step(Kind::Create, &report, &stamps) else {
+            panic!("a new folder should be undone by moving it to the trash");
+        };
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].0.path(), Some(root.path().join("New folder")));
+        let step = Step::Trash(made);
+        assert!(history::check(&step).is_ok());
+        std::fs::write(root.path().join("New folder").join("note"), b"kept").unwrap();
+        assert!(matches!(history::check(&step), Err(Problem::Changed(_))));
+        let Record { results, count, .. } = record(Kind::Create, &[], &report, &stamps).unwrap();
+        assert_eq!((results, count), (report.created.clone(), 1));
+    }
+
+    #[test]
     fn records_count_what_happened() {
         let a = gio::File::for_path("/tmp/a");
         let b = gio::File::for_path("/tmp/b");

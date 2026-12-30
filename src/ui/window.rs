@@ -596,6 +596,8 @@ impl Window {
             self.edit_action("paste", "clipboard.paste", Tab::paste),
             self.edit_action("delete", "clipboard.cut", Tab::delete_selected),
             self.edit_action("rename", "", Tab::rename_selected),
+            self.edit_action("new-folder", "", Tab::new_folder),
+            self.edit_action("new-file", "", Tab::new_file),
             self.action("trash", |window| {
                 if let Some(text) = window.editing() {
                     text.emit_by_name::<()>(

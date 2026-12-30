@@ -1583,3 +1583,88 @@ msgstr "Dosyalar"
 #: src/config/settings.rs
 msgid "Top bar"
 msgstr "Üst çubuk"
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "Counting… {size}, {items}"
+msgstr "Sayılıyor… {size}, {items}"
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "{size}, {items}"
+msgstr "{size}, {items}"
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid " ({count} could not be read)"
+msgstr " ({count} tanesi okunamadı)"
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "{size} ({bytes} bytes)"
+msgstr "{size} ({bytes} bayt)"
+
+#: src/ui/properties.rs
+msgid "Unknown"
+msgstr "Bilinmiyor"
+
+#: src/ui/properties.rs
+msgid "Link to"
+msgstr "Bağlantı hedefi"
+
+#: src/ui/properties.rs
+msgid "Location"
+msgstr "Konum"
+
+#: src/ui/properties.rs
+msgid "Permissions"
+msgstr "İzinler"
+
+#: src/ui/properties.rs
+msgid "Owner"
+msgstr "Sahibi"
+
+#: src/ui/properties.rs
+msgid "Group"
+msgstr "Grup"
+
+#: src/ui/properties.rs
+msgid "Close"
+msgstr "Kapat"
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "{name} Properties"
+msgstr "{name} Özellikleri"
+
+#: src/ui/properties.rs
+msgid "Problem"
+msgstr "Sorun"
+
+#: src/ui/tab.rs src/config/settings.rs
+msgid "New folder"
+msgstr "Yeni klasör"
+
+#: src/ui/tab.rs src/config/settings.rs
+msgid "New file"
+msgstr "Yeni dosya"
+
+#: src/ui/tab.rs
+msgid "Copy path"
+msgstr "Yolu kopyala"
+
+#: src/ui/tab.rs
+msgid "Properties"
+msgstr "Özellikler"
+
+#: src/ui/tab.rs
+#, python-brace-format
+msgid "Copied {count} path"
+msgid_plural "Copied {count} paths"
+msgstr[0] "{count} yol kopyalandı"
+
+#: src/ui/properties.rs
+#, python-brace-format
+msgid "Properties of {count} item"
+msgid_plural "Properties of {count} items"
+msgstr[0] "{count} öğenin özellikleri"

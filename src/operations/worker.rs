@@ -37,6 +37,7 @@ pub enum Task {
         format: &'static str,
         strip: bool,
     },
+    Folder,
 }
 
 #[derive(Debug, Clone)]
@@ -181,6 +182,13 @@ impl Request {
             returns: Vec::new(),
             text: Some((name.to_string(), contents)),
             task: None,
+        }
+    }
+
+    pub fn create_folder(destination: &gio::File, name: &str) -> Self {
+        Self {
+            task: Some(Task::Folder),
+            ..Self::create(destination, name, Vec::new())
         }
     }
 }
@@ -419,7 +427,11 @@ impl Run<'_> {
                 if let (Some(folder), Some((name, contents))) =
                     (&request.destination, &request.text)
                 {
-                    self.create(folder, name, contents);
+                    if matches!(request.task, Some(Task::Folder)) {
+                        self.make_folder(folder, name);
+                    } else {
+                        self.create(folder, name, contents);
+                    }
                 }
             }
             Kind::Copy | Kind::Move | Kind::Link => {
@@ -887,6 +899,34 @@ impl Run<'_> {
         }
     }
 
+    fn make_folder(&mut self, folder: &gio::File, name: &str) {
+        let mut tries = 0;
+        loop {
+            let taken = |candidate: &str| {
+                folder.child(candidate).query_file_type(
+                    gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                    Some(&self.cancellable),
+                ) != gio::FileType::Unknown
+            };
+            let target = if taken(name) {
+                folder.child(plan::free_name(name, true, taken))
+            } else {
+                folder.child(name)
+            };
+            match target.make_directory(Some(&self.cancellable)) {
+                Ok(()) => {
+                    self.report.created.push(target);
+                    return;
+                }
+                Err(error) if tries < 3 && error.matches(gio::IOErrorEnum::Exists) => tries += 1,
+                Err(error) => {
+                    self.fail(&target, &error);
+                    return;
+                }
+            }
+        }
+    }
+
     fn trash_all(&mut self, sources: &[gio::File]) {
         self.reporter.progress.files_total = sources.len() as u64;
         for source in sources {
@@ -1242,6 +1282,7 @@ impl Run<'_> {
                     self.reporter.send(false);
                 }
             }
+            Task::Folder => {}
         }
     }
 
@@ -2139,6 +2180,45 @@ mod tests {
         assert_eq!(
             names(root.path()),
             ["Dropped text (1).txt", "Dropped text.txt"]
+        );
+    }
+
+    #[test]
+    fn a_new_folder_gets_a_free_name() {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("New folder")).unwrap();
+        write(&root.path().join("New folder (1)"), "a file");
+        std::os::unix::fs::symlink(root.path().join("gone"), root.path().join("New folder (2)"))
+            .unwrap();
+        let mut script = Script::new(&[]);
+        let report = go(
+            Request::create_folder(&file(root.path()), "New folder"),
+            &mut script,
+        );
+        assert!(report.failures.is_empty());
+        assert_eq!(paths(&report.created), [root.path().join("New folder (3)")]);
+        assert!(root.path().join("New folder (3)").is_dir());
+        let report = go(
+            Request::create_folder(&file(&root.path().join("none")), "New folder"),
+            &mut script,
+        );
+        assert!(report.created.is_empty());
+        assert_eq!(report.failures.len(), 1);
+    }
+
+    #[test]
+    fn an_empty_new_file_gets_a_free_name() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("New file"), "taken");
+        let mut script = Script::new(&[]);
+        let report = go(
+            Request::create(&file(root.path()), "New file", Vec::new()),
+            &mut script,
+        );
+        assert_eq!(paths(&report.created), [root.path().join("New file (1)")]);
+        assert_eq!(
+            fs::read(root.path().join("New file (1)")).unwrap(),
+            Vec::<u8>::new()
         );
     }
 
