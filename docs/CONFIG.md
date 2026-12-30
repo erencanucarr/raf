@@ -64,7 +64,7 @@ restart for it.
 |---|---|---|---|
 | `appearance` | `"auto"`, `"light"`, `"dark"` | `"auto"` | `auto` follows the desktop: the colour scheme of the XDG desktop portal, then GNOME's `color-scheme`, then a GTK theme whose name ends in `-dark` or `-light`, and is dark when none of them says. It changes as soon as the desktop does |
 | `language` | `"auto"`, `"en"`, `"tr"` | `"auto"` | Language of the windows; `auto` follows the system. See [Translating](TRANSLATING.md) |
-| `view.default` | `"list"`, `"grid"` | `"list"` | View that new tabs start in. With `view.remember_folders` on, also the view of every folder without a remembered one |
+| `view.default` | `"list"`, `"grid"` | `"list"` | View of every folder without a remembered one. With `view.remember_folders` off, the view new tabs start in |
 | `view.remember_folders` | boolean | `true` | Open each folder with the view and sorting last chosen in it. See [Folder views](#folder-views) |
 | `view.density` | `"modern"`, `"compact"` | `"modern"` | How roomy the windows look. See [Density](#density) |
 | `view.typing` | `"select"`, `"filter"` | `"select"` | What typing in a folder does: `select` jumps to the first name that starts with it; `filter` shows only the names that contain it, until Esc |
@@ -255,13 +255,19 @@ prints the command that does:
 
 | Raf came from | `raf update` |
 |---|---|
-| A release archive unpacked into a folder of yours, like `~/.local/bin` | downloads the new archive, checks it against its `.sha256` file, puts the new `raf` in place of the old one and restarts the running service with its windows |
-| A build in a git checkout (`target/release/raf`) | runs `git pull --ff-only` and `cargo build --release --locked` in the checkout, then restarts the service |
+| A release archive unpacked into a folder you can write, like `~/.local/bin` | downloads the new archive, checks it against its `.sha256` file, puts the new `raf` in place of the old one and restarts the running service with its windows |
+| A build run from its checkout (`target/release/raf`, or the folder of another profile) | runs `git pull --ff-only` and `cargo build --locked` with the same profile in the checkout, then restarts the service |
+| A build copied out of its checkout, like `~/.local/bin/raf` after a source install | leaves it alone, and tells you to pull and build in your checkout again and copy the new `raf` over it |
 | A `.deb`, `.rpm`, Arch package or Nix | prints the command for that package manager; Raf never replaces a file a package manager installed |
+| A release archive in a folder you cannot write | prints where to download the new archive and its checksum |
 
-It asks before it changes anything; `--yes` skips the question, and `--check` only says
-whether a newer release is out and what `raf update` would do. Downloads use `curl`.
-The archive's checksum shows that the download is complete, not who made it.
+Release builds carry a stamp, set by the release workflow (`RAF_RELEASE`). Only a `raf`
+with that stamp is replaced by a release, so a build of your own stays yours.
+
+It asks before it changes anything; `--yes` (`-y`) skips the question and is needed when
+no terminal is attached, and `--check` only says whether a newer release is out and what
+`raf update` would do. Looking for a release and downloading it use `curl`. The
+archive's checksum shows that the download is complete, not who made it.
 
 `update.check = true`, or Look for new releases in Preferences under Advanced, makes the
 service look for a new release a little after it starts and then once a day, and show a
@@ -380,12 +386,12 @@ ground = "#000000"
 | `theme.row_spacing` | 0 to 24 | `6`, compact `2` | Space above and below each list row, in pixels; the default follows `view.density` |
 | `theme.icon_theme` | an icon theme name | `"system"` | See [Icon theme](#icon-theme) |
 | `theme.blur` | boolean | `false` | Ask the desktop to blur the background behind transparent colours. Requires Wayland `ext-background-effect-v1` with blur support. The desktop controls the strength. The switch is hidden on X11 and disabled on Wayland when blur is unavailable. Transparency still works |
-| `theme.blur_areas` | a list of `"files"`, `"sidebar"`, `"top_bar"` | all three | Parts of the window that blur what is behind them while `theme.blur` is on. A part shows the blur once its colour is less than fully opaque: `ground` for the files, `panel` for the sidebar and the top bar. The preview and other windows without a sidebar follow `"files"`. A see-through part left out of the list shows the desktop sharp. While the blur is on, the status bar and the picker bar belong to the files and are painted with `ground` (otherwise the picker bar is painted with `panel`, and in compact density the status bar too). Where the desktop cannot blur (X11, or Wayland without blur support), every part keeps its usual colours. The single names used before are still read, with a warning: `"colours"` means all three, `"content"` means `["files"]`, `"both"` means `["files", "sidebar"]` and `"sidebar"` means `["sidebar"]`. The old `"sidebar"` made the whole window see-through and the sidebar 70% opaque; now only the sidebar blurs, and only once `panel` is less than fully opaque, for example `#rrggbbb3` for about 70% |
+| `theme.blur_areas` | a list of `"files"`, `"sidebar"`, `"top_bar"` | all three | Parts of the window that blur what is behind them while `theme.blur` is on. A part shows the blur once its colour is less than fully opaque: `ground` for the files, `panel` for the sidebar and the top bar; in Preferences, the colour picker's Opacity slider sets that. The preview and other windows without a sidebar follow `"files"`. A see-through part left out of the list shows the desktop sharp. While the blur is on, the status bar and the picker bar belong to the files and are painted with `ground` (otherwise the picker bar is painted with `panel`, and in compact density the status bar too). Where the desktop cannot blur (X11, or Wayland without blur support), every part keeps its usual colours. The single names used before are still read, with a warning: `"colours"` means all three, `"content"` means `["files"]`, `"both"` means `["files", "sidebar"]` and `"sidebar"` means `["sidebar"]`. The old `"sidebar"` made the whole window see-through and the sidebar 70% opaque; now only the sidebar blurs, and only once `panel` is less than fully opaque, for example `#rrggbbb3` for about 70% |
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
 | `ground` | `#f7f7f8` | `#0a0a0c` | Background of the file list |
-| `panel` | `#eeeef0` | `#0e0e10` | Toolbar, tab bar, column headers, status bar |
+| `panel` | `#eeeef0` | `#0e0e10` | Toolbar, tab bar, sidebar, column headers, status bar |
 | `raised` | `#ffffff` | `#151618` | Location field, tooltips |
 | `hover` | `#ebebee` | `#161618` | Background under the pointer |
 | `select` | `#e2e3e7` | `#1b1b1d` | Selected entries |

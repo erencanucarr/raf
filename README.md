@@ -30,17 +30,17 @@ With `service.stay_running = false` it quits when its last window closes instead
 ## Features
 
 - **Opens at once**: a resident service with a spare window and a thin launcher.
-- **List and grid views** that stay smooth in folders with 100 000 entries.
+- **List and grid views** that stay smooth in folders with 100 000 entries, and remember the view and sorting of each folder.
 - **Tabs**, a **split view** (F3) and full **keyboard navigation**, with type-to-jump.
 - **Quick preview** with Space: pictures, videos, sound, the first page of a PDF, text files and folders, stepping through them with the arrow keys.
 - **Opens files** with their default application, or with any other app from Open with in the right-click menu.
-- **New folder and New file** from a right-click in empty space, ready to be named, and **Properties** with the size of a folder counted as you watch.
+- **New folder and New file** from a right-click in empty space (Ctrl+Shift+N for a folder), ready to be named, **Copy path**, and **Properties** with the size of a folder counted as you watch.
 - **A history of file operations** (Ctrl+Alt+Z) that survives a restart, where any step can be undone, not only the last; it can be turned off.
 - **"Show in folder"** from browsers and other apps, through `org.freedesktop.FileManager1`.
 - **The file picker of other apps**, once you choose it for the desktop portal: they open, choose folders and save in a Raf window, and dropping a file or folder on it goes there.
 - **Configurable**: one TOML file for views, sorting, keys and colours, applied the moment you save it.
 - **Modern or compact**: a roomy look with rounded selections by default, or the denser previous look with `view.density = "compact"`.
-- **Light and dark**, in the colours of your GTK theme by default, or with six colour palettes, your own palette files, colour tokens and your own GTK CSS, and an icon theme of its own if you want one.
+- **Light and dark**, in the colours of your GTK theme by default, or with six colour palettes, your own palette files, colour tokens and your own GTK CSS, an icon theme of its own if you want one, and an optional Wayland blur behind the files, sidebar or top bar.
 - **In your language**: English and Turkish so far, with a gettext template for more.
 - **GTK 4 without libadwaita**, written in Rust.
 
@@ -58,9 +58,10 @@ With `service.stay_running = false` it quits when its last window closes instead
 | **Nix flake** | `inputs.raf.url = "github:erencanucarr/raf";`, then add `inputs.raf.packages.${system}.default` to your packages, or try it with `nix run github:erencanucarr/raf` |
 | **Home Manager** | import `inputs.raf.homeManagerModules.default` and set `programs.raf.enable = true;` |
 | **Arch, CachyOS, EndeavourOS, Manjaro** | `git clone https://github.com/erencanucarr/raf && cd raf/packaging/arch-bin && makepkg -si` installs the release binary as `raf-bin`; `packaging/arch` builds `main` as `raf-git` |
+| **Release archive** | download `raf-vVERSION-ARCH-linux.tar.gz` from the [latest release](https://github.com/erencanucarr/raf/releases/latest), check it against its `.sha256` file and put its `raf` in `~/.local/bin`; the release also has a `.deb` and an `.rpm` |
 | **From source** | `cargo build --release` in a checkout, with Rust stable and the GTK 4.20 development files; the binary is `target/release/raf` |
 
-`raf update` installs a new release for the release archive and a build from a checkout, and prints the command to run for a package; see [Updates](docs/CONFIG.md#updates).
+`raf update` installs a new release over a release archive and pulls and builds again a checkout it runs from, and prints the command to run for a package. A `raf` you built and copied into `~/.local/bin` is left alone: pull and build in your checkout again. See [Updates](docs/CONFIG.md#updates).
 
 The Home Manager module and the Arch package also install the systemd user unit and
 the D-Bus service files, so Raf starts with your session and answers "Show in folder". Its options are

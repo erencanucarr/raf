@@ -219,7 +219,7 @@
 
   <section id="install" data-related="first-window service nix">
     <h2>Install</h2>
-    <p class="sub">Raf runs on any Linux with GTK 4.20 or newer. Nix and Home Manager, Arch and its family (CachyOS, EndeavourOS, Manjaro) get a package with the binary, the desktop file, the D-Bus service files and a systemd user unit.</p>
+    <p class="sub">Raf runs on any Linux with GTK 4.20 or newer. Nix and Home Manager, Arch and its family (CachyOS, EndeavourOS, Manjaro) get a package with the binary, the desktop file, the D-Bus service files and a systemd user unit. Each release also has an archive, a <code>.deb</code> and an <code>.rpm</code>; <a href="#updates"><code>raf update</code></a> keeps Raf current.</p>
 
     <div class="card" data-tabs>
       <div class="title">
@@ -227,6 +227,7 @@
           <button data-tab="hm">Home Manager</button>
           <button data-tab="flake">Nix flake</button>
           <button data-tab="arch">Arch</button>
+          <button data-tab="archive">Release</button>
           <button data-tab="run">Try it</button>
           <button data-tab="src">Source</button>
         </div>
@@ -251,16 +252,24 @@ cd raf/packaging/arch-bin
 makepkg -si</pre></div>
         <div class="body"><p class="note">For Arch, CachyOS, EndeavourOS, Manjaro and the rest of the family. <code>raf-bin</code> installs the binary from the latest release, so there is nothing to compile and it takes seconds. To build the latest <code>main</code> yourself instead, run <code>makepkg -si</code> in <code>packaging/arch</code> for the <code>raf-git</code> package; it takes a few minutes, and <code>--nocheck</code> skips the tests to halve that. To update, <code>git pull</code> and run <code>makepkg -si</code> again. <code>pacman -R raf-bin</code> or <code>pacman -R raf-git</code> removes it. Install <code>gvfs</code> for the trash, drives and network locations. Then <code>systemctl --user enable --now raf.service</code> starts Raf with your session; see <a href="#service">Start with your session</a>.</p></div>
       </div>
+      <div data-panel="archive" hidden>
+        <div class="code"><pre>curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.0/raf-v0.4.0-x86_64-linux.tar.gz
+curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.0/raf-v0.4.0-x86_64-linux.tar.gz.sha256
+sha256sum -c raf-v0.4.0-x86_64-linux.tar.gz.sha256
+tar -xzf raf-v0.4.0-x86_64-linux.tar.gz
+install -Dm755 raf-v0.4.0-x86_64-linux/raf ~/.local/bin/raf</pre></div>
+        <div class="body"><p class="note">Take the archive for your machine, <code>x86_64</code> or <code>aarch64</code>, from the <a href="https://github.com/erencanucarr/raf/releases/latest">latest release</a>; it needs GTK 4.20 or newer. The checksum shows that the download is complete, not who made it. Its <code>data/</code> folder holds the files in <a href="#install-files">What gets installed</a>, written for <code>/usr/bin</code>; change that path if <code>raf</code> lives elsewhere. <code>raf update</code> keeps it current; see <a href="#updates">Updates</a>. The release also has a <code>.deb</code> and an <code>.rpm</code>.</p></div>
+      </div>
       <div data-panel="run" hidden>
         <div class="code"><pre>nix run github:erencanucarr/raf</pre></div>
-        <div class="body"><p class="note">Runs Raf once without installing it. The first <code>raf</code> becomes the service; <code>raf quit</code> stops it.</p></div>
+        <div class="body"><p class="note">Runs Raf once without installing it. The first <code>raf</code> becomes the service; <code>raf quit</code> stops it. <code>raf update</code> does not apply here; <code>nix run --refresh github:erencanucarr/raf</code> runs the latest <code>main</code>.</p></div>
       </div>
       <div data-panel="src" hidden>
         <div class="code"><pre>git clone https://github.com/erencanucarr/raf
 cd raf
 cargo build --release
 install -Dm755 target/release/raf ~/.local/bin/raf</pre></div>
-        <div class="body"><p class="note">Needs Rust stable and the GTK 4.20 or newer development files (<code>libgtk-4-dev</code> on Debian and Ubuntu, <code>gtk4-devel</code> on Fedora); <code>nix develop</code> has everything. This installs the binary only: copy the files in <a href="#install-files">What gets installed</a> from <code>data/</code> yourself, replacing <code>@bindir@</code> with the folder that holds <code>raf</code>. <code>nix build</code> and the Arch package do that for you.</p></div>
+        <div class="body"><p class="note">Needs Rust stable and the GTK 4.20 or newer development files (<code>libgtk-4-dev</code> on Debian and Ubuntu, <code>gtk4-devel</code> on Fedora); <code>nix develop</code> has everything. This installs the binary only: copy the files in <a href="#install-files">What gets installed</a> from <code>data/</code> yourself, replacing <code>@bindir@</code> with the folder that holds <code>raf</code>. <code>nix build</code> and the Arch package do that for you. To update, pull, build and install again. <code>raf update</code> run as <code>target/release/raf</code> pulls and builds for you; the copy in <code>~/.local/bin</code> is left alone, and <code>raf update</code> there tells you to do this.</p></div>
       </div>
     </div>
 
@@ -285,15 +294,21 @@ raf ~/Music /tmp    # one window, a tab per folder
 raf quit            # stop the service</pre></div></div>
     <h3 id="first-moves">Getting around</h3>
     <div class="card"><table>
-      <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick Open with</td></tr>
+      <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick <a href="#open-with">Open with</a></td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. A pause of a second starts a new search. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>F</kbd></td><td>search for a name in this folder and every folder below it; see <a href="#searching">Searching subfolders</a></td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>type a location: <code>~</code>, an absolute or relative path, or a URI</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd></td><td>a new tab on the same folder</td></tr>
-      <tr><td><kbd>Ctrl</kbd> <kbd>2</kbd></td><td>switch to the grid view</td></tr>
+      <tr><td><kbd>Ctrl</kbd> <kbd>2</kbd></td><td>switch this folder to the grid view</td></tr>
     </table></div>
     <p>Every key except Enter, Backspace, the arrows and type-to-jump can be changed; see <a href="#shortcuts">Keyboard shortcuts</a>.</p>
+    <h3 id="open-with">Opening with another app</h3>
+    <p>Right-click a file or folder and choose <b>Open with</b>. The apps that can open it come first, with its default app at the top; with several items selected, only the apps that can open all of them are listed. <b>Other app…</b> lists every installed app, with a search field. Raf does not change the default app, and says in the status bar when an app could not be started. Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right.</p>
+    <h3 id="context-menu">The right-click menu</h3>
+    <p>Right-click a file or folder for Open and Open with; Open in new tab, Open in terminal and Pin to sidebar for folders; Cut, Copy, Paste, Copy path, Rename, Move to the trash and Delete permanently; <a href="#compress">Compress and Convert</a> in local folders; and Properties.</p>
+    <p><b>Copy path</b> copies the paths of the selected items, one per line, or their addresses when they are on a server. <b>Properties</b> shows the type, location, size, modified time, permissions, owner and group of one item. For a folder or several items it counts the total size while the window stays free to use, and stops counting when you close it.</p>
+    <p>Right-click empty space in a folder for <b>New folder</b>, <b>New file</b>, Paste and Open in terminal. A new item gets a free name, such as <code>New folder (1)</code>, is selected and opens for renaming at once. <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the renaming first, then moves the new item to the trash while it is unchanged. Both are greyed out where you cannot write. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> makes a new folder; New file has no key until you set <a href="#cfg-keys"><code>keys.new_file</code></a>. <a href="#cfg-terminal-menu"><code>terminal.menu</code></a> hides Open in terminal in both menus.</p>
     <h3 id="filtering">Filtering by name</h3>
     <p>Set <a href="#cfg-view-typing"><code>view.typing</code></a> to <code>"filter"</code>, or pick Filter in Preferences under View, and typing in a folder shows only the names that contain what you typed, anywhere in the name: <code>png</code> leaves the pictures, <code>2024</code> the files from that year. The first match is selected, the status bar shows how many are left, and new files that match appear as they arrive.</p>
     <p><kbd>Backspace</kbd> takes back a letter, and goes to the parent folder once nothing is typed. <kbd>Esc</kbd> shows everything again and keeps the selected file selected. <kbd>Space</kbd> previews the selected item; right after a letter it joins what you typed only when a name has a space there, so <code>summer trip</code> still works. Opening another folder starts it unfiltered. I, ı, İ and i match each other here too.</p>
@@ -328,7 +343,7 @@ raf quit</pre></div></div>
     <figure class="figure"><img src="../docs/screenshots/grid.png" width="1280" height="800" alt="Raf in the grid view" loading="lazy"><figcaption><b>Grid view</b>Large icons, names wrap under them.</figcaption></figure>
     <p>Switch with <kbd>Ctrl</kbd> <kbd>1</kbd> and <kbd>Ctrl</kbd> <kbd>2</kbd>, or the buttons in the toolbar. Raf remembers the view and the sorting you choose in each folder, also after a restart; other folders open in <a href="#cfg-view-default"><code>view.default</code></a>. Turn this off with <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a>.</p>
     <h3 id="views-sort">Sorting</h3>
-    <p>Click a column header in the list view to sort by it; click again to reverse. Names sort naturally, so <code>Report 2</code> comes before <code>report 10</code>. Folders come first unless <a href="#cfg-view-folders_first"><code>view.folders_first</code></a> is off. The starting order is <a href="#cfg-sort-by"><code>sort.by</code></a> and <a href="#cfg-sort-order"><code>sort.order</code></a>.</p>
+    <p>Click a column header in the list view to sort by it; click again to reverse. Names sort naturally, so <code>Report 2</code> comes before <code>report 10</code>. Folders come first unless <a href="#cfg-view-folders_first"><code>view.folders_first</code></a> is off. A sorting you choose stays with that folder, also after a restart; other folders start in <a href="#cfg-sort-by"><code>sort.by</code></a> and <a href="#cfg-sort-order"><code>sort.order</code></a>. It holds for that folder only, not for the folders inside it, and a view or sorting chosen while a search is open is not remembered. Raf keeps these choices in <code>~/.local/state/raf/folders</code>, for the last 1000 folders you changed.</p>
     <h3 id="views-hidden">Hidden files</h3>
     <p><kbd>Ctrl</kbd> <kbd>H</kbd> shows or hides names that start with a dot. To show them by default, set <a href="#cfg-view-show_hidden"><code>view.show_hidden</code></a>.</p>
     <h3 id="views-thumbnails">Thumbnails</h3>
@@ -340,7 +355,7 @@ raf quit</pre></div></div>
 
   <section id="tabs" data-related="views shortcuts first-window">
     <h2>Tabs and navigation</h2>
-    <p class="sub">A window holds any number of tabs. Each tab has its own folder, history, view and selection.</p>
+    <p class="sub">A window holds any number of tabs. Each tab has its own folder, history and selection; the view and sorting belong to the folder.</p>
     <h3 id="tabs-keys">Tabs</h3>
     <div class="card"><table>
       <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd> / <kbd>Ctrl</kbd> <kbd>W</kbd></td><td>new tab, close tab</td></tr>
@@ -396,7 +411,8 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
     <h2>Preferences</h2>
     <p class="sub">Every setting in one window. <kbd>Ctrl</kbd> <kbd>,</kbd> or the gear button opens it.</p>
     <p>The pages are View, Sidebar, Appearance, Colours, Shortcuts, Advanced and Config. A change is written to <code>~/.config/raf/config.toml</code> the moment you make it, through the same path as <a href="#config-edit"><code>raf config set</code></a>: your comments and layout stay, and only that key changes. Every open window picks it up at once.</p>
-    <p>Colours starts with the <a href="#theme-palettes">palettes</a>: System first, previewed with the desktop's colours, then the built-in ones and your own, each with a small preview of its dark and light colours; a click picks one. <b>Open folder</b> opens <code>~/.config/raf/palettes</code>, where a palette file you save shows up at once. The colours below the palettes change single tokens on top of it.</p>
+    <p>View has <b>Remember each folder's view</b>, the switch for <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a>.</p>
+    <p>Colours starts with the <a href="#theme-palettes">palettes</a>: System first, previewed with the desktop's colours, then the built-in ones and your own, each with a small preview of its dark and light colours; a click picks one. <b>Open folder</b> opens <code>~/.config/raf/palettes</code>, where a palette file you save shows up at once. The colours below the palettes change single tokens on top of it. On Wayland, the Window group has <b>Blur</b> and, while it is on, <b>Blur behind</b> with Files, Sidebar and Top bar; see <a href="#theme-blur">Blur</a>. Clicking a colour opens a picker with an <b>Opacity</b> slider, which makes that colour see-through.</p>
     <p>The file stays the only source of truth. Edit it by hand while the window is open and the window follows. A setting you have changed shows an undo arrow; it removes the key from the file so the default applies again, the same as <code>raf config unset</code>.</p>
     <h3 id="preferences-config">Editing the file in the window</h3>
     <p>The Config page shows config.toml as text, so you don't need nano or vim. Problems are listed under it as you type, the same ones <code>raf config check</code> reports. <b>Save</b> (<kbd>Ctrl</kbd> <kbd>S</kbd>) is off while there is an error. When there is none it asks whether to apply the file: <b>Yes</b> writes it and restarts Raf, which opens your folders again; <b>No</b> writes nothing and leaves you editing, and the next save asks again.</p>
@@ -522,12 +538,21 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
       <tr><td><code>raf ping</code></td><td>check whether the service runs; exits 1 when it does not</td></tr>
       <tr><td><code>raf quit</code></td><td>stop the service and wait until it has stopped</td></tr>
       <tr><td><code>raf service enable</code></td><td>start the service with your session (also <code>disable</code>, <code>status</code>); see <a href="#service">Start with your session</a></td></tr>
-      <tr><td><code>raf update</code></td><td>install the latest release, or print the command that does for a package; <code>--check</code> only says whether one is out, <code>--yes</code> does not ask. See <a href="#updates">Updates</a></td></tr>
+      <tr><td><code>raf update</code></td><td>install the latest release, or print the command that does for a package; <code>--check</code> only says whether one is out, <code>--yes</code> (<code>-y</code>) does not ask, and is needed without a terminal. See <a href="#updates">Updates</a></td></tr>
       <tr><td><code>raf --version</code></td><td>print the version</td></tr>
     </table></div>
-    <h3 id="updates">Updates</h3>
-    <p><code>raf update</code> replaces Raf itself when it came from a release archive unpacked into a folder of yours, after checking the download against its <code>.sha256</code> file, and pulls and builds again a checkout it was built in. Then it restarts the running service, with its windows. A <code>.deb</code>, <code>.rpm</code>, Arch package or Nix install stays with its package manager: <code>raf update</code> prints the command to run instead. With <a href="#cfg-update-check"><code>update.check</code></a> on, the service looks for a new release once a day and shows a notification; it is off by default, so Raf never goes online on its own.</p>
     <p class="note">A folder named like a command, such as <code>daemon</code>, opens with <code>raf ./daemon</code>. The old flags <code>--gapplication-service</code> and <code>--quit</code> still work.</p>
+    <h3 id="updates">Updates</h3>
+    <p><code>raf update</code> installs the latest release where Raf owns the program, and asks first; <code>--yes</code> skips the question, and is needed when no terminal is attached. <code>--check</code> only says whether a release is out and what <code>raf update</code> would do. What it does depends on where <code>raf</code> came from:</p>
+    <div class="card"><table>
+      <tr><th>Raf came from</th><th><code>raf update</code></th></tr>
+      <tr><td>a <a href="#install">release archive</a> unpacked into a folder you can write, such as <code>~/.local/bin</code></td><td>downloads the new archive, checks it against its <code>.sha256</code> file and puts the new <code>raf</code> in place of the old one</td></tr>
+      <tr><td>a build run from its checkout, as <code>target/release/raf</code> or another profile's folder</td><td>runs <code>git pull --ff-only</code> and <code>cargo build --locked</code> with the same profile</td></tr>
+      <tr><td>a build you copied out of the checkout, such as into <code>~/.local/bin</code></td><td>leaves it alone, and tells you to pull and build again in your checkout</td></tr>
+      <tr><td>a <code>.deb</code>, <code>.rpm</code>, Arch package or Nix</td><td>prints the command for that package manager</td></tr>
+      <tr><td>a release archive in a folder you cannot write</td><td>prints where to download the new one</td></tr>
+    </table></div>
+    <p>Then it restarts the running service, with its windows. Release builds carry a stamp, and only a <code>raf</code> with that stamp is replaced, so a build of your own stays yours. Raf never replaces a file a package manager installed. Looking for a release and downloading it need <code>curl</code>. With <a href="#cfg-update-check"><code>update.check</code></a> on, or <b>Look for new releases</b> in Preferences under Advanced, the service looks once a day and shows a notification, once for each new release; it is off by default, so Raf never looks on its own.</p>
     <h3 id="cmd-log">The log</h3>
     <div class="card cmds"><table>
       <tr><td><code>raf log</code></td><td>show the last 50 lines the service logged (<code>-n N</code> for another number)</td></tr>
@@ -636,8 +661,8 @@ accent = "#88c0c8"</pre></div>
     </div>
     <div class="cfg-group" id="cfg-view">
       <div class="cfg-head"><h3>View</h3><span><code>[view]</code></span></div>
-      <div class="setting" id="cfg-view-default"><div class="k"><code>view.default</code><span class="def">default <code>"list"</code></span><span class="vals"><code>"list"</code> <code>"grid"</code></span></div><div class="d"><p>The view new tabs start in. With <code>view.remember_folders</code> on, also the view of every folder without a remembered one.</p></div></div>
-      <div class="setting" id="cfg-view-remember_folders"><div class="k"><code>view.remember_folders</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Open each folder with the view and sorting last chosen in it; the others follow <code>view.default</code>, <code>sort.by</code> and <code>sort.order</code>. The choices are kept in <code>~/.local/state/raf/folders</code>. When off, nothing is saved, that file is deleted, and a tab keeps its view and sorting from folder to folder.</p></div></div>
+      <div class="setting" id="cfg-view-default"><div class="k"><code>view.default</code><span class="def">default <code>"list"</code></span><span class="vals"><code>"list"</code> <code>"grid"</code></span></div><div class="d"><p>The view of every folder you have not chosen one for. With <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a> off, the view new tabs start in.</p></div></div>
+      <div class="setting" id="cfg-view-remember_folders"><div class="k"><code>view.remember_folders</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Open each folder with the view and sorting last chosen in it; the others follow <code>view.default</code>, <code>sort.by</code> and <code>sort.order</code>. The choices are kept in <code>~/.local/state/raf/folders</code>. When off, nothing is saved, that file is deleted, and a tab keeps its view and sorting from folder to folder. See <a href="#views-sort">Sorting</a>. Also in Preferences under View.</p></div></div>
       <div class="setting" id="cfg-view-typing"><div class="k"><code>view.typing</code><span class="def">default <code>"select"</code></span><span class="vals"><code>"select"</code> <code>"filter"</code></span></div><div class="d"><p>What typing in a folder does. <code>select</code> jumps to the first name that starts with what you typed; <code>filter</code> shows only the names that contain it. See <a href="#filtering">Filtering by name</a>.</p></div></div>
       <div class="setting" id="cfg-view-show_hidden"><div class="k"><code>view.show_hidden</code><span class="def">default <code>false</code></span><span class="vals">boolean</span></div><div class="d"><p>Show names that start with a dot.</p></div></div>
       <div class="setting" id="cfg-view-folders_first"><div class="k"><code>view.folders_first</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>List folders before files.</p></div></div>
@@ -648,8 +673,8 @@ accent = "#88c0c8"</pre></div>
     </div>
     <div class="cfg-group" id="cfg-sort">
       <div class="cfg-head"><h3>Sort</h3><span><code>[sort]</code></span></div>
-      <div class="setting" id="cfg-sort-by"><div class="k"><code>sort.by</code><span class="def">default <code>"name"</code></span><span class="vals"><code>"name"</code> <code>"size"</code> <code>"modified"</code> <code>"type"</code></span></div><div class="d"><p>The column folders are sorted by when they open.</p></div></div>
-      <div class="setting" id="cfg-sort-order"><div class="k"><code>sort.order</code><span class="def">default <code>"ascending"</code></span><span class="vals"><code>"ascending"</code> <code>"descending"</code></span></div><div class="d"><p>The direction of the sort.</p></div></div>
+      <div class="setting" id="cfg-sort-by"><div class="k"><code>sort.by</code><span class="def">default <code>"name"</code></span><span class="vals"><code>"name"</code> <code>"size"</code> <code>"modified"</code> <code>"type"</code></span></div><div class="d"><p>The column folders are sorted by when they open. With <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a> on, only folders without a remembered sorting.</p></div></div>
+      <div class="setting" id="cfg-sort-order"><div class="k"><code>sort.order</code><span class="def">default <code>"ascending"</code></span><span class="vals"><code>"ascending"</code> <code>"descending"</code></span></div><div class="d"><p>The direction of the sort. With <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a> on, only for folders without a remembered sorting.</p></div></div>
       <div class="setting" id="cfg-sort-keep_scroll"><div class="k"><code>sort.keep_scroll</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Keep the scroll position when a click on a column header sorts the list. When off, the list is sorted without holding its place. Also in Preferences under View.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-cache">
@@ -696,7 +721,7 @@ accent = "#88c0c8"</pre></div>
     </div>
     <div class="cfg-group" id="cfg-update">
       <div class="cfg-head"><h3>Update</h3><span><code>[update]</code></span></div>
-      <div class="setting" id="cfg-update-check"><div class="k"><code>update.check</code><span class="def">default <code>false</code></span><span class="vals">boolean</span></div><div class="d"><p>Look for a new release a little after the service starts and then once a day, and show a notification once for each new one. Raf only asks GitHub where its latest release is. <code>raf update</code> installs it either way; see <a href="#updates">Updates</a>. Also in Preferences under Advanced.</p></div></div>
+      <div class="setting" id="cfg-update-check"><div class="k"><code>update.check</code><span class="def">default <code>false</code></span><span class="vals">boolean</span></div><div class="d"><p>Look for a new release a little after the service starts and then once a day, and show a notification once for each new one. Raf only asks GitHub where its latest release is. The notification says to run <code>raf update</code> in a terminal to install it; <code>raf update</code> works either way, see <a href="#updates">Updates</a>. Turning it off deletes <code>~/.local/state/raf/update</code>, where Raf notes when it last looked. Also in Preferences under Advanced.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-sidebar">
       <div class="cfg-head"><h3>Sidebar</h3><span><code>[sidebar]</code></span></div>
@@ -785,7 +810,7 @@ config.toml: line 9: error: view.default = "tree" is not one of "list" or "grid"
 
   <section id="theme" data-related="config nix">
     <h2 id="cfg-theme">Theme</h2>
-    <p class="sub">Change Raf's colours, font, corners and row spacing, for both appearances or for light and dark separately.</p>
+    <p class="sub">Change Raf's colours, font, corners and row spacing, for both appearances or for light and dark separately, and blur what is behind the window.</p>
     <figure class="figure"><img src="../docs/screenshots/list-light.png" width="1280" height="800" alt="Raf with the light colours" loading="lazy"><figcaption><b>Light and dark</b>Follows your desktop, or pin one with <code>appearance</code>.</figcaption></figure>
     <h3 id="theme-how">How a theme is written</h3>
     <div class="cols">
@@ -827,6 +852,16 @@ raf palette check</pre></div></div>
     <div class="card"><table class="tokens" id="tokens">
       <tr><th>Key</th><th>Used for</th><th>Dark</th><th>Light</th></tr>
     </table></div>
+    <h3 id="theme-blur">Blur</h3>
+    <p>On Wayland, Raf can ask the desktop to blur what is behind its window. Turn it on with <a href="#cfg-theme-blur"><code>blur</code></a> in <code>[theme]</code>, or <b>Blur</b> in <a href="#preferences">Preferences</a> under Colours; the desktop sets the strength. Pick the parts that blur with <a href="#cfg-theme-blur_areas"><code>blur_areas</code></a>, or the Files, Sidebar and Top bar buttons under <b>Blur behind</b>: any of <code>"files"</code>, <code>"sidebar"</code> and <code>"top_bar"</code>, all three by default.</p>
+    <p>A part shows the blur only once its colour is less than fully opaque: <code>ground</code> for the files, <code>panel</code> for the sidebar and the top bar. In Preferences, the colour picker has an <b>Opacity</b> slider for that; in the file, give the colour an alpha, such as <code>"#0e0e10b3"</code> for about 70%. While the blur is on, the status bar and the picker bar are painted with <code>ground</code>. The preview and other windows without a sidebar follow <code>"files"</code>. Where the desktop cannot blur, on X11 or a compositor without blur support, the window keeps its usual colours.</p>
+    <div class="card"><div class="code"><pre>[theme]
+blur = true
+blur_areas = ["sidebar", "top_bar"]
+
+[theme.dark]
+panel = "#0e0e10b3"</pre></div></div>
+    <p>Before 0.4.0, <code>blur_areas</code> took one name and <code>blur_opacity</code> set how opaque the blurred areas stayed. The old names are still read, with a warning: <code>"colours"</code> means all three, <code>"content"</code> means <code>["files"]</code>, <code>"both"</code> means <code>["files", "sidebar"]</code> and <code>"sidebar"</code> means <code>["sidebar"]</code>. <code>blur_opacity</code> is no longer read: give <code>ground</code> or <code>panel</code> an alpha instead.</p>
     <h3 id="theme-css">Your own CSS</h3>
     <p><code>~/.config/raf/style.css</code> is loaded after the theme. Every token is a CSS variable, <code>--raf-ground</code>, <code>--raf-select-raised</code> and so on, plus <code>--raf-radius</code>, <code>--raf-row-spacing</code>, <code>--raf-list-icon-size</code> and <code>--raf-grid-icon-size</code>.</p>
     <div class="card"><div class="code"><pre>.raf-statusbar { font-weight: bold; }
@@ -848,10 +883,10 @@ columnview.raf-list &gt; listview &gt; row:selected { background-color: var(--ra
         <p>With the default renderer the service stays near 60 to 70 MB plus the folders in its cache. If it uses 200 MB or more, a GPU renderer is on: check <a href="#cfg-service-renderer"><code>service.renderer</code></a> and <code>GSK_RENDERER</code> in the service's environment; see <a href="#service-memory">Memory</a>. To keep fewer folders, lower <a href="#cfg-cache-max_folders"><code>cache.max_folders</code></a>.</p>
       </div></details>
       <details open class="qa" id="q-new"><summary>I updated Raf and nothing changed<svg><use href="#i-chev"/></svg></summary><div class="detail">
-        <p>The old service is still running. Run <code>raf quit</code>, or <code>systemctl --user restart raf.service</code>.</p>
+        <p>The old service is still running. <code>raf update</code> restarts it for you; after an update through a package manager, run <code>raf quit</code>, or <code>systemctl --user restart raf.service</code>.</p>
       </div></details>
       <details open class="qa" id="q-copy"><summary>How do I copy or delete files?<svg><use href="#i-chev"/></svg></summary><div class="detail">
-        <p>Copy, move, link and trash by <a href="#drag">drag and drop</a>, with <kbd>Ctrl</kbd> <kbd>Z</kbd> to undo. Rename, delete and copy and paste come next; see the <a href="#changelog">Changelog</a>.</p>
+        <p>By <a href="#drag">drag and drop</a>, <a href="#context-menu">the right-click menu</a> or the keyboard: <kbd>Ctrl</kbd> <kbd>C</kbd>, <kbd>Ctrl</kbd> <kbd>X</kbd> and <kbd>Ctrl</kbd> <kbd>V</kbd> copy, cut and paste, <kbd>F2</kbd> renames, <kbd>Delete</kbd> moves to the trash and <kbd>Shift</kbd> <kbd>Delete</kbd> deletes. <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes.</p>
       </div></details>
     </div>
   </section>
@@ -1302,8 +1337,8 @@ raf config set language de</pre></div></div>
     ["text", "text", "#e6e7ea", "#1c1d21"],
     ["bright", "text of selected entries and the active tab", "#f7f8f8", "#0a0a0c"],
     ["dim", "sizes, types, dates, the status bar", "#8a8f98", "#6b7079"],
-    ["ground", "background of the file list", "#0a0a0c", "#f7f7f8"],
-    ["panel", "toolbar, tab bar, column headers, status bar", "#0e0e10", "#eeeef0"],
+    ["ground", "background of the file list; while blur is on, also the status bar", "#0a0a0c", "#f7f7f8"],
+    ["panel", "toolbar, tab bar, sidebar, column headers, status bar", "#0e0e10", "#eeeef0"],
     ["raised", "location field, tooltips", "#151618", "#ffffff"],
     ["hover", "background under the pointer", "#161618", "#ebebee"],
     ["select", "selected entries", "#1b1b1d", "#e2e3e7"],
@@ -1318,8 +1353,8 @@ raf config set language de</pre></div></div>
     ["radius", "corner radius in pixels, 0 to 24; the default follows view.density", "8, compact 4"],
     ["row_spacing", "space above and below each list row, in pixels, 0 to 24; the default follows view.density", "6, compact 2"],
     ["icon_theme", "icon theme of Raf's windows: the folder name of an installed icon theme; \"system\" follows the desktop", '"system"'],
-    ["blur", "ask the Wayland compositor to blur the background behind transparent colours. The desktop controls the strength. The switch is hidden on X11", "false"],
-    ["blur_areas", "parts of the window that blur what is behind them: any of <code>\"files\"</code>, <code>\"sidebar\"</code> and <code>\"top_bar\"</code>. A part shows the blur once its colour is less than fully opaque: <code>ground</code> for the files, <code>panel</code> for the other two", '["files", "sidebar", "top_bar"]'],
+    ["blur", "ask the Wayland compositor to blur what is behind the window; the desktop controls the strength. Hidden on X11, and off where the compositor cannot blur. See <a href=\"#theme-blur\">Blur</a>", "false"],
+    ["blur_areas", "parts of the window that blur while <code>blur</code> is on: any of <code>\"files\"</code>, <code>\"sidebar\"</code> and <code>\"top_bar\"</code>. A part shows the blur once its colour is less than fully opaque: <code>ground</code> for the files, <code>panel</code> for the other two. The old single names are still read, with a warning. See <a href=\"#theme-blur\">Blur</a>", '["files", "sidebar", "top_bar"]'],
   ];
   document.getElementById("tokens").insertAdjacentHTML("beforeend", tokens.map(([k, d, dark, light]) =>
     `<tr id="cfg-theme-${k}"><td><code>${k}</code></td><td>${d}</td><td>${swatch(dark)}</td><td>${swatch(light)}</td></tr>`).join(""));
