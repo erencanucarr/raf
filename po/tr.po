@@ -1092,7 +1092,6 @@ msgstr "Çöpe taşı"
 msgid "Rename"
 msgstr "Yeniden adlandır"
 
-
 msgid "Renaming {done} of {total}"
 msgstr "Yeniden adlandırılıyor: {done} / {total}"
 
@@ -1541,21 +1540,17 @@ msgid "Blur behind"
 msgstr "Bulanıklık yeri"
 
 #: src/ui/preferences.rs
-msgid "Opacity of blurred areas"
-msgstr "Bulanık alanların opaklığı"
+msgid "Opacity"
+msgstr "Opaklık"
 
 #: src/config/settings.rs
-msgid "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on."
-msgstr "Bulanıklığın görüneceği yer: \"colours\" önceden olduğu gibi yalnızca renklerin saydam olduğu yerlerde; \"content\" dosyaların arkasında; \"sidebar\" kenar çubuğunun arkasında; \"both\" ikisinin de arkasında. Yalnızca bulanıklık açıkken."
+msgid "Parts of the window that blur what is behind them. A part shows the blur once its colour is less than fully opaque: Ground for the files, Panel for the sidebar and the top bar."
+msgstr "Arkasını bulanıklaştıran pencere bölümleri. Bir bölümde bulanıklık, renginin opaklığı %100'ün altındayken görünür: dosyalar için Zemin, kenar çubuğu ve üst çubuk için Panel."
 
 #: src/config/settings.rs
-msgid "Content"
-msgstr "İçerik"
+msgid "Files"
+msgstr "Dosyalar"
 
 #: src/config/settings.rs
-msgid "Both"
-msgstr "İkisi"
-
-#: src/config/settings.rs
-msgid "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through."
-msgstr "Bulanık alanların yüzde kaç opak kalacağı. Düşük değer bulanıklığı daha çok gösterir."
+msgid "Top bar"
+msgstr "Üst çubuk"

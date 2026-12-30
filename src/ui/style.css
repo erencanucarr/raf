@@ -623,6 +623,11 @@ list.raf-sidebar-list > row.current image {
   color: var(--raf-bright);
 }
 
+.raf-segmented.several > button:checked {
+  background-color: color-mix(in srgb, var(--raf-accent) 22%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--raf-accent) 60%, transparent);
+}
+
 .raf-segmented > button:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--raf-accent) 72%, transparent);
   outline-offset: -1px;
@@ -1366,6 +1371,56 @@ window.raf-colour-dialog,
 window.raf-mount-dialog {
   background-color: var(--raf-panel);
   color: var(--raf-text);
+}
+
+.raf-opacity {
+  margin: 14px 0 12px 0;
+}
+
+.raf-opacity.below {
+  margin: 0 12px 12px 12px;
+}
+
+.raf-opacity scale {
+  padding: 4px 8px;
+}
+
+.raf-opacity scale > trough {
+  background-color: var(--raf-edge);
+  border: none;
+  border-radius: 999px;
+  box-shadow: none;
+  outline: none;
+  min-height: 4px;
+}
+
+.raf-opacity scale > trough > highlight {
+  background-color: var(--raf-accent);
+  background-image: none;
+  border: none;
+  border-radius: 999px;
+  min-height: 4px;
+}
+
+.raf-opacity scale > trough > slider {
+  background-color: var(--raf-bright);
+  background-image: none;
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  min-width: 16px;
+  min-height: 16px;
+  margin: -6px;
+}
+
+.raf-opacity scale > value {
+  color: var(--raf-dim);
+  min-width: 44px;
+}
+
+.raf-opacity scale:focus-visible > trough {
+  outline: 2px solid color-mix(in srgb, var(--raf-accent) 72%, transparent);
+  outline-offset: 6px;
 }
 
 window.raf-colour-dialog headerbar,

@@ -686,7 +686,7 @@ msgstr ""
 msgid "Motion"
 msgstr ""
 
-#: src/ui/preferences.rs src/config/settings.rs
+#: src/ui/preferences.rs
 msgid "Colours"
 msgstr ""
 
@@ -791,10 +791,6 @@ msgid "Blur behind"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
-msgid "Opacity of blurred areas"
-msgstr ""
-
-#: src/ui/preferences.rs src/config/settings.rs
 msgid "Cached folders"
 msgstr ""
 
@@ -861,6 +857,10 @@ msgstr ""
 #: src/ui/preferences.rs
 #, python-brace-format
 msgid "Tab {number}"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Opacity"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
@@ -1768,19 +1768,15 @@ msgid "Blur what is behind the window where its colours are transparent. The des
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Where the blur shows: \"colours\" only where your colours are transparent, as before; \"content\" behind the files; \"sidebar\" behind the sidebar; \"both\" behind both. Only while blur is on."
+msgid "Parts of the window that blur what is behind them. A part shows the blur once its colour is less than fully opaque: Ground for the files, Panel for the sidebar and the top bar."
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Content"
+msgid "Files"
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Both"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "How opaque the blurred areas stay, in percent. Lower lets more of the blur show through."
+msgid "Top bar"
 msgstr ""
 
 #: src/config/settings.rs

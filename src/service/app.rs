@@ -262,10 +262,10 @@ impl Service {
         } else {
             config.theme.css(dark)
         };
-        crate::ui::blur::set_enabled(config.theme.blur);
+        crate::ui::blur::set_areas(config.theme.blurred());
         styles.set_density(config.view.density);
         styles.set_tokens(&format!("{css}{}", config.view.css()));
-        styles.set_blur(&config.theme.blur_css());
+        styles.set_blur(config.theme.blur_css());
     }
 
     fn read_desktop_colours(&self, settings: &gtk::Settings) -> Option<Found> {
