@@ -265,8 +265,11 @@ impl Theme {
         }
     }
 
-    pub fn blur_css(&self) -> &'static str {
-        if self.blur { PARTED } else { "" }
+    /// Styles that let each part paint its own colour, so the blur behind
+    /// the window shows through. Empty where the desktop cannot blur, so the
+    /// window keeps its usual colours there.
+    pub fn blur_css(&self, supported: bool) -> &'static str {
+        if self.blur && supported { PARTED } else { "" }
     }
 }
 
@@ -355,16 +358,26 @@ mod tests {
     }
 
     #[test]
+    fn the_window_keeps_its_colours_where_blur_cannot_show() {
+        let on = Theme {
+            blur: true,
+            ..Theme::default()
+        };
+        assert!(on.blur_css(false).is_empty());
+        assert!(!on.blur_css(true).is_empty());
+    }
+
+    #[test]
     fn the_window_paints_no_colour_behind_its_parts_while_blur_is_on() {
         let off = Theme::default();
-        assert!(off.blur_css().is_empty());
+        assert!(off.blur_css(true).is_empty());
         assert_eq!(off.blurred(), BlurAreas::NONE);
         let on = Theme {
             blur: true,
             blur_areas: BlurAreas::from_names(&["sidebar".to_string()]),
             ..Theme::default()
         };
-        assert!(on.blur_css().contains("background-color: transparent;"));
+        assert!(on.blur_css(true).contains("background-color: transparent;"));
         assert_eq!(
             on.blurred(),
             BlurAreas {

@@ -54,10 +54,13 @@ pub const DENSITIES: &[&str] = &["modern", "compact"];
 pub const TYPING_MODES: &[&str] = &["select", "filter"];
 pub const TITLEBARS: &[&str] = &["system", "toolbar", "raf"];
 pub const BLUR_AREAS: &[&str] = &["files", "sidebar", "top_bar"];
+/// Single names theme.blur_areas took before it became a list, and the
+/// areas each one means now.
 const OLD_BLUR_AREAS: &[(&str, &[&str])] = &[
     ("colours", BLUR_AREAS),
     ("content", &["files"]),
     ("both", &["files", "sidebar"]),
+    ("sidebar", &["sidebar"]),
 ];
 pub const MODERN: &str = "modern";
 pub const COMPACT: &str = "compact";
@@ -665,6 +668,9 @@ impl Setting {
                 Ok((Value::List(order), None))
             }
             (Kind::Several(names), Raw::Text(value)) => {
+                // A single name is read as a list of one. theme.blur_areas is
+                // the only setting of this kind that used to take one name, so
+                // its old names are translated here, with a note.
                 let old = OLD_BLUR_AREAS.iter().find(|(old, _)| old == value);
                 let Some((_, areas)) = old.filter(|_| self.key == "theme.blur_areas") else {
                     return self.coerce(&Raw::List(vec![Raw::Text(value.clone())]));
@@ -884,11 +890,9 @@ mod tests {
             Ok((list(&["files", "top_bar"]), None))
         );
         assert_eq!(areas.coerce(&Raw::List(Vec::new())), Ok((list(&[]), None)));
-        assert_eq!(
-            areas.coerce(&text("sidebar")),
-            Ok((list(&["sidebar"]), None))
-        );
+        assert_eq!(areas.coerce(&text("files")), Ok((list(&["files"]), None)));
         for (old, now) in [
+            ("sidebar", &["sidebar"][..]),
             ("colours", BLUR_AREAS),
             ("content", &["files"]),
             ("both", &["files", "sidebar"]),

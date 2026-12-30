@@ -1851,7 +1851,9 @@ impl Preferences {
         self.editor.view.set_editable(!managed);
         self.load_editor(false);
 
-        let blur_is_on = checked.values.get("theme.blur") == Some(&Value::Bool(true));
+        let blur_is_on = settings::find("theme.blur")
+            .and_then(|setting| self.shown_value(setting, &checked.values))
+            == Some(Value::Bool(true));
         self.updating.set(true);
         for row in self.rows.borrow().iter() {
             let set_in_file = checked.values.get(&row.setting.key);
