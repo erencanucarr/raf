@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use gtk::gio;
 use gtk::gio::prelude::*;
-use toml_edit::{DocumentMut, value};
+use toml_edit::{DocumentMut, Item, value};
 
 use crate::config::{ViewMode, store};
 use crate::diagnostics::log;
@@ -63,16 +63,21 @@ impl Looks {
         let uri = folder.uri();
         let mut look = folders
             .remove(&uri)
-            .and_then(|look| look.into_value().ok()?.as_inline_table().cloned())
+            .and_then(|look| match look {
+                Item::Table(table) => Some(table.into_inline_table()),
+                look => look.into_value().ok()?.as_inline_table().cloned(),
+            })
             .unwrap_or_default();
         for (key, value) in values {
             look.insert(*key, (*value).into());
         }
         look.fmt();
         folders.insert(&uri, value(look));
-        if folders.len() > MAX_FOLDERS {
-            let oldest = folders.iter().next().map(|(uri, _)| uri.to_string());
-            folders.remove(&oldest.unwrap_or_default());
+        while folders.len() > MAX_FOLDERS {
+            let Some(oldest) = folders.iter().next().map(|(uri, _)| uri.to_string()) else {
+                break;
+            };
+            folders.remove(&oldest);
         }
         if let Err(problem) = store::write(&self.path, &folders.to_string()) {
             log::warn(
@@ -128,6 +133,49 @@ mod tests {
         assert_eq!(looks.view(&at("/1")), None);
         assert_eq!(looks.view(&at("/2")), Some(ViewMode::Grid));
         assert_eq!(looks.view(&at("/new")), Some(ViewMode::Grid));
+    }
+
+    #[test]
+    fn a_file_over_the_limit_is_trimmed_to_it() {
+        let state = tempfile::tempdir().unwrap();
+        let path = state.path().join("folders");
+        let text: String = (0..MAX_FOLDERS + 5)
+            .map(|index| {
+                format!(
+                    "\"{}\" = {{ view = \"grid\" }}\n",
+                    at(&format!("/{index}")).uri()
+                )
+            })
+            .collect();
+        std::fs::write(&path, text).unwrap();
+        let looks = Looks::load(path.clone());
+        looks.set_view(&at("/new"), ViewMode::Grid);
+        assert_eq!(looks.folders.borrow().len(), MAX_FOLDERS);
+        assert_eq!(looks.view(&at("/5")), None);
+        assert_eq!(looks.view(&at("/6")), Some(ViewMode::Grid));
+        assert_eq!(looks.view(&at("/new")), Some(ViewMode::Grid));
+    }
+
+    #[test]
+    fn an_entry_written_as_a_table_keeps_its_other_keys() {
+        let state = tempfile::tempdir().unwrap();
+        let path = state.path().join("folders");
+        let uri = at("/a").uri();
+        std::fs::write(
+            &path,
+            format!(
+                "[\"{uri}\"]\nview = \"grid\"\nsort_by = \"size\"\nsort_order = \"descending\"\n"
+            ),
+        )
+        .unwrap();
+        let looks = Looks::load(path.clone());
+        looks.set_view(&at("/a"), ViewMode::List);
+        let looks = Looks::load(path);
+        assert_eq!(looks.view(&at("/a")), Some(ViewMode::List));
+        assert_eq!(
+            looks.sort(&at("/a")),
+            Some((SortKey::Size, SortOrder::Descending))
+        );
     }
 
     #[test]

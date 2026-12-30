@@ -150,13 +150,13 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "sort.by",
         Kind::Choice(SORT_KEYS),
         Preset::Text("name"),
-        "Column that entries are sorted by.",
+        "Column that entries are sorted by. With view.remember_folders on, the default for every folder without a remembered sorting.",
     ),
     (
         "sort.order",
         Kind::Choice(SORT_ORDERS),
         Preset::Text("ascending"),
-        "Sort direction.",
+        "Sort direction. With view.remember_folders on, the default for every folder without a remembered sorting.",
     ),
     (
         "sort.keep_scroll",

@@ -74,8 +74,8 @@ restart for it.
 | `view.wheel_zoom` | boolean | `true` | <kbd>Ctrl</kbd> and the mouse wheel over a folder change the icon size, saved to `view.list_icon_size` or `view.grid_icon_size` once the wheel stops; off, they do nothing special |
 | `view.list_icon_size` | 12 to 64 | `20`, compact `16` | Pixels; the default follows `view.density` |
 | `view.grid_icon_size` | 24 to 256 | `64`, compact `48` | Pixels; the default follows `view.density` |
-| `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | |
-| `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | |
+| `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | Column that entries are sorted by. With `view.remember_folders` on, the default for every folder without a remembered sorting |
+| `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | Sort direction. With `view.remember_folders` on, the default for every folder without a remembered sorting |
 | `sort.keep_scroll` | boolean | `true` | Keep the scroll position when a click on a column header sorts the list; off, the list is sorted without holding its place |
 | `cache.max_folders` | 1 to 512 | `24` | Folder listings kept in memory |
 | `cache.max_entries` | 1000 to 5000000 | `120000` | Entries kept in memory across those folders |
@@ -252,7 +252,8 @@ message in the status bar when it is not, instead of undoing half:
 With `view.remember_folders` on, the view and the sorting you choose in a folder stay
 with that folder, also after a restart. A folder you never changed opens with
 `view.default`, `sort.by` and `sort.order`; a choice made in a folder wins over them.
-It holds for that folder only, not for the folders inside it.
+It holds for that folder only, not for the folders inside it. A view or a sorting
+chosen while a search is open is not remembered.
 
 Raf keeps the choices in `$XDG_STATE_HOME/raf/folders` (`~/.local/state/raf/folders`
 when `XDG_STATE_HOME` is unset), a TOML file with one line per folder, for the last

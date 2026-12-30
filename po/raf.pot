@@ -1512,11 +1512,11 @@ msgid "Icon size in the grid view, in pixels. Its default depends on the density
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Column that entries are sorted by."
+msgid "Column that entries are sorted by. With view.remember_folders on, the default for every folder without a remembered sorting."
 msgstr ""
 
 #: src/config/settings.rs
-msgid "Sort direction."
+msgid "Sort direction. With view.remember_folders on, the default for every folder without a remembered sorting."
 msgstr ""
 
 #: src/config/settings.rs

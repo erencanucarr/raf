@@ -605,12 +605,12 @@ msgid "Icon size in the grid view, in pixels. Its default depends on the density
 msgstr "Izgara görünümündeki simge boyutu, piksel olarak. Varsayılanı yoğunluğa bağlıdır."
 
 #: src/config/settings.rs
-msgid "Column that entries are sorted by."
-msgstr "Öğelerin sıralandığı sütun."
+msgid "Column that entries are sorted by. With view.remember_folders on, the default for every folder without a remembered sorting."
+msgstr "Öğelerin sıralandığı sütun. view.remember_folders açıkken, sıralaması hatırlanmayan her klasör için varsayılan."
 
 #: src/config/settings.rs
-msgid "Sort direction."
-msgstr "Sıralama yönü."
+msgid "Sort direction. With view.remember_folders on, the default for every folder without a remembered sorting."
+msgstr "Sıralama yönü. view.remember_folders açıkken, sıralaması hatırlanmayan her klasör için varsayılan."
 
 #: src/config/settings.rs
 msgid "Ascending"

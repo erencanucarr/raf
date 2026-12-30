@@ -126,6 +126,12 @@ impl Tab {
         spec: SortSpec,
         show_hidden: bool,
     ) -> Rc<Self> {
+        // Start in the folder's own look, so that only one view is built.
+        let (view_mode, spec) = if runtime.config().view.remember_folders {
+            starting_look(runtime, location)
+        } else {
+            (view_mode, spec)
+        };
         let model = EntryListModel::new(spec, show_hidden);
         let selection = gtk::MultiSelection::new(Some(model.clone()));
         let this: Rc<RefCell<Weak<Tab>>> = Rc::default();
@@ -1439,25 +1445,24 @@ impl Tab {
     }
 
     pub fn choose_view_mode(self: &Rc<Self>, mode: ViewMode) {
+        if mode == self.view_mode() {
+            return;
+        }
         self.set_view_mode(mode);
-        if self.runtime.config().view.remember_folders {
+        if self.remembers_looks() {
             self.runtime.looks.set_view(&self.location(), mode);
         }
     }
 
-    fn starting_look(&self, location: &gio::File) -> (ViewMode, SortSpec) {
-        let config = self.runtime.config();
-        let looks = &self.runtime.looks;
-        let mut spec = config.sort_spec();
-        if let Some((key, order)) = looks.sort(location) {
-            (spec.key, spec.order) = (key, order);
-        }
-        (looks.view(location).unwrap_or(config.view.default), spec)
+    /// Whether a view or sorting chosen now belongs to the folder. Choices
+    /// made while a search is open are about the results, not the folder.
+    fn remembers_looks(&self) -> bool {
+        self.runtime.config().view.remember_folders && !self.is_searching()
     }
 
     fn look_for(&self, location: &gio::File) -> (ViewMode, SortSpec) {
         if self.runtime.config().view.remember_folders {
-            self.starting_look(location)
+            starting_look(&self.runtime, location)
         } else {
             (self.view_mode(), self.sort_spec())
         }
@@ -1523,7 +1528,7 @@ impl Tab {
                 self.clear_filter();
             }
         }
-        let (view_mode, spec) = self.starting_look(&self.location());
+        let (view_mode, spec) = starting_look(&self.runtime, &self.location());
         if previous.view.default != current.view.default {
             self.set_view_mode(view_mode);
         }
@@ -1547,7 +1552,7 @@ impl Tab {
         if spec != self.model.sort_spec() {
             self.reconfigure(spec, self.model.show_hidden());
             self.request_focus();
-            if self.runtime.config().view.remember_folders {
+            if self.remembers_looks() {
                 self.runtime.looks.set_sort(&self.location(), key, order);
             }
             if !self.runtime.config().sort.keep_scroll {
@@ -2293,6 +2298,18 @@ impl Drop for Tab {
         }
         self.unsubscribe();
     }
+}
+
+/// The view and sorting a folder opens with: its remembered ones, or the
+/// configured defaults.
+fn starting_look(runtime: &Runtime, location: &gio::File) -> (ViewMode, SortSpec) {
+    let config = runtime.config();
+    let looks = &runtime.looks;
+    let mut spec = config.sort_spec();
+    if let Some((key, order)) = looks.sort(location) {
+        (spec.key, spec.order) = (key, order);
+    }
+    (looks.view(location).unwrap_or(config.view.default), spec)
 }
 
 fn zoomed_icon_size(view_mode: ViewMode, size: i32, steps: i32) -> (&'static str, i32) {
