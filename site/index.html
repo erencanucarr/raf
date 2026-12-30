@@ -574,6 +574,7 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
         <tr><td><kbd>Alt</kbd> <kbd>Home</kbd></td><td>home folder</td></tr>
         <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>undo the last file operation</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Z</kbd></td><td>history of file operations</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd></td><td>new folder</td></tr>
         <tr><td><kbd>F5</kbd></td><td>reload</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>edit the location</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>H</kbd></td><td>show or hide hidden files</td></tr>
@@ -723,7 +724,7 @@ accent = "#88c0c8"</pre></div>
       <p>Each action takes one key or a list of keys; <code>""</code> or <code>[]</code> leaves it without a shortcut, and so does the clear button next to it in Preferences under Shortcuts. Write modifiers in angle brackets before the key name: <code>"&lt;Control&gt;t"</code>, <code>"&lt;Control&gt;&lt;Shift&gt;Tab"</code>, <code>"&lt;Alt&gt;Left"</code>, <code>"F5"</code>. A key without Control, Alt or Super must be a function key, <code>Delete</code> or <code>space</code>, because plain letters jump to a name.</p>
       <div class="card"><div class="code"><pre>[keys]
 reload = "F5"
-new_tab = ["&lt;Control&gt;t", "&lt;Control&gt;&lt;Shift&gt;n"]
+new_tab = ["&lt;Control&gt;t", "&lt;Control&gt;&lt;Alt&gt;t"]
 toggle_hidden = ""</pre></div></div>
       <div class="card"><table>
         <tr><th>Action</th><th>Default</th></tr>
@@ -743,6 +744,8 @@ toggle_hidden = ""</pre></div></div>
         <tr><td><code>cut</code></td><td><code>&lt;Control&gt;x</code></td></tr>
         <tr><td><code>paste</code></td><td><code>&lt;Control&gt;v</code></td></tr>
         <tr><td><code>rename</code></td><td><code>F2</code></td></tr>
+        <tr><td><code>new_folder</code></td><td><code>&lt;Control&gt;&lt;Shift&gt;n</code></td></tr>
+        <tr><td><code>new_file</code></td><td>none</td></tr>
         <tr><td><code>trash</code></td><td><code>Delete</code></td></tr>
         <tr><td><code>delete</code></td><td><code>&lt;Shift&gt;Delete</code></td></tr>
         <tr><td><code>reload</code></td><td><code>F5</code>, <code>&lt;Control&gt;r</code></td></tr>
@@ -892,7 +895,11 @@ raf config set language de</pre></div></div>
         <div class="card">
           <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
           <div class="body"><ul>
-            <li><code>raf update</code> installs the latest release, or prints the command that does when a package manager installed Raf. Look for new releases in Preferences, or <a href="#cfg-update-check"><code>update.check</code></a>, shows a notification when one is out; it is off by default. See <a href="#updates">Updates</a>.</li>
+            <li>New folder and New file on a right-click in empty space, and <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> for a new folder. The new item gets a free name, is selected and opens for renaming at once. <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the renaming first, then sends the new item to the trash while it is unchanged. Bind a key to New file with <a href="#cfg-keys"><code>keys.new_file</code></a>. Both are greyed out where the folder cannot be written.</li>
+            <li>Copy path in the right-click menu of files and folders copies their paths, one per line, or their addresses on a server.</li>
+            <li>Properties in the right-click menu: name, type, location, size, modified time, permissions and owner of one item, and the total size of a folder or of several items, counted while you watch without holding up the window.</li>
+            <li><code>raf update</code> installs the latest release, or prints the command that does when a package manager installed Raf. <a href="#cfg-update-check"><code>update.check</code></a>, or <b>Look for new releases</b> in Preferences under Advanced, shows a notification when a new release is out; it is off by default. See <a href="#updates">Updates</a>.</li>
+            <li>Fixed a rare crash when folders were opened on several threads at the same moment, as the file picker and the windows can.</li>
           </ul></div>
         </div>
       </li>

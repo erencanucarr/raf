@@ -10,4 +10,5 @@ mod messages;
 mod monitor;
 pub mod search;
 pub mod sorting;
+pub mod usage;
 mod workers;

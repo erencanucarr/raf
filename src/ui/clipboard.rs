@@ -66,18 +66,11 @@ pub fn parse_uri_list(text: &str) -> Vec<gio::File> {
 }
 
 pub fn put(clipboard: &gdk::Clipboard, files: &[gio::File], cut: bool) {
-    let paths: Vec<String> = files
-        .iter()
-        .map(|file| {
-            file.path()
-                .map_or_else(|| file.uri().to_string(), |path| path.display().to_string())
-        })
-        .collect();
     let bytes = |text: String| glib::Bytes::from_owned(text.into_bytes());
     let mut providers = vec![
         gdk::ContentProvider::for_bytes(GNOME, &bytes(gnome_payload(files, cut))),
         gdk::ContentProvider::for_bytes(URI_LIST, &bytes(uri_list(files))),
-        gdk::ContentProvider::for_bytes(PLAIN, &bytes(paths.join("\n"))),
+        gdk::ContentProvider::for_bytes(PLAIN, &bytes(path_text(files))),
     ];
     if cut {
         providers.push(gdk::ContentProvider::for_bytes(
@@ -91,6 +84,22 @@ pub fn put(clipboard: &gdk::Clipboard, files: &[gio::File], cut: bool) {
     {
         hold_while_owned(clipboard);
     }
+}
+
+pub fn path_text(files: &[gio::File]) -> String {
+    files
+        .iter()
+        .map(|file| {
+            file.path()
+                .map_or_else(|| file.uri().to_string(), |path| path.display().to_string())
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn put_text(clipboard: &gdk::Clipboard, text: &str) {
+    clipboard.set_text(text);
+    hold_while_owned(clipboard);
 }
 
 async fn read(clipboard: &gdk::Clipboard, mime: &str) -> Option<String> {
@@ -156,6 +165,15 @@ mod tests {
         let listed = parse_uri_list(&format!("# comment\r\n{}", uri_list(&files)));
         assert_eq!(listed.len(), 2);
         assert!(listed[1].equal(&files[1]));
+    }
+
+    #[test]
+    fn paths_are_local_paths_or_uris_one_per_line() {
+        let files = [
+            gio::File::for_path("/tmp/a b.txt"),
+            gio::File::for_uri("sftp://host/srv/c.txt"),
+        ];
+        assert_eq!(path_text(&files), "/tmp/a b.txt\nsftp://host/srv/c.txt");
     }
 
     #[test]
