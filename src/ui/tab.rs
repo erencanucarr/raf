@@ -1024,7 +1024,6 @@ impl Tab {
             ));
             grid.add_controller(self.key_controller());
             self.grid_scroller.set_child(Some(&grid));
-            views::fit_columns(&grid, &self.grid_scroller);
             grid
         })
     }

@@ -457,23 +457,32 @@ pub fn build_grid_view(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::Gri
     let view = gtk::GridView::new(None::<gtk::MultiSelection>, Some(factory));
     view.add_css_class("raf-grid");
     view.set_enable_rubberband(true);
+    fit_columns(&view);
     view
 }
 
-pub fn fit_columns(grid: &gtk::GridView, scroller: &gtk::ScrolledWindow) {
+fn fit_columns(grid: &gtk::GridView) {
     grid.set_max_columns(1);
-    for adjustment in [scroller.hadjustment(), scroller.vadjustment()] {
-        adjustment.connect_changed(glib::clone!(
-            #[weak]
-            grid,
-            #[weak]
-            scroller,
-            move |_| fit(&grid, scroller.hadjustment().page_size())
-        ));
-    }
+    let layout = Rc::new(Cell::new(None));
+    let connected = Rc::clone(&layout);
+    grid.connect_realize(move |grid| {
+        connected.set(grid.frame_clock().map(|clock| {
+            let handler = clock.connect_layout(glib::clone!(
+                #[weak]
+                grid,
+                move |_| fit(&grid)
+            ));
+            (clock, handler)
+        }));
+    });
+    grid.connect_unrealize(move |_| {
+        if let Some((clock, handler)) = layout.take() {
+            clock.disconnect(handler);
+        }
+    });
 }
 
-fn fit(grid: &gtk::GridView, width: f64) {
+fn fit(grid: &gtk::GridView) {
     let mut child = grid.first_child();
     while let Some(widget) = child.as_ref().filter(|widget| widget.css_name() != "child") {
         child = widget.next_sibling();
@@ -481,10 +490,11 @@ fn fit(grid: &gtk::GridView, width: f64) {
     let widest = child.map_or(0, |widget| {
         widget.measure(gtk::Orientation::Horizontal, -1).0
     });
-    if widest <= 0 || width < 1.0 {
+    let width = grid.width();
+    if widest <= 0 || width <= 0 {
         return;
     }
-    let columns = (width as i32 / widest).clamp(1, MAX_COLUMNS as i32) as u32;
+    let columns = (width / widest).clamp(1, MAX_COLUMNS as i32) as u32;
     if grid.max_columns() != columns {
         grid.set_max_columns(columns);
     }
