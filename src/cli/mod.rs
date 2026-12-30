@@ -2,6 +2,7 @@ mod config;
 mod daemon;
 mod logs;
 mod palette;
+mod update;
 
 use std::ffi::OsString;
 
@@ -28,6 +29,8 @@ Usage:
   raf palette list              list the built-in palettes and your own
   raf palette template [NAME]   print a palette to start your own from
   raf palette check [FILE]      check your palette files and list what is wrong
+  raf update [--yes]            install the latest release, or say how to
+  raf update --check            say whether a newer release is out
   raf --version                 print the version";
 
 pub enum Command {
@@ -62,6 +65,7 @@ pub fn parse(arguments: &[OsString]) -> Command {
         "quit" if rest.is_empty() => Command::Done(finish(daemon::quit())),
         "service" => Command::Done(finish(daemon::service(rest))),
         "log" => Command::Done(finish(logs::run(rest))),
+        "update" => Command::Done(finish(update::run(rest))),
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             Command::Done(SUCCESS)

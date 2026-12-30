@@ -15,6 +15,7 @@ optdepends=(
   'imagemagick: converting images'
   'libheif: converting to and from HEIC and AVIF'
   'poppler: converting PDF pages to images'
+  'curl: raf update and looking for new releases'
   'libreoffice-fresh: converting documents to PDF'
   'gst-plugins-good: previewing videos and sound'
   'gst-libav: previewing more video formats'

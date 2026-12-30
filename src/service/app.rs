@@ -19,7 +19,7 @@ use crate::diagnostics::census;
 use crate::diagnostics::log;
 use crate::diagnostics::timing;
 use crate::folder::folders::FolderCache;
-use crate::locale;
+use crate::locale::{self, fill, tr};
 use crate::service::file_chooser;
 use crate::service::file_manager1;
 use crate::service::launcher;
@@ -27,6 +27,7 @@ use crate::service::reload::{self, Snapshot};
 use crate::service::renderer;
 use crate::service::restart;
 use crate::service::runtime::Runtime;
+use crate::service::update;
 use crate::ui::desktop::Desktop;
 use crate::ui::motion;
 use crate::ui::picker::{Call, Picker};
@@ -35,6 +36,10 @@ use crate::ui::styles::Styles;
 use crate::ui::window::Window;
 
 pub const APPLICATION_ID: &str = "dev.erencan.Raf";
+/// Seconds after start before the first look for a new release, so it never slows a window.
+const RELEASE_FIRST_LOOK: u32 = 30;
+/// Seconds between asking whether a day has passed since the last look.
+const RELEASE_LOOK_EVERY: u32 = 60 * 60;
 const SPARE_WINDOW_DELAY: Duration = Duration::from_millis(300);
 
 type Locations = Vec<(gio::File, Vec<OsString>)>;
@@ -142,6 +147,7 @@ impl Service {
         service.export_file_manager();
         service.serve_pickers(calls);
         service.follow_operations();
+        service.watch_for_releases();
         service.set_staying(service.stays_running());
         log::info(
             "service",
@@ -430,6 +436,13 @@ impl Service {
         if !current.view.remember_folders {
             self.runtime.looks.forget();
         }
+        if previous.update.check != current.update.check {
+            if current.update.check {
+                self.look_for_release();
+            } else {
+                update::forget();
+            }
+        }
         let spare = self.spare.borrow().clone();
         if let Some(spare) = &spare {
             spare
@@ -440,6 +453,85 @@ impl Service {
         for window in windows.iter().chain(&spare) {
             window.apply_config(previous, current);
         }
+    }
+
+    /// While `update.check` is on, looks for a new release a little after start and then
+    /// whenever a day has passed since the last look.
+    fn watch_for_releases(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_seconds_local_once(RELEASE_FIRST_LOOK, move || {
+            if let Some(service) = weak.upgrade() {
+                service.look_for_release();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        glib::timeout_add_seconds_local(RELEASE_LOOK_EVERY, move || {
+            let Some(service) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            service.look_for_release();
+            glib::ControlFlow::Continue
+        });
+    }
+
+    fn look_for_release(self: &Rc<Self>) {
+        if !self.runtime.config().update.check {
+            return;
+        }
+        let mut checked = update::Checked::load();
+        let now = update::now();
+        if !checked.due(now) {
+            return;
+        }
+        checked.at = now;
+        checked.save();
+        let words: Vec<std::ffi::OsString> = update::latest_command()
+            .into_iter()
+            .map(std::ffi::OsString::from)
+            .collect();
+        let words: Vec<&std::ffi::OsStr> = words.iter().map(|word| word.as_os_str()).collect();
+        let flags = gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE;
+        let process = match gio::Subprocess::newv(&words, flags) {
+            Ok(process) => process,
+            Err(error) => {
+                log::warn(
+                    "update",
+                    "cannot look for a new release",
+                    &[("reason", &error.message())],
+                );
+                return;
+            }
+        };
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let found = process
+                .communicate_utf8_future(None)
+                .await
+                .ok()
+                .and_then(|(output, _)| output)
+                .and_then(|output| update::version_in_release_url(&output));
+            let (Some(service), Some(latest)) = (weak.upgrade(), found) else {
+                return;
+            };
+            service.tell_about_release(latest);
+        });
+    }
+
+    /// Shows a notification for a release newer than this one, once for each release.
+    fn tell_about_release(&self, latest: update::Version) {
+        let mut checked = update::Checked::load();
+        if latest <= update::Version::current() || checked.told == Some(latest) {
+            return;
+        }
+        log::info("update", "a new release is out", &[("version", &latest)]);
+        let version = latest.to_string();
+        let notification =
+            gio::Notification::new(&fill(tr("Raf {version} is out"), &[("version", &version)]));
+        notification.set_body(Some(tr("Run raf update in a terminal to install it.")));
+        self.application
+            .send_notification(Some("update"), &notification);
+        checked.told = Some(latest);
+        checked.save();
     }
 
     fn export_file_manager(self: &Rc<Self>) {

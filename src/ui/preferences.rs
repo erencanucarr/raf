@@ -219,7 +219,7 @@ const PAGES: &[PageSpec] = &[
         id: "advanced",
         title: noop("Advanced"),
         icon: "preferences-other-symbolic",
-        summary: noop("Window size, caching, the terminal, network and drawing."),
+        summary: noop("Window size, caching, the terminal, network, drawing and updates."),
         holds: |key| {
             key.starts_with("window.")
                 || key.starts_with("cache.")
@@ -228,6 +228,7 @@ const PAGES: &[PageSpec] = &[
                 || key.starts_with("terminal.")
                 || key.starts_with("network.")
                 || key.starts_with("compress.")
+                || key.starts_with("update.")
         },
         groups: &[
             group(noop("New windows"), &["window.width", "window.height"]),
@@ -247,6 +248,7 @@ const PAGES: &[PageSpec] = &[
             ),
             group(noop("Compress"), &["compress.name_after_folder"]),
             group(noop("Running"), &["service.stay_running"]),
+            group(noop("Updates"), &["update.check"]),
             group(noop("Drawing"), &["service.renderer"]),
         ],
     },
@@ -295,6 +297,7 @@ const TITLES: &[(&str, &str)] = &[
     ("sidebar.drag_to_pin", noop("Pin by dragging")),
     ("network.auto_connect", noop("Connect typed addresses")),
     ("network.own_dialogs", noop("Raf's own sign-in dialogs")),
+    ("update.check", noop("Look for new releases")),
 ];
 
 const ICONS: &[(&str, &str)] = &[

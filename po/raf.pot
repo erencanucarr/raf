@@ -66,6 +66,15 @@ msgstr ""
 msgid "Raf cannot open {scheme}:// addresses."
 msgstr ""
 
+#: src/service/app.rs
+#, python-brace-format
+msgid "Raf {version} is out"
+msgstr ""
+
+#: src/service/app.rs
+msgid "Run raf update in a terminal to install it."
+msgstr ""
+
 #: src/ui/archive.rs src/ui/dnd.rs src/ui/mount_dialog.rs src/ui/preferences.rs
 msgid "Cancel"
 msgstr ""
@@ -743,7 +752,7 @@ msgid "Advanced"
 msgstr ""
 
 #: src/ui/preferences.rs
-msgid "Window size, caching, the terminal, network and drawing."
+msgid "Window size, caching, the terminal, network, drawing and updates."
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -764,6 +773,10 @@ msgstr ""
 
 #: src/ui/preferences.rs
 msgid "Running"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Updates"
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -884,6 +897,10 @@ msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
 msgid "Raf's own sign-in dialogs"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Look for new releases"
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -1706,6 +1723,10 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Keep running after the last window closes, so the next window opens at once. When off, Raf quits once its last window is closed, no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by raf daemon always stays."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Look for a new release once a day and show a notification when one is out. Raf only asks GitHub where its latest release is. raf update installs it either way."
 msgstr ""
 
 #: src/config/settings.rs

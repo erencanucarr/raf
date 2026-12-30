@@ -522,8 +522,11 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
       <tr><td><code>raf ping</code></td><td>check whether the service runs; exits 1 when it does not</td></tr>
       <tr><td><code>raf quit</code></td><td>stop the service and wait until it has stopped</td></tr>
       <tr><td><code>raf service enable</code></td><td>start the service with your session (also <code>disable</code>, <code>status</code>); see <a href="#service">Start with your session</a></td></tr>
+      <tr><td><code>raf update</code></td><td>install the latest release, or print the command that does for a package; <code>--check</code> only says whether one is out, <code>--yes</code> does not ask. See <a href="#updates">Updates</a></td></tr>
       <tr><td><code>raf --version</code></td><td>print the version</td></tr>
     </table></div>
+    <h3 id="updates">Updates</h3>
+    <p><code>raf update</code> replaces Raf itself when it came from a release archive unpacked into a folder of yours, after checking the download against its <code>.sha256</code> file, and pulls and builds again a checkout it was built in. Then it restarts the running service, with its windows. A <code>.deb</code>, <code>.rpm</code>, Arch package or Nix install stays with its package manager: <code>raf update</code> prints the command to run instead. With <a href="#cfg-update-check"><code>update.check</code></a> on, the service looks for a new release once a day and shows a notification; it is off by default, so Raf never goes online on its own.</p>
     <p class="note">A folder named like a command, such as <code>daemon</code>, opens with <code>raf ./daemon</code>. The old flags <code>--gapplication-service</code> and <code>--quit</code> still work.</p>
     <h3 id="cmd-log">The log</h3>
     <div class="card cmds"><table>
@@ -689,6 +692,10 @@ accent = "#88c0c8"</pre></div>
       <div class="cfg-head"><h3>Service</h3><span><code>[service]</code></span></div>
       <div class="setting" id="cfg-service-stay_running"><div class="k"><code>service.stay_running</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Keep Raf running after its last window closes, so the next window opens at once. With <code>false</code>, Raf quits when its last window closes, once no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by <code>raf daemon</code> always stays. See <a href="#service-without">Without the service</a>.</p></div></div>
       <div class="setting" id="cfg-service-renderer"><div class="k"><code>service.renderer</code><span class="def">default <code>"cairo"</code></span><span class="vals"><code>"cairo"</code> <code>"gl"</code> <code>"vulkan"</code> <code>"auto"</code></span></div><div class="d"><p>What GTK draws with. <code>"cairo"</code> draws on the CPU and uses the least memory; <code>"gl"</code> and <code>"vulkan"</code> draw on the GPU; <code>"auto"</code> lets GTK choose. Read when the service starts, so run <code>raf quit</code> after a change. <code>GSK_RENDERER</code> in the environment wins. See <a href="#service-memory">Memory</a>.</p></div></div>
+    </div>
+    <div class="cfg-group" id="cfg-update">
+      <div class="cfg-head"><h3>Update</h3><span><code>[update]</code></span></div>
+      <div class="setting" id="cfg-update-check"><div class="k"><code>update.check</code><span class="def">default <code>false</code></span><span class="vals">boolean</span></div><div class="d"><p>Look for a new release a little after the service starts and then once a day, and show a notification once for each new one. Raf only asks GitHub where its latest release is. <code>raf update</code> installs it either way; see <a href="#updates">Updates</a>. Also in Preferences under Advanced.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-sidebar">
       <div class="cfg-head"><h3>Sidebar</h3><span><code>[sidebar]</code></span></div>
@@ -878,6 +885,15 @@ raf config set language de</pre></div></div>
           <div class="body"><ul>
           <li>Remote mounts.</li>
         </ul></div>
+        </div>
+      </li>
+      <li>
+        <span class="dot"></span>
+        <div class="card">
+          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="body"><ul>
+            <li><code>raf update</code> installs the latest release, or prints the command that does when a package manager installed Raf. Look for new releases in Preferences, or <a href="#cfg-update-check"><code>update.check</code></a>, shows a notification when one is out; it is off by default. See <a href="#updates">Updates</a>.</li>
+          </ul></div>
         </div>
       </li>
       <li>

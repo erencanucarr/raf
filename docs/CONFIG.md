@@ -113,6 +113,7 @@ restart for it.
 | `compress.name_after_folder` | boolean | `true` | Name a new archive of several items after the folder they are in; off, it is called `Archive`. A name typed in the Compress menu wins either way |
 | `service.renderer` | `"cairo"`, `"gl"`, `"vulkan"`, `"auto"` | `"cairo"` | What GTK draws with; see [Renderer](#renderer) |
 | `service.stay_running` | boolean | `true` | Keep running after the last window closes. Off, Raf quits when its last window closes, once no copy or move runs and nothing it copied is on the clipboard. A service started with the session, by D-Bus or by `raf daemon` always stays |
+| `update.check` | boolean | `false` | Look for a new release once a day and show a notification when one is out; see [Updates](#updates) |
 
 ## Terminal
 
@@ -246,6 +247,28 @@ message in the status bar when it is not, instead of undoing half:
   An item that changed since keeps its place, and the step shows Changed since
   instead of Undo.
 - Delete for good cannot be undone and has no Undo button.
+
+## Updates
+
+`raf update` installs the latest release where Raf can do it itself, and otherwise
+prints the command that does:
+
+| Raf came from | `raf update` |
+|---|---|
+| A release archive unpacked into a folder of yours, like `~/.local/bin` | downloads the new archive, checks it against its `.sha256` file, puts the new `raf` in place of the old one and restarts the running service with its windows |
+| A build in a git checkout (`target/release/raf`) | runs `git pull --ff-only` and `cargo build --release --locked` in the checkout, then restarts the service |
+| A `.deb`, `.rpm`, Arch package or Nix | prints the command for that package manager; Raf never replaces a file a package manager installed |
+
+It asks before it changes anything; `--yes` skips the question, and `--check` only says
+whether a newer release is out and what `raf update` would do. Downloads use `curl`.
+The archive's checksum shows that the download is complete, not who made it.
+
+`update.check = true`, or Look for new releases in Preferences under Advanced, makes the
+service look for a new release a little after it starts and then once a day, and show a
+desktop notification once for each new release. It asks GitHub where the latest release
+is and sends nothing else. When it is off, which is the default, Raf never looks on its
+own, and turning it off deletes `$XDG_STATE_HOME/raf/update`, where it notes when it last
+looked.
 
 ## Folder views
 

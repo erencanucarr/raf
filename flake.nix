@@ -14,6 +14,7 @@
         pkgs._7zz
         pkgs.imagemagick
         pkgs.poppler-utils
+        pkgs.curl
       ];
     in
     {

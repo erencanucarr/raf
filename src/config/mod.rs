@@ -203,6 +203,11 @@ pub struct TerminalConfig {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdateConfig {
+    pub check: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NetworkConfig {
     pub auto_connect: bool,
     pub own_dialogs: bool,
@@ -229,6 +234,7 @@ pub struct Config {
     pub terminal: TerminalConfig,
     pub compress: CompressConfig,
     pub network: NetworkConfig,
+    pub update: UpdateConfig,
     pub keys: Vec<KeyBinding>,
     pub theme: Theme,
 }
@@ -389,6 +395,9 @@ impl Config {
             network: NetworkConfig {
                 auto_connect: read.flag("network.auto_connect"),
                 own_dialogs: read.flag("network.own_dialogs"),
+            },
+            update: UpdateConfig {
+                check: read.flag("update.check"),
             },
             keys: keys::ACTIONS
                 .iter()

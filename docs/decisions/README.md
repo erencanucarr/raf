@@ -22,3 +22,4 @@ Short notes on why Raf is built the way it is. One file per decision, numbered i
 | [0016](0016-external-tools.md) | Compress and convert hand the work to command-line tools |
 | [0017](0017-file-picker.md) | The file picker is a Raf window served from its own thread |
 | [0018](0018-folder-looks.md) | The view and sorting of each folder are state, not settings |
+| [0019](0019-updates.md) | Updates leave packages to their package manager |

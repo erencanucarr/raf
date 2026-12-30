@@ -378,6 +378,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         Preset::Bool(true),
         "Keep running after the last window closes, so the next window opens at once. When off, Raf quits once its last window is closed, no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by raf daemon always stays.",
     ),
+    (
+        "update.check",
+        Kind::Bool,
+        Preset::Bool(false),
+        "Look for a new release once a day and show a notification when one is out. Raf only asks GitHub where its latest release is. raf update installs it either way.",
+    ),
 ];
 
 const THEME_METRICS: &[(&str, Kind, Preset, &str)] = &[

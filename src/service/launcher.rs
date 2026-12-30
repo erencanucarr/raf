@@ -81,10 +81,19 @@ pub fn show_in_running_service(application_id: &str, arguments: &[OsString]) -> 
     outcome.is_ok()
 }
 
-pub fn stop_running_service(application_id: &str) {
+fn activate_in_running_service(application_id: &str, action: &str) -> bool {
     let no_parameters: Vec<glib::Variant> = Vec::new();
-    let parameters = ("quit", no_parameters, platform_data()).to_variant();
-    let _ = call_running_service(application_id, "ActivateAction", parameters);
+    let parameters = (action, no_parameters, platform_data()).to_variant();
+    call_running_service(application_id, "ActivateAction", parameters).is_ok()
+}
+
+pub fn stop_running_service(application_id: &str) {
+    let _ = activate_in_running_service(application_id, "quit");
+}
+
+/// Asks the running service to start again from its program, reopening its windows.
+pub fn restart_running_service(application_id: &str) -> bool {
+    activate_in_running_service(application_id, "restart")
 }
 
 #[cfg(test)]

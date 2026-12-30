@@ -92,11 +92,22 @@ pub fn wait_for_previous(application_id: &str) {
     }
 }
 
+/// The program to start again. After `raf update` replaced it, the kernel names the running
+/// one "<path> (deleted)"; the new program is at the path itself.
+fn program() -> Option<PathBuf> {
+    let program = std::env::current_exe().ok()?;
+    if program.exists() {
+        return Some(program);
+    }
+    let replaced = PathBuf::from(program.to_str()?.strip_suffix(" (deleted)")?);
+    replaced.exists().then_some(replaced)
+}
+
 pub fn exec() {
     if let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) {
         let _ = bus.close_sync(gio::Cancellable::NONE);
     }
-    let Ok(program) = std::env::current_exe() else {
+    let Some(program) = program() else {
         log::error("restart", "cannot find the raf program to restart", &[]);
         return;
     };

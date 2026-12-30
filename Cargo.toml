@@ -33,7 +33,7 @@ locations through GVfs, compressing and converting files, and a plain TOML confi
 section = "utils"
 priority = "optional"
 depends = "$auto, libarchive-tools"
-recommends = "gvfs, gvfs-backends, 7zip, imagemagick, poppler-utils, libgtk-4-media-gstreamer, gstreamer1.0-plugins-good"
+recommends = "curl, gvfs, gvfs-backends, 7zip, imagemagick, poppler-utils, libgtk-4-media-gstreamer, gstreamer1.0-plugins-good"
 suggests = "libreoffice-writer, libheif-plugin-libde265, gstreamer1.0-libav"
 assets = [
   ["target/release/raf", "usr/bin/", "755"],
@@ -69,6 +69,7 @@ libwayland-client = "*"
 bsdtar = "*"
 
 [package.metadata.generate-rpm.recommends]
+curl = "*"
 gvfs = "*"
 7zip = "*"
 ImageMagick = "*"

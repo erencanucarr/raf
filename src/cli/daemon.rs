@@ -53,7 +53,7 @@ pub fn ping() -> Result<u8, String> {
     }
 }
 
-fn wait_until_stopped(limit: Duration) -> bool {
+pub fn wait_until_stopped(limit: Duration) -> bool {
     let started = Instant::now();
     while started.elapsed() < limit {
         if running_pid().is_none() {

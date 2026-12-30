@@ -59,6 +59,8 @@ With `service.stay_running = false` it quits when its last window closes instead
 | **Arch, CachyOS, EndeavourOS, Manjaro** | `git clone https://github.com/erencanucarr/raf && cd raf/packaging/arch-bin && makepkg -si` installs the release binary as `raf-bin`; `packaging/arch` builds `main` as `raf-git` |
 | **From source** | `cargo build --release` in a checkout, with Rust stable and the GTK 4.20 development files; the binary is `target/release/raf` |
 
+`raf update` installs a new release for the release archive and a build from a checkout, and prints the command to run for a package; see [Updates](docs/CONFIG.md#updates).
+
 The Home Manager module and the Arch package also install the systemd user unit and
 the D-Bus service files, so Raf starts with your session and answers "Show in folder". Its options are
 in [docs/CONFIG.md](docs/CONFIG.md#home-manager).
