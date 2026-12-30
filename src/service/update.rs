@@ -119,6 +119,8 @@ pub enum Install {
     Source { checkout: PathBuf, profile: String },
     /// Unpacked from a release archive into a folder the user can write.
     Archive { program: PathBuf },
+    /// Built from source and copied out of its checkout, which Raf cannot find again.
+    Built { program: PathBuf },
     /// Somewhere the user cannot write, and no package manager claims.
     Unwritable { program: PathBuf },
 }
@@ -140,12 +142,18 @@ pub fn source_checkout(program: &Path) -> Option<(PathBuf, String)> {
     (is_raf && checkout.join(".git").exists()).then(|| (checkout.to_path_buf(), profile))
 }
 
+/// Whether this program was built by the release workflow, which sets `RAF_RELEASE`. Only
+/// such a program may be replaced by a release archive: a build of your own stays yours.
+pub const RELEASE_BUILD: bool = option_env!("RAF_RELEASE").is_some();
+
 /// Works out how `program` was installed. `owner` names the package manager and package that
-/// own a file, and `writable` says whether the user can replace a file in a folder.
+/// own a file, `writable` says whether the user can replace a file in a folder, and `released`
+/// whether the program came from a release archive.
 pub fn detect_with(
     program: &Path,
     owner: impl Fn(&Path) -> Option<(Manager, String)>,
     writable: impl Fn(&Path) -> bool,
+    released: bool,
 ) -> Install {
     if program.starts_with("/nix/store") {
         return Install::Nix;
@@ -157,6 +165,9 @@ pub fn detect_with(
         return Install::Package { manager, name };
     }
     let program = program.to_path_buf();
+    if !released {
+        return Install::Built { program };
+    }
     match program.parent() {
         Some(folder) if writable(folder) => Install::Archive { program },
         _ => Install::Unwritable { program },
@@ -164,7 +175,7 @@ pub fn detect_with(
 }
 
 pub fn detect(program: &Path) -> Install {
-    detect_with(program, package_owner, can_write_in)
+    detect_with(program, package_owner, can_write_in, RELEASE_BUILD)
 }
 
 fn first_line(command: &mut Command) -> Option<String> {
@@ -283,6 +294,10 @@ pub fn instructions(install: &Install, version: Version, arch: &str) -> String {
                 program.display()
             )
         }
+        Install::Built { program } => format!(
+            "{} was built from source. Pull and build your checkout again, then copy the new raf over it, or run raf update from target/release/raf in the checkout.",
+            program.display()
+        ),
         Install::Source { .. } | Install::Archive { .. } => String::new(),
     }
 }
@@ -522,7 +537,8 @@ mod tests {
             detect_with(
                 Path::new("/nix/store/abc-raf-0.4.0/bin/raf"),
                 |_| None,
-                never
+                never,
+                true
             ),
             Install::Nix
         );
@@ -530,6 +546,7 @@ mod tests {
             Path::new("/usr/bin/raf"),
             |_| Some((Manager::Dpkg, "raf".to_string())),
             |_| true,
+            false,
         );
         assert_eq!(
             owned,
@@ -544,14 +561,20 @@ mod tests {
     fn a_free_standing_program_is_replaced_only_where_it_can_be_written() {
         let program = Path::new("/home/me/.local/bin/raf");
         assert_eq!(
-            detect_with(program, |_| None, |_| true),
+            detect_with(program, |_| None, |_| true, true),
             Install::Archive {
                 program: program.to_path_buf()
             }
         );
         assert_eq!(
-            detect_with(program, |_| None, |_| false),
+            detect_with(program, |_| None, |_| false, true),
             Install::Unwritable {
+                program: program.to_path_buf()
+            }
+        );
+        assert_eq!(
+            detect_with(program, |_| None, |_| true, false),
+            Install::Built {
                 program: program.to_path_buf()
             }
         );
@@ -566,7 +589,7 @@ mod tests {
         std::fs::write(checkout.join("Cargo.toml"), "[package]\nname = \"raf\"\n").unwrap();
         let program = checkout.join("target/release/raf");
         assert_eq!(
-            detect_with(&program, |_| None, |_| true),
+            detect_with(&program, |_| None, |_| true, false),
             Install::Source {
                 checkout: checkout.to_path_buf(),
                 profile: "release".to_string()
@@ -574,8 +597,8 @@ mod tests {
         );
         std::fs::write(checkout.join("Cargo.toml"), "[package]\nname = \"other\"\n").unwrap();
         assert!(matches!(
-            detect_with(&program, |_| None, |_| true),
-            Install::Archive { .. }
+            detect_with(&program, |_| None, |_| true, false),
+            Install::Built { .. }
         ));
     }
 

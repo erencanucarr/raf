@@ -42,6 +42,8 @@ jobs:
       - name: Install packagers
         run: cargo install --locked cargo-deb cargo-generate-rpm
       - name: Build
+        env:
+          RAF_RELEASE: "1"
         run: cargo build --release --locked
       - name: Package
         run: |
