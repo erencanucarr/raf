@@ -143,7 +143,7 @@
   <div class="doc">
   <section id="overview">
     <div class="kb-hero">
-      <a class="kb-pill" href="#changelog"><span class="kb-pill-tag">v0.3.0</span>Search, thumbnails, file picker and half the memory<svg><use href="#i-chev"/></svg></a>
+      <a class="kb-pill" href="#changelog"><span class="kb-pill-tag">v0.4.0</span>Open with, a view for each folder and blur by part<svg><use href="#i-chev"/></svg></a>
       <h1>Raf documentation</h1>
       <p class="lead">How to install, use and configure Raf, the Linux file manager that is already open when you ask for it.</p>
       <div class="kb-actions">
@@ -881,12 +881,15 @@ raf config set language de</pre></div></div>
         </div>
       </li>
       <li>
-        <span class="dot"></span>
+        <span class="dot ok"></span>
         <div class="card">
-          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="title"><h4>0.4.0</h4><span class="meta">2026-12-30</span></div>
           <div class="body"><ul>
-            <li>Open with in the right-click menu of files and folders: the apps for that type first, and Other app… to pick any installed app, with a search.</li>
+            <li>Open with in the right-click menu of files and folders: the apps for that type first, with the default one at the top, and Other app… to pick any installed app, with a search.</li>
             <li>Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right, as in most apps.</li>
+            <li>Raf remembers the view and the sorting you choose in each folder, also after a restart; other folders open in <a href="#cfg-view-default"><code>view.default</code></a>. The view and the sorting no longer follow a tab into other folders. Turn this off with <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a>.</li>
+            <li>Choose which parts of the window are blurred: Files, Sidebar and Top bar, in any combination. A part shows the blur once its colour is less than fully opaque, and the colour picker has an Opacity slider for that. <code>theme.blur_areas</code> is now a list; the old values are still read, with a warning, and <code>theme.blur_opacity</code> is gone. Where the desktop cannot blur, the window keeps its usual colours.</li>
+            <li>The grid view shows all its columns from the first frame, also in small folders.</li>
           </ul></div>
         </div>
       </li>
@@ -977,7 +980,7 @@ raf config set language de</pre></div></div>
       <div class="foot-brand">
         <a class="foot-logo" href="#overview"><span class="mark"><img class="logo-dark" src="../assets/logo/raf-light.svg" alt=""><img class="logo-light" src="../assets/logo/raf-dark.svg" alt=""></span><b>Raf</b></a>
         <p>A fast file manager for Linux, already open when you ask for it.</p>
-        <div class="foot-meta"><span class="foot-ver">v0.3.0 beta</span><span>GTK 4</span><span>GPL-3.0-or-later</span></div>
+        <div class="foot-meta"><span class="foot-ver">v0.4.0 beta</span><span>GTK 4</span><span>GPL-3.0-or-later</span></div>
       </div>
       <nav class="foot-cols" aria-label="Footer">
         <div><h4>Get started</h4><a href="#install">Install</a><a href="#first-window">Your first window</a><a href="#service">Start with your session</a><a href="#nix">Nix and Home Manager</a></div>
