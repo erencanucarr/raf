@@ -490,10 +490,11 @@ fn fit(grid: &gtk::GridView) {
     let widest = child.map_or(0, |widget| {
         widget.measure(gtk::Orientation::Horizontal, -1).0
     });
-    if widest <= 0 {
+    let width = grid.width();
+    if widest <= 0 || width <= 0 {
         return;
     }
-    let columns = (grid.width() / widest).clamp(1, MAX_COLUMNS as i32) as u32;
+    let columns = (width / widest).clamp(1, MAX_COLUMNS as i32) as u32;
     if grid.max_columns() != columns {
         grid.set_max_columns(columns);
     }
