@@ -397,8 +397,8 @@ ground = "#000000"
 | `panel` | `#eeeef0` | `#0e0e10` | Toolbar, tab bar, sidebar, column headers, status bar |
 | `raised` | `#ffffff` | `#151618` | Location field, tooltips |
 | `hover` | `#ebebee` | `#161618` | Background under the pointer |
-| `select` | `#e2e3e7` | `#1b1b1d` | Selected entries |
-| `select_raised` | `#d6d7dc` | `#2a2b2e` | Selected entries in the focused view |
+| `select` | `#ece2d2` | `#2f2618` | Selected entries; left out of a palette, `ground` with 17% of `accent` |
+| `select_raised` | `#e3d1b5` | `#4c3b21` | Selected entries in the focused view; left out of a palette, `ground` with 30% of `accent` |
 | `rule` | `#dddee2` | `#232427` | Lines between panels |
 | `edge` | `#cfd0d5` | `#26272a` | Field borders, scrollbar handle |
 | `text` | `#1c1d21` | `#e6e7ea` | Text |
@@ -410,6 +410,14 @@ ground = "#000000"
 The table above is the graphite palette, which the system palette falls back to. The colours in `[theme]`,
 `[theme.light]` and `[theme.dark]` are applied on top of the palette in use, one
 token at a time.
+
+The selection is tinted with the accent, so selected entries stand out from the one
+under the pointer. Graphite and the other built-in palettes leave `select` and
+`select_raised` out and make them from their `ground` and `accent`, so each follows
+an `accent` or `ground` you set in `[theme]`, `[theme.light]` or `[theme.dark]`;
+`system` takes them from the desktop theme instead (see below). A `select` or
+`select_raised` you set yourself, in a palette or in `[theme]`, is used as it is. Where selected names in `bright` would be hard to read on the tint, the
+selection is a neutral shade of `text` instead.
 
 ## Palettes
 
@@ -451,7 +459,7 @@ the older GTK 3 names after:
 | `raised` | `popover_bg_color`, `card_bg_color`; else a lighter shade of `panel` |
 | `text` | `view_fg_color`, `theme_text_color`, `window_fg_color`, `theme_fg_color` |
 | `accent` | `accent_color`, `accent_bg_color`, `theme_selected_bg_color` |
-| `select`, `select_raised` | `ground` tinted with `accent_bg_color`, `theme_selected_bg_color` or `accent_color` |
+| `select`, `select_raised` | `ground` with 20% and 35% of `accent_bg_color`, `theme_selected_bg_color` or `accent_color` |
 | `edge` | `borders`; else mixed from `panel` and `text` |
 | `mounted` | `success_color` |
 | `hover`, `rule`, `dim`, `bright` | mixed from `ground`, `panel` and `text` |
@@ -471,7 +479,8 @@ The rules when the theme does not give a usable colour:
 - When selected entries would be hard to read on the tinted selection, the selection
   is a neutral shade instead.
 - A theme gives colours for one appearance. The other appearance, for example
-  `appearance = "dark"` on a light theme, is graphite with the theme's accent. With
+  `appearance = "dark"` on a light theme, is graphite with the theme's accent, and its
+  selection tinted with that accent. With
   `appearance = "auto"`, Raf shows the appearance the theme's colours are.
 
 Your colours in `[theme]`, `[theme.light]` and `[theme.dark]` still go on top.
@@ -483,7 +492,8 @@ your own from.
 
 A palette is a file in `~/.config/raf/palettes/`; its name is the file name
 without `.toml`. It has a `[light]` table, a `[dark]` table, or both, with the token
-names from the table above. A token left out comes from graphite.
+names from the table above. A token left out comes from graphite, except `select`
+and `select_raised`, which are made from the palette's own `ground` and `accent`.
 
 ```sh
 mkdir -p ~/.config/raf/palettes

@@ -6,7 +6,7 @@ use toml_edit::{Document, Item, TableLike};
 
 use super::check::{Diagnostic, Severity, line_at};
 use super::settings;
-use super::theme::{self, Colours, TOKENS};
+use super::theme::{self, Colours, SELECTION, TOKENS, Theme};
 
 pub const DEFAULT: &str = "graphite";
 pub const SYSTEM: &str = "system";
@@ -191,12 +191,11 @@ pub fn parse(text: &str) -> Parsed {
     parser.parsed
 }
 
+/// Graphite with the palette's colours on top. As graphite's selection is made
+/// from its accent, a palette without `select` or `select_raised` gets them
+/// from its own accent and ground.
 fn filled(own: &[(&'static str, String)], dark: bool) -> Colours {
-    let mut colours = Colours::default_for(dark);
-    for (token, colour) in own {
-        colours.set(token, colour);
-    }
-    colours
+    Theme::layered(&Colours::default_for(dark), own)
 }
 
 fn palette(name: &str, origin: Origin, text: &str) -> Palette {
@@ -338,21 +337,27 @@ pub fn template(from: &Palette) -> String {
         "# Raf palette.\n\
          # Save it as ~/.config/raf/palettes/NAME.toml, then pick it in Preferences under Colours\n\
          # or set theme.palette = \"NAME\" in config.toml. Raf applies it as soon as it is saved.\n\
-         # A colour left out comes from graphite.\n\
+         # A colour left out comes from graphite; a selection colour left out is the ground\n\
+         # tinted with the accent, so it changes with the ground and accent.\n\
          # Colours are \"#RRGGBB\" or \"#RRGGBBAA\". Check the file with: raf palette check\n",
     );
     if from.name != DEFAULT {
         let _ = writeln!(out, "# Started from the {} palette.", from.name);
     }
     for variant in VARIANTS {
+        let dark = variant == "dark";
         let _ = writeln!(out, "\n[{variant}]");
         for token in TOKENS {
             let _ = writeln!(out, "# {}", token.summary);
+            // Left out, the selection keeps following an accent changed later.
+            let follows =
+                SELECTION.contains(&token.name) && from.colours(dark).follows_accent(token.name);
+            let left_out = if follows { "# " } else { "" };
             let _ = writeln!(
                 out,
-                "{} = \"{}\"",
+                "{left_out}{} = \"{}\"",
                 token.name,
-                from.colour(variant == "dark", token.name)
+                from.colour(dark, token.name)
             );
         }
     }
@@ -382,9 +387,15 @@ mod tests {
                 "{name}: {:?}",
                 parsed.diagnostics
             );
-            assert_eq!(parsed.light.len(), TOKENS.len(), "{name} light");
-            assert_eq!(parsed.dark.len(), TOKENS.len(), "{name} dark");
-            assert!(palettes.find(name).is_some());
+            // Every colour but the selection, which follows the accent.
+            let set = TOKENS.len() - SELECTION.len();
+            assert_eq!(parsed.light.len(), set, "{name} light");
+            assert_eq!(parsed.dark.len(), set, "{name} dark");
+            let palette = palettes.find(name).unwrap();
+            for token in SELECTION {
+                assert!(palette.colours(false).follows_accent(token), "{name}");
+                assert!(palette.colours(true).follows_accent(token), "{name}");
+            }
         }
         assert_eq!(
             built_in_names().collect::<Vec<_>>(),
@@ -409,12 +420,14 @@ mod tests {
         let mine = palette(
             "mine",
             Origin::Custom(PathBuf::from("mine.toml")),
-            "[dark]\naccent = \"#FF0000\"\n",
+            "[dark]\naccent = \"#FE0000\"\n",
         );
         assert!(mine.diagnostics.is_empty());
-        assert_eq!(mine.colour(true, "accent"), "#ff0000");
+        assert_eq!(mine.colour(true, "accent"), "#fe0000");
         assert_eq!(mine.colour(true, "ground"), "#0a0a0c");
+        assert_eq!(mine.colour(true, "select_raised"), "#530708");
         assert_eq!(mine.colour(false, "accent"), "#b5791a");
+        assert_eq!(mine.colour(false, "select_raised"), "#e3d1b5");
         assert_eq!(mine.title(), "mine");
         assert_eq!(Palettes::built_in().chosen("nord").title(), "Nord");
     }
@@ -493,5 +506,6 @@ mod tests {
         assert!(text.starts_with("# Raf palette.\n"));
         assert!(text.contains("# Started from the espresso palette.\n"));
         assert!(text.contains("\n[dark]\n# Background of the file list.\nground = \"#0a0909\"\n"));
+        assert!(text.contains("\n# select_raised = \"#3d352b\"\n"));
     }
 }

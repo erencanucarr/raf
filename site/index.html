@@ -832,14 +832,14 @@ ground = "#000000"</pre></div>
     </div>
     <p>Colours are <code>"#RRGGBB"</code> or <code>"#RRGGBBAA"</code>. A colour in <code>[theme]</code> applies to both appearances unless the appearance table sets it too.</p>
     <h3 id="theme-palettes">Palettes</h3>
-    <p>A palette sets every colour for light and dark at once. Pick one in <a href="#preferences">Preferences</a> under Colours, or set <code>palette</code> in <code>[theme]</code>. The built-in ones are <code>"system"</code> (the default), <code>"graphite"</code>, <code>"espresso"</code>, <code>"fjord"</code>, <code>"moss"</code>, <code>"nord"</code> and <code>"catppuccin"</code>. Colours in <code>[theme]</code>, <code>[theme.light]</code> and <code>[theme.dark]</code> go on top of the palette, one at a time.</p>
+    <p>A palette sets every colour for light and dark at once. Pick one in <a href="#preferences">Preferences</a> under Colours, or set <code>palette</code> in <code>[theme]</code>. The built-in ones are <code>"system"</code> (the default), <code>"graphite"</code>, <code>"espresso"</code>, <code>"fjord"</code>, <code>"moss"</code>, <code>"nord"</code> and <code>"catppuccin"</code>. Colours in <code>[theme]</code>, <code>[theme.light]</code> and <code>[theme.dark]</code> go on top of the palette, one at a time. The selection of graphite and the other built-in palettes is their ground tinted with their accent, so it follows an accent you set there, unless you set <code>select</code> or <code>select_raised</code> too; <code>"system"</code> takes it from the desktop theme.</p>
     <p><code>"system"</code> takes the colours of your GTK theme, so Raf matches the rest of the desktop: the KDE colour scheme, GNOME's Adwaita, an installed theme or a <code>gtk.css</code> from home-manager or Stylix. It reads the theme's named colours, libadwaita names such as <code>view_bg_color</code> and <code>accent_color</code> first and GTK 3 names such as <code>theme_base_color</code> after, and reads them again when the theme, light or dark, or <code>~/.config/gtk-4.0</code> changes. Where no theme is set up at all, as on a bare Hyprland, it looks like graphite rather than plain Adwaita; a colour the theme does not give, or one that would be hard to read, comes from graphite or is shaded until it reads. The full mapping is in <a href="https://github.com/erencanucarr/raf/blob/main/docs/CONFIG.md#the-system-palette">CONFIG.md</a>. Before it, the default was graphite: <code>palette = "graphite"</code> keeps that look.</p>
     <div class="card"><div class="code"><pre>[theme]
 palette = "nord"
 
 [theme.dark]
 accent = "#ff8800"</pre></div></div>
-    <p>Your own palette is a file in <code>~/.config/raf/palettes/</code>, named after the file: <code>mine.toml</code> is <code>"mine"</code>. It has a <code>[light]</code> table, a <code>[dark]</code> table or both, with the token names below; a token left out comes from graphite. Raf picks up a new, changed or removed file as soon as you save it, and the preferences window lists it next to the built-in ones. No pull request needed.</p>
+    <p>Your own palette is a file in <code>~/.config/raf/palettes/</code>, named after the file: <code>mine.toml</code> is <code>"mine"</code>. It has a <code>[light]</code> table, a <code>[dark]</code> table or both, with the token names below; a token left out comes from graphite, except <code>select</code> and <code>select_raised</code>, which are made from the palette's own <code>ground</code> and <code>accent</code>. Raf picks up a new, changed or removed file as soon as you save it, and the preferences window lists it next to the built-in ones. No pull request needed.</p>
     <div class="card"><div class="code"><pre>mkdir -p ~/.config/raf/palettes
 raf palette template nord &gt; ~/.config/raf/palettes/mine.toml
 raf palette check</pre></div></div>
@@ -934,6 +934,7 @@ raf config set language de</pre></div></div>
             <li>Copy path in the right-click menu of files and folders copies their paths, one per line, or their addresses on a server.</li>
             <li>Properties in the right-click menu: name, type, location, size, modified time, permissions and owner of one item, and the total size of a folder or of several items, counted while you watch without holding up the window.</li>
             <li><code>raf update</code> installs the latest release, or prints the command that does when a package manager installed Raf. <a href="#cfg-update-check"><code>update.check</code></a>, or <b>Look for new releases</b> in Preferences under Advanced, shows a notification when a new release is out, with an <b>Update</b> button for a release archive; it is off by default. See <a href="#updates">Updates</a>.</li>
+            <li>Selected files and folders are easier to see, in the list and in the grid: the built-in palettes tint the selection with their accent, more while the view has the focus, and sizes and dates on a selected row are a little brighter. The tint follows an accent you set; a <code>select</code> or <code>select_raised</code> colour you set is kept. See <a href="#theme-palettes">Palettes</a>.</li>
             <li>Fixed a rare crash when folders were opened on several threads at the same moment, as the file picker and the windows can.</li>
           </ul></div>
         </div>
@@ -1341,8 +1342,8 @@ raf config set language de</pre></div></div>
     ["panel", "toolbar, tab bar, sidebar, column headers, status bar", "#0e0e10", "#eeeef0"],
     ["raised", "location field, tooltips", "#151618", "#ffffff"],
     ["hover", "background under the pointer", "#161618", "#ebebee"],
-    ["select", "selected entries", "#1b1b1d", "#e2e3e7"],
-    ["select_raised", "selected entries in the focused view", "#2a2b2e", "#d6d7dc"],
+    ["select", "selected entries; left out of a palette, <code>ground</code> with 17% of <code>accent</code>", "#2f2618", "#ece2d2"],
+    ["select_raised", "selected entries in the focused view; left out of a palette, <code>ground</code> with 30% of <code>accent</code>", "#4c3b21", "#e3d1b5"],
     ["rule", "lines between panels", "#232427", "#dddee2"],
     ["edge", "field borders, scrollbar handle", "#26272a", "#cfd0d5"],
   ];
