@@ -65,7 +65,7 @@ notebook.raf-tabs > header tab button {
 }
 
 columnview.raf-list > header > button {
-  background: var(--raf-ground);
+  background: var(--raf-list-header, var(--raf-ground));
   border-right: none;
   border-bottom-color: color-mix(in srgb, var(--raf-rule) 80%, transparent);
   padding: 10px 12px 8px 12px;

@@ -7,6 +7,7 @@ use gtk::prelude::*;
 use crate::config::{SIDEBAR_ENTRIES, SidebarConfig};
 use crate::locale::{fill, heading, noop, tr};
 use crate::places::{Mounted, Place, Places, Target, place_of};
+use crate::ui::blur;
 use crate::ui::dnd::{self, Edge};
 use crate::ui::location::display_location;
 use crate::ui::menus;
@@ -320,6 +321,7 @@ impl Sidebar {
         }
         let root = gtk::ScrolledWindow::new();
         root.add_css_class("raf-sidebar");
+        blur::mark(&root, blur::Part::Sidebar);
         root.set_hscrollbar_policy(gtk::PolicyType::Never);
         smooth::attach(&root);
         root.set_child(Some(&column));

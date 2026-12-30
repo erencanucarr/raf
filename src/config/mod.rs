@@ -7,7 +7,7 @@ pub mod settings;
 pub mod store;
 pub mod system;
 pub mod template;
-mod theme;
+pub mod theme;
 
 use std::path::PathBuf;
 
@@ -394,8 +394,7 @@ impl Config {
                 row_spacing: read.number("theme.row_spacing"),
                 icon_theme: read.text("theme.icon_theme").to_string(),
                 blur: read.flag("theme.blur"),
-                blur_areas: theme::BlurAreas::from_name(read.text("theme.blur_areas")),
-                blur_opacity: read.number("theme.blur_opacity"),
+                blur_areas: theme::BlurAreas::from_names(&read.list("theme.blur_areas")),
             },
         }
     }
@@ -753,7 +752,6 @@ mod tests {
             "icon_theme",
             "blur",
             "blur_areas",
-            "blur_opacity",
         ]
         .map(String::from);
         plain.chain(keys).chain(tokens).chain(metrics).collect()

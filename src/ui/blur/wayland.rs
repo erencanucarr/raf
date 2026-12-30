@@ -87,7 +87,7 @@ impl Wayland {
         self.queue.borrow_mut().dispatch_pending(&mut state).is_ok() && state.blur
     }
 
-    pub fn apply(&self, surface: &gtk::gdk::Surface, bounds: super::Bounds) -> Option<Region> {
+    pub fn apply(&self, surface: &gtk::gdk::Surface, pieces: &[super::Piece]) -> Option<Region> {
         let surface = surface.downcast_ref::<WaylandSurface>()?.wl_surface()?;
         let queue = self.queue.borrow().handle();
         let effect = self.manager.get_background_effect(&surface, &queue, ());
@@ -96,8 +96,14 @@ impl Wayland {
             compositor: self.compositor.clone(),
             queue,
         };
-        region.resize(bounds);
+        region.set(pieces);
         Some(region)
+    }
+}
+
+pub fn commit_next_frame(surface: &gtk::gdk::Surface) {
+    if let Some(surface) = surface.downcast_ref::<WaylandSurface>() {
+        surface.force_next_commit();
     }
 }
 
@@ -108,9 +114,14 @@ pub struct Region {
 }
 
 impl Region {
-    pub fn resize(&self, (x, y, w, h): super::Bounds) {
+    pub fn set(&self, pieces: &[super::Piece]) {
         let region = self.compositor.create_region(&self.queue, ());
-        region.add(x, y, w, h);
+        for piece in pieces {
+            match *piece {
+                super::Piece::Add((x, y, w, h)) => region.add(x, y, w, h),
+                super::Piece::Cut((x, y, w, h)) => region.subtract(x, y, w, h),
+            }
+        }
         self.effect.set_blur_region(Some(&region));
         region.destroy();
     }

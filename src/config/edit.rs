@@ -65,12 +65,15 @@ pub fn raw_from_input(kind: Kind, input: &str) -> Raw {
             .map_or_else(|_| Raw::Text(text.to_string()), Raw::Int),
         Kind::Choice(_) | Kind::Text | Kind::Colour => Raw::Text(text.to_string()),
         Kind::Order(_) | Kind::Paths => list_input(text),
-        Kind::Keys => Raw::List(
+        Kind::Several(_) if !text.is_empty() && !text.contains(['[', ',']) => {
+            Raw::Text(text.to_string())
+        }
+        Kind::Keys | Kind::Several(_) => Raw::List(
             text.trim_matches(['[', ']'])
                 .split(',')
                 .map(unquoted)
-                .filter(|accelerator| !accelerator.is_empty())
-                .map(|accelerator| Raw::Text(accelerator.to_string()))
+                .filter(|item| !item.is_empty())
+                .map(|item| Raw::Text(item.to_string()))
                 .collect(),
         ),
     }
@@ -336,5 +339,21 @@ mod tests {
                 .contains("syntax error")
         );
         assert!(set("view = { default = \"list\" }\n", "view.default", "grid").is_err());
+    }
+
+    #[test]
+    fn blur_areas_are_set_from_names_a_list_or_an_old_choice() {
+        for (input, written, noted) in [
+            ("files, top_bar", "[\"files\", \"top_bar\"]", false),
+            ("[\"sidebar\"]", "[\"sidebar\"]", false),
+            ("files", "[\"files\"]", false),
+            ("", "[]", false),
+            ("both", "[\"files\", \"sidebar\"]", true),
+        ] {
+            let edited = set("", "theme.blur_areas", input).unwrap();
+            assert_eq!(edited.text, format!("[theme]\nblur_areas = {written}\n"));
+            assert_eq!(edited.note.is_some(), noted, "{input}");
+        }
+        assert!(set("", "theme.blur_areas", "top bar").is_err());
     }
 }

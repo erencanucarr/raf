@@ -1292,8 +1292,7 @@ raf config set language de</pre></div></div>
     ["row_spacing", "space above and below each list row, in pixels, 0 to 24; the default follows view.density", "6, compact 2"],
     ["icon_theme", "icon theme of Raf's windows: the folder name of an installed icon theme; \"system\" follows the desktop", '"system"'],
     ["blur", "ask the Wayland compositor to blur the background behind transparent colours. The desktop controls the strength. The switch is hidden on X11", "false"],
-    ["blur_areas", "where the blur shows: <code>\"colours\"</code> only where your colours are transparent, <code>\"content\"</code> behind the files, <code>\"sidebar\"</code> behind the sidebar, <code>\"both\"</code> behind both; Raf makes those areas see-through by <code>blur_opacity</code>", "\"colours\""],
-    ["blur_opacity", "how opaque the blurred areas stay, 10 to 100 percent; lower lets more blur through", "70"],
+    ["blur_areas", "parts of the window that blur what is behind them: any of <code>\"files\"</code>, <code>\"sidebar\"</code> and <code>\"top_bar\"</code>. A part shows the blur once its colour is less than fully opaque: <code>ground</code> for the files, <code>panel</code> for the other two", '["files", "sidebar", "top_bar"]'],
   ];
   document.getElementById("tokens").insertAdjacentHTML("beforeend", tokens.map(([k, d, dark, light]) =>
     `<tr id="cfg-theme-${k}"><td><code>${k}</code></td><td>${d}</td><td>${swatch(dark)}</td><td>${swatch(light)}</td></tr>`).join(""));
