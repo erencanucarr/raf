@@ -9,6 +9,7 @@ mod edit;
 mod history;
 mod icons;
 pub mod location;
+mod menus;
 pub mod motion;
 pub mod mount_dialog;
 pub mod picker;

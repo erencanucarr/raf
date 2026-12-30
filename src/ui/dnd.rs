@@ -12,7 +12,7 @@ use crate::locale::{noop, tr};
 use crate::operations::{self, Asker, Kind, Report, Request};
 use crate::service::runtime::Runtime;
 use crate::ui::picker;
-use crate::ui::{conflict, reorder};
+use crate::ui::{conflict, menus, reorder};
 
 const SPRING_DELAY: Duration = Duration::from_millis(800);
 const DROPPED_TEXT: &str = noop("Dropped text.txt");
@@ -639,9 +639,8 @@ fn choose(
 ) {
     let popover = gtk::Popover::new();
     popover.add_css_class("raf-drop-menu");
-    popover.set_has_arrow(false);
     popover.set_parent(widget);
-    popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+    menus::at_pointer(&popover, x, y);
     let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
     popover.set_child(Some(&column));
     let payload = Rc::new(RefCell::new(Some(payload)));

@@ -30,6 +30,7 @@ use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::edit;
 use crate::ui::icons::icon_for;
 use crate::ui::location::{display_location, short_title};
+use crate::ui::menus;
 use crate::ui::motion;
 use crate::ui::picker::Picker;
 use crate::ui::pins;
@@ -298,9 +299,8 @@ impl Tab {
             }
             let popover = gtk::Popover::new();
             popover.add_css_class("raf-drop-menu");
-            popover.set_has_arrow(false);
             popover.set_parent(&widget);
-            popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            menus::at_pointer(&popover, x, y);
             let paste = gtk::Button::with_label(tr("Paste"));
             paste.set_has_frame(false);
             if let Some(label) = paste.child().and_downcast::<gtk::Label>() {
@@ -387,9 +387,8 @@ impl Tab {
 
         let popover = gtk::Popover::new();
         popover.add_css_class("raf-drop-menu");
-        popover.set_has_arrow(false);
         popover.set_parent(widget);
-        popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        menus::at_pointer(&popover, x, y);
         let pages = gtk::Stack::new();
         motion::stack(&pages, gtk::StackTransitionType::SlideLeftRight);
         pages.set_vhomogeneous(false);
@@ -535,7 +534,7 @@ impl Tab {
         if !files.is_empty() && local {
             column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             let compress = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            let back = self.menu_link(tr("Compress"), "pan-start-symbolic", true);
+            let back = menus::link(tr("Compress"), "pan-start-symbolic", true);
             let returning = pages.downgrade();
             back.connect_clicked(move |_| {
                 if let Some(pages) = returning.upgrade() {
@@ -632,7 +631,7 @@ impl Tab {
                 }),
             );
             pages.add_named(&compress, Some("compress"));
-            let open = self.menu_link(tr("Compress"), "pan-end-symbolic", false);
+            let open = menus::link(tr("Compress"), "pan-end-symbolic", false);
             let focusing = naming.downgrade();
             let opening = pages.downgrade();
             open.connect_clicked(move |_| {
@@ -677,25 +676,6 @@ impl Tab {
             glib::idle_add_local_once(move || popover.unparent());
         });
         popover.popup();
-    }
-
-    fn menu_link(&self, title: &str, icon: &str, leading: bool) -> gtk::Button {
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-        let text = gtk::Label::new(Some(title));
-        text.set_xalign(0.0);
-        text.set_hexpand(true);
-        let image = gtk::Image::from_icon_name(icon);
-        if leading {
-            row.append(&image);
-            row.append(&text);
-        } else {
-            row.append(&text);
-            row.append(&image);
-        }
-        let button = gtk::Button::new();
-        button.set_has_frame(false);
-        button.set_child(Some(&row));
-        button
     }
 
     fn convertible(&self, chosen: &[(gio::File, bool)]) -> Option<Source> {

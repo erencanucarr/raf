@@ -9,6 +9,7 @@ use crate::locale::{fill, heading, noop, tr};
 use crate::places::{Mounted, Place, Places, Target, place_of};
 use crate::ui::dnd::{self, Edge};
 use crate::ui::location::display_location;
+use crate::ui::menus;
 use crate::ui::reorder::{self, Moved};
 use crate::ui::smooth;
 
@@ -171,9 +172,8 @@ fn unpin_menu(store: &gio::ListStore, unpin: &Unpin) -> gtk::GestureClick {
         gesture.set_state(gtk::EventSequenceState::Claimed);
         let popover = gtk::Popover::new();
         popover.add_css_class("raf-drop-menu");
-        popover.set_has_arrow(false);
         popover.set_parent(&list);
-        popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        menus::at_pointer(&popover, x, y);
         let button = gtk::Button::with_label(tr("Remove from sidebar"));
         button.set_has_frame(false);
         let unpin = Rc::clone(&unpin);
