@@ -4,7 +4,6 @@ use std::path::Path;
 use super::{FAILURE, SUCCESS, USAGE_ERROR, text};
 use crate::config::actions::{self, ActionFile, Actions};
 use crate::config::check::has_errors;
-use crate::config::store::read;
 
 const USAGE: &str = "\
 Usage:
@@ -18,18 +17,18 @@ fn problems(shown_path: &str, diagnostics: &[crate::config::check::Diagnostic]) 
         .collect()
 }
 
-pub fn file_report(shown_path: &str, text: &str) -> (Vec<String>, bool) {
-    let (_, diagnostics) = actions::parse(text);
-    let mut lines = problems(shown_path, &diagnostics);
+/// The problems of one file, read the way the menus read it, size and permissions included.
+pub fn file_report(shown_path: &str, file: &ActionFile) -> (Vec<String>, bool) {
+    let mut lines = problems(shown_path, &file.diagnostics);
     if lines.is_empty() {
         lines.push(format!("{shown_path}: ok"));
     }
-    (lines, !has_errors(&diagnostics))
+    (lines, !has_errors(&file.diagnostics))
 }
 
 fn check(file: Option<&str>) -> Result<u8, String> {
     let (lines, passed) = match file {
-        Some(file) => file_report(file, &read(Path::new(file))?),
+        Some(file) => file_report(file, &ActionFile::read(Path::new(file))),
         None => {
             let directory = actions::directory();
             let found = Actions::load(&directory);
@@ -38,18 +37,12 @@ fn check(file: Option<&str>) -> Result<u8, String> {
                 return Ok(SUCCESS);
             }
             let mut lines = Vec::new();
+            let mut passed = true;
             for file in found.files() {
-                let shown = file.path.display().to_string();
-                let mut report = problems(&shown, &file.diagnostics);
-                if report.is_empty() {
-                    report.push(format!("{shown}: ok"));
-                }
+                let (report, clean) = file_report(&file.path.display().to_string(), file);
                 lines.extend(report);
+                passed &= clean;
             }
-            let passed = found
-                .files()
-                .iter()
-                .all(|file| !has_errors(&file.diagnostics));
             (lines, passed)
         }
     };
@@ -140,19 +133,31 @@ mod tests {
 
     #[test]
     fn file_report_lists_problems_with_the_path() {
-        let (lines, passed) = file_report("a.toml", "name = \"A\"\ncommand = \"x {nonsense}\"\n");
+        let directory = tempfile::tempdir().unwrap();
+        let report = |name: &str, text: &str| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            file_report(name, &ActionFile::read(&path))
+        };
+        let (lines, passed) = report("a.toml", "name = \"A\"\ncommand = \"x {nonsense}\"\n");
         assert_eq!(
             lines,
             ["a.toml: line 2: error: unknown placeholder {nonsense}"]
         );
         assert!(!passed);
-        let (lines, passed) = file_report("b.toml", "name = \"B\"\ncommand = \"x\"\nicon = 1\n");
+        let (lines, passed) = report("b.toml", "name = \"B\"\ncommand = \"x\"\nicon = 1\n");
         assert_eq!(lines, ["b.toml: line 3: warning: unknown key icon"]);
         assert!(passed);
         assert_eq!(
-            file_report("c.toml", "name = \"C\"\ncommand = \"x\"\n"),
+            report("c.toml", "name = \"C\"\ncommand = \"x\"\n"),
             (vec!["c.toml: ok".to_string()], true)
         );
+        let missing = file_report(
+            "gone.toml",
+            &ActionFile::read(&directory.path().join("gone.toml")),
+        );
+        assert!(!missing.1);
+        assert!(missing.0[0].starts_with("gone.toml: line 1: error: cannot read the file"));
     }
 
     #[test]

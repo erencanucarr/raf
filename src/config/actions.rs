@@ -4,6 +4,10 @@
 //! literal argument however it is spelled.
 
 use std::ffi::{OsStr, OsString};
+use std::fs::Metadata;
+use std::io::Read;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use gtk::glib;
@@ -14,7 +18,27 @@ use super::{palettes, settings};
 
 const KEYS: [&str; 6] = ["name", "command", "types", "count", "where", "terminal"];
 const PLACEHOLDERS: [&str; 6] = ["path", "name", "stem", "ext", "folder", "paths"];
-const SHELLS: [&str; 6] = ["sh", "bash", "dash", "zsh", "ksh", "fish"];
+/// The largest action file Raf reads.
+const LARGEST: u64 = 64 * 1024;
+const SHELLS: &[&str] = &[
+    "sh", "bash", "dash", "zsh", "ksh", "ash", "mksh", "fish", "tcsh", "csh", "nu", "pwsh",
+];
+/// Programs that start the next word as a command, so a shell can hide behind them.
+const WRAPPERS: &[&str] = &[
+    "env",
+    "nohup",
+    "setsid",
+    "nice",
+    "ionice",
+    "stdbuf",
+    "timeout",
+    "busybox",
+    "flatpak-spawn",
+    "systemd-run",
+    "sudo",
+    "doas",
+    "pkexec",
+];
 
 /// How many items an action takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,12 +275,21 @@ impl Action {
                 }
                 Word::Pieces(pieces) => {
                     let mut argument = OsString::new();
-                    for piece in pieces {
+                    for (index, piece) in pieces.iter().enumerate() {
                         match (piece, item) {
                             (Piece::Text(text), _) => argument.push(text),
                             (Piece::Field(Field::Folder), _) => argument.push(folder),
                             (Piece::Field(field), Some(item)) => {
-                                argument.push(field_value(*field, item, folder));
+                                let value = field_value(*field, item, folder);
+                                // A name like `-rf` first in a word would be read as options.
+                                // The command runs in the item's folder, so `./-rf` is the
+                                // same file.
+                                let relative =
+                                    matches!(field, Field::Name | Field::Stem | Field::Ext);
+                                if index == 0 && relative && value.as_bytes().starts_with(b"-") {
+                                    argument.push("./");
+                                }
+                                argument.push(value);
                             }
                             (Piece::Field(_), None) => {}
                         }
@@ -310,33 +343,31 @@ impl Action {
     }
 }
 
-/// Every run in one `sh`, for a terminal. One terminal for the whole selection rather than a
-/// window per item, and `sh` only because terminals take a single command; the loop below
-/// slices the argument list instead of building a script, so nothing chosen is ever code.
+/// A script that runs every run, each in its own folder, for a terminal, then waits for
+/// Enter so the output stays readable, and deletes itself first.
 ///
-/// Each run is: its length, its folder, then its words. For a terminal: each in its own folder, then a line that waits
-/// for Enter so the output stays readable. The script is fixed; names only ever travel as
-/// positional arguments, never as code.
-pub fn in_one_shell(runs: &[Run], closing: &str) -> Vec<OsString> {
-    const SCRIPT: &str = "m=$1; shift\n\
-        while [ $# -gt 0 ]; do\n\
-        n=$1; shift\n\
-        (cd -- \"$1\" || exit; shift; i=0\n\
-        while [ $i -lt $n ]; do set -- \"$@\" \"$1\"; shift; i=$((i + 1)); done\n\
-        shift $(($# - n)); \"$@\")\n\
-        shift $((n + 1))\n\
-        done\n\
-        printf '\\n%s' \"$m\"; read -r _ || :";
-    let mut arguments: Vec<OsString> = ["sh", "-c", SCRIPT, "sh", closing]
-        .into_iter()
-        .map(OsString::from)
-        .collect();
+/// Why a script: some terminals join the words after `-e` or `-x` with spaces and hand them
+/// to a shell (Terminator over D-Bus, older Ghostty, others unknown), which would read a
+/// file name like `x;touch PWNED;#.txt` as code. So no name ever goes on a terminal's command
+/// line: the terminal is only told `sh SCRIPT`, and every word in the script is quoted as
+/// bytes by `glib::shell_quote`, which round-trips any name, invalid UTF-8 included.
+pub fn terminal_script(runs: &[Run], closing: &str) -> Vec<u8> {
+    let quoted = |word: &OsStr| glib::shell_quote(word).as_bytes().to_vec();
+    let mut script = b"rm -f -- \"$0\"\n".to_vec();
     for run in runs {
-        arguments.push(run.arguments.len().to_string().into());
-        arguments.push(run.folder.as_os_str().to_owned());
-        arguments.extend(run.arguments.iter().cloned());
+        script.extend_from_slice(b"(cd -- ");
+        script.extend(quoted(run.folder.as_os_str()));
+        script.extend_from_slice(b" &&");
+        for word in &run.arguments {
+            script.push(b' ');
+            script.extend(quoted(word));
+        }
+        script.extend_from_slice(b")\n");
     }
-    arguments
+    script.extend_from_slice(b"printf '\\n%s' ");
+    script.extend(quoted(OsStr::new(closing)));
+    script.extend_from_slice(b"\nread -r _ || :\n");
+    script
 }
 
 fn word_of(word: &str) -> Result<Word, String> {
@@ -412,24 +443,96 @@ fn words_of(command: &str) -> Result<Vec<Word>, String> {
         .collect()
 }
 
-/// A placeholder in a `sh -c` script is read by the shell as code.
-fn fills_a_script(words: &[Word]) -> bool {
-    let program = words.first().and_then(Word::literal).unwrap_or_default();
-    let program = Path::new(&program)
+fn base_name(word: &Word) -> String {
+    let literal = word.literal().unwrap_or_default();
+    Path::new(&literal)
         .file_name()
         .and_then(OsStr::to_str)
         .unwrap_or_default()
-        .to_string();
-    if !SHELLS.contains(&program.as_str()) {
-        return false;
+        .to_string()
+}
+
+/// Whether `flag` makes `program` read its next word as code: `sh -c`, `bash -lc`,
+/// `python3 -c`, `perl -ne`, `node -e` and so on.
+fn runs_code(program: &str, flag: &str) -> bool {
+    let short = |letters: &str| {
+        flag.strip_prefix('-').is_some_and(|rest| {
+            !rest.is_empty()
+                && !rest.starts_with('-')
+                && rest.chars().all(|letter| letter.is_ascii_alphabetic())
+                && rest.contains(|letter| letters.contains(letter))
+        })
+    };
+    let python = program.strip_prefix("python").is_some_and(|version| {
+        version
+            .chars()
+            .all(|letter| letter.is_ascii_digit() || letter == '.')
+    });
+    if SHELLS.contains(&program) {
+        short("c") || matches!(flag, "--command" | "--commands" | "-Command" | "-command")
+    } else if python {
+        short("c")
+    } else if program == "perl" {
+        short("eE")
+    } else if program == "ruby" {
+        short("e")
+    } else if program == "node" || program == "nodejs" {
+        short("ep") || matches!(flag, "--eval" | "--print")
+    } else {
+        false
     }
-    words.windows(2).any(|pair| {
-        let flag = pair[0].literal().unwrap_or_default();
-        flag.starts_with('-')
-            && !flag.starts_with("--")
-            && flag.ends_with('c')
-            && pair[1].has_fields()
-    })
+}
+
+/// The program that would read a placeholder as code, and its flag: a placeholder in the
+/// script of `sh -c`, also behind `env`, `nice`, `sudo` and the like, could run a file name.
+fn fills_code(words: &[Word]) -> Option<(String, String)> {
+    let first = words.first().map(base_name).unwrap_or_default();
+    if !WRAPPERS.contains(&first.as_str()) && !runs_code_anywhere(&first) {
+        return None;
+    }
+    // Every later flag counts, not only those before the first operand: options with values
+    // (`nice -n 5 sh -c`) make the operands impossible to tell apart without knowing each
+    // program, and refusing too much only costs a rewrite to the safe form.
+    for (at, word) in words.iter().enumerate() {
+        let program = base_name(word);
+        if program.is_empty() || !runs_code_anywhere(&program) {
+            continue;
+        }
+        for (place, flag_word) in words.iter().enumerate().skip(at + 1) {
+            let flag = flag_word.literal().unwrap_or_default();
+            if !runs_code(&program, &flag) {
+                if let Some(glued) = glued_code_flag(&program, flag_word) {
+                    return Some((program, glued));
+                }
+                continue;
+            }
+            let script = words[place + 1..]
+                .iter()
+                .find(|next| !next.literal().is_some_and(|text| text.starts_with('-')));
+            if script.is_some_and(Word::has_fields) {
+                return Some((program, flag));
+            }
+        }
+    }
+    None
+}
+
+/// Whether `program` is one that can be told to run code from its arguments.
+fn runs_code_anywhere(program: &str) -> bool {
+    ["-c", "-e"].iter().any(|flag| runs_code(program, flag))
+}
+
+/// A flag with the code glued on, such as `-c{name}`.
+fn glued_code_flag(program: &str, word: &Word) -> Option<String> {
+    let Word::Pieces(pieces) = word else {
+        return None;
+    };
+    match pieces.first() {
+        Some(Piece::Text(text)) if word.has_fields() && runs_code(program, text) => {
+            Some(text.clone())
+        }
+        _ => None,
+    }
 }
 
 struct Parser<'t> {
@@ -596,16 +699,19 @@ pub fn parse(text: &str) -> (Option<Action>, Vec<Diagnostic>) {
     );
     let words = match command {
         Some((command, span)) => match words_of(command) {
-            Ok(words) => {
-                if fills_a_script(&words) {
+            Ok(words) => match fills_code(&words) {
+                Some((program, flag)) => {
                     parser.report(
                         span,
-                        Severity::Warning,
-                        "a placeholder inside a sh -c script is read as shell code; pass it as an argument instead: sh -c '... \"$1\"' sh {path}".to_string(),
+                        Severity::Error,
+                        format!(
+                            "{program} {flag} reads its script as code, so a placeholder in it could run a file name; pass names as arguments instead: sh -c '... \"$1\"' sh {{path}}"
+                        ),
                     );
+                    None
                 }
-                Some((command.to_string(), words))
-            }
+                None => Some((command.to_string(), words)),
+            },
             Err(problem) => {
                 parser.report(span, Severity::Error, problem);
                 None
@@ -677,16 +783,13 @@ pub struct ActionFile {
 
 impl ActionFile {
     pub fn read(path: &Path) -> Self {
-        let (action, diagnostics) = match std::fs::read_to_string(path) {
+        Self::read_as(path, own_uid())
+    }
+
+    fn read_as(path: &Path, uid: Option<u32>) -> Self {
+        let (action, diagnostics) = match read_safely(path, uid) {
             Ok(text) => parse(&text),
-            Err(error) => (
-                None,
-                vec![Diagnostic {
-                    line: 1,
-                    severity: Severity::Error,
-                    message: format!("cannot read the file: {error}"),
-                }],
-            ),
+            Err(problem) => return Self::refused(path, problem),
         };
         let file = path.file_name().unwrap_or_default().to_string_lossy();
         let action = action.map(|action| Action {
@@ -699,6 +802,68 @@ impl ActionFile {
             diagnostics,
         }
     }
+
+    fn refused(path: &Path, problem: String) -> Self {
+        Self {
+            path: path.to_path_buf(),
+            action: None,
+            diagnostics: vec![Diagnostic {
+                line: 1,
+                severity: Severity::Error,
+                message: problem,
+            }],
+        }
+    }
+}
+
+/// The user this process runs as, without a crate for `geteuid`: `/proc/self` belongs to it.
+fn own_uid() -> Option<u32> {
+    std::fs::metadata("/proc/self")
+        .ok()
+        .map(|found| found.uid())
+}
+
+/// Why a file or folder cannot be trusted with actions. An action runs commands as you, so
+/// like ssh's StrictModes Raf reads only files that nobody else could have written or
+/// changed: your own, not writable by the group or others.
+fn untrusted(found: &Metadata, uid: Option<u32>, what: &str) -> Option<String> {
+    if let Some(uid) = uid
+        && found.uid() != uid
+    {
+        return Some(format!(
+            "{what} belongs to another user; actions run commands, so Raf only reads your own"
+        ));
+    }
+    let mode = found.mode() & 0o7777;
+    (mode & 0o022 != 0).then(|| {
+        format!(
+            "{what} can be changed by other users (mode {mode:o}); actions run commands, so make it yours alone with chmod go-w"
+        )
+    })
+}
+
+fn read_safely(path: &Path, uid: Option<u32>) -> Result<String, String> {
+    let cannot = |error: std::io::Error| format!("cannot read the file: {error}");
+    let found = std::fs::metadata(path).map_err(cannot)?;
+    if found.len() > LARGEST {
+        return Err(format!(
+            "the file is {} bytes; an action file can be at most 64 KiB",
+            found.len()
+        ));
+    }
+    if let Some(problem) = untrusted(&found, uid, "the file") {
+        return Err(problem);
+    }
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .map_err(cannot)?
+        .take(LARGEST + 1)
+        .read_to_string(&mut text)
+        .map_err(cannot)?;
+    if text.len() as u64 > LARGEST {
+        return Err("the file grew past 64 KiB while it was read".to_string());
+    }
+    Ok(text)
 }
 
 pub fn directory() -> PathBuf {
@@ -712,10 +877,20 @@ pub struct Actions {
 
 impl Actions {
     pub fn load(directory: &Path) -> Self {
+        Self::load_as(directory, own_uid())
+    }
+
+    fn load_as(directory: &Path, uid: Option<u32>) -> Self {
+        let shared = std::fs::metadata(directory)
+            .ok()
+            .and_then(|found| untrusted(&found, uid, "the actions folder"));
         Self {
             files: palettes::files_in(directory)
                 .into_iter()
-                .map(|(_, path)| ActionFile::read(&path))
+                .map(|(_, path)| match &shared {
+                    Some(problem) => ActionFile::refused(&path, problem.clone()),
+                    None => ActionFile::read_as(&path, uid),
+                })
                 .collect(),
         }
     }
@@ -879,16 +1054,65 @@ mod tests {
     }
 
     #[test]
-    fn placeholders_in_a_shell_script_are_warned_about() {
-        let warned = |command: &str| {
-            !parse(&format!("name = \"A\"\ncommand = '''{command}'''\n"))
-                .1
-                .is_empty()
+    fn placeholders_in_code_for_a_shell_or_interpreter_are_errors() {
+        let refused = |command: &str| {
+            let (read, problems) = parse(&format!("name = \"A\"\ncommand = '''{command}'''\n"));
+            let error = problems
+                .iter()
+                .any(|problem| problem.message.contains("pass names as arguments instead"));
+            assert_eq!(read.is_none(), error, "{command}: {problems:?}");
+            error
         };
-        assert!(warned("sh -c \"echo {name}\""));
-        assert!(warned("/bin/bash -lc \"echo {path}\""));
-        assert!(!warned("sh -c \"echo \\\"$1\\\"\" sh {path}"));
-        assert!(!warned("echo -c {name}"));
+        for command in [
+            "sh -c \"echo {name}\"",
+            "/bin/bash -lc \"echo {path}\"",
+            "sh -ce \"echo {path}\"",
+            "sh -xc \"echo {path}\"",
+            "sh -c -- \"echo {path}\"",
+            "env FOO=1 sh -c \"echo {path}\"",
+            "nohup dash -c \"x {stem}\"",
+            "setsid zsh -c \"x {stem}\"",
+            "nice -n 5 ksh -c \"x {ext}\"",
+            "busybox ash -c \"x {name}\"",
+            "flatpak-spawn --host sh -c \"x {path}\"",
+            "sudo mksh -c \"x {path}\"",
+            "doas tcsh -c \"x {path}\"",
+            "fish --command \"x {path}\"",
+            "nu -c \"x {path}\"",
+            "pwsh -Command \"x {path}\"",
+            "python3 -c \"print({name})\"",
+            "python -c \"x {path}\"",
+            "perl -e \"x {path}\"",
+            "perl -ne \"x {path}\"",
+            "perl -E \"x {path}\"",
+            "ruby -e \"x {path}\"",
+            "node -e \"x {path}\"",
+            "sh -c{path}",
+            "sh -c \"x {folder}\"",
+        ] {
+            assert!(refused(command), "{command}");
+        }
+        for command in [
+            "sh -c \"echo \\\"$1\\\"\" sh {path}",
+            "sh -ce 'magick \"$1\" \"${{1%.*}}.png\"' sh {path}",
+            "env sh -c 'x \"$@\"' sh {paths}",
+            "python3 tool.py {path}",
+            "echo -c {name}",
+            "perl -w tool.pl {path}",
+            "code {paths}",
+        ] {
+            assert!(!refused(command), "{command}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_looks_like_an_option_gets_its_folder_in_front() {
+        let read = with("rm {name} {stem}.bak x{name} {path} --to={name}");
+        let runs = read.runs(&[PathBuf::from("/d/-rf")], Path::new("/d"), Menu::Items);
+        assert_eq!(
+            strings(&runs[0].arguments),
+            ["rm", "./-rf", "./-rf.bak", "x-rf", "/d/-rf", "--to=-rf"]
+        );
     }
 
     #[test]
@@ -1076,26 +1300,33 @@ mod tests {
     }
 
     #[test]
-    fn the_shell_for_a_terminal_runs_each_command_literally_in_its_folder() {
+    fn the_terminal_script_runs_each_command_literally_in_its_folder() {
+        use std::os::unix::ffi::OsStringExt;
         let directory = tempfile::tempdir().unwrap();
-        let first = directory.path().join("one");
-        let second = directory.path().join("two $(touch pwned)");
+        let first = directory.path().join("one 'quoted' $(touch pwned)");
+        let second = directory.path().join("two\nlines; touch pwned #");
         std::fs::create_dir_all(&first).unwrap();
         std::fs::create_dir_all(&second).unwrap();
+        let invalid = OsString::from_vec(b"bad \xff name".to_vec());
+        let nasty: Vec<OsString> = vec![
+            OsString::from("a b"),
+            OsString::from("it's \"q\""),
+            OsString::from("x;touch pwned;#.txt"),
+            OsString::from("$(touch pwned) `touch pwned`"),
+            OsString::from("new\nline"),
+            OsString::new(),
+            invalid,
+        ];
+        let mut arguments: Vec<OsString> =
+            ["sh", "-c", "pwd > out; printf '%s|' \"$@\" >> out", "x"]
+                .into_iter()
+                .map(OsString::from)
+                .collect();
+        arguments.extend(nasty.iter().cloned());
         let runs = [
             Run {
                 folder: first.clone(),
-                arguments: [
-                    "sh",
-                    "-c",
-                    "pwd > out; printf '%s|' \"$@\" >> out",
-                    "x",
-                    "a b",
-                    "$(touch pwned)",
-                ]
-                .into_iter()
-                .map(OsString::from)
-                .collect(),
+                arguments,
             },
             Run {
                 folder: second.clone(),
@@ -1105,18 +1336,73 @@ mod tests {
                     .collect(),
             },
         ];
-        let arguments = in_one_shell(&runs, "Press Enter");
-        let output = std::process::Command::new(&arguments[0])
-            .args(&arguments[1..])
+        let script = directory.path().join("script");
+        std::fs::write(&script, terminal_script(&runs, "Press 'Enter'")).unwrap();
+        let output = std::process::Command::new("sh")
+            .arg(&script)
+            .current_dir(directory.path())
             .stdin(std::process::Stdio::null())
             .output()
             .unwrap();
         assert!(output.status.success(), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stdout).ends_with("\nPress Enter"));
-        let written = std::fs::read_to_string(first.join("out")).unwrap();
-        assert_eq!(written, format!("{}\na b|$(touch pwned)|", first.display()));
+        assert!(String::from_utf8_lossy(&output.stdout).ends_with("\nPress 'Enter'"));
+        assert!(!script.exists(), "the script removes itself");
+        let mut expected = first.as_os_str().as_bytes().to_vec();
+        expected.push(b'\n');
+        for word in &nasty {
+            expected.extend_from_slice(word.as_bytes());
+            expected.push(b'|');
+        }
+        assert_eq!(std::fs::read(first.join("out")).unwrap(), expected);
         assert!(second.join("made here").exists());
-        assert!(!first.join("pwned").exists());
-        assert!(!directory.path().join("pwned").exists());
+        for folder in [directory.path(), first.as_path(), second.as_path()] {
+            assert!(!folder.join("pwned").exists());
+        }
+    }
+
+    #[test]
+    fn files_others_could_change_are_refused() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("actions");
+        std::fs::create_dir(&folder).unwrap();
+        let chmod = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        chmod(&folder, 0o700);
+        let file = folder.join("a.toml");
+        std::fs::write(&file, "name = \"A\"\ncommand = \"ls {path}\"\n").unwrap();
+        let message = |actions: &Actions| actions.files()[0].diagnostics[0].message.clone();
+        let uid = own_uid();
+        chmod(&file, 0o600);
+        assert!(Actions::load_as(&folder, uid).files()[0].action.is_some());
+
+        chmod(&file, 0o666);
+        let loaded = Actions::load_as(&folder, uid);
+        assert!(loaded.files()[0].action.is_none());
+        assert!(
+            message(&loaded).starts_with("the file can be changed by other users (mode 666)"),
+            "{}",
+            message(&loaded)
+        );
+
+        chmod(&file, 0o644);
+        chmod(&folder, 0o777);
+        let loaded = Actions::load_as(&folder, uid);
+        assert!(loaded.files()[0].action.is_none());
+        assert!(message(&loaded).starts_with("the actions folder can be changed by other users"));
+        chmod(&folder, 0o755);
+
+        let someone_else = uid.map(|uid| uid + 1);
+        let loaded = Actions::load_as(&folder, someone_else);
+        assert!(loaded.files()[0].action.is_none());
+        assert!(message(&loaded).contains("belongs to another user"));
+
+        let mut big = String::from("name = \"A\"\ncommand = \"ls {path}\"\n");
+        big.push_str(&"# padding\n".repeat(7000));
+        std::fs::write(&file, big).unwrap();
+        let loaded = Actions::load_as(&folder, uid);
+        assert!(loaded.files()[0].action.is_none());
+        assert!(message(&loaded).contains("at most 64 KiB"));
     }
 }
