@@ -1,6 +1,6 @@
 pkgname=raf-bin
 _pkgname=raf
-pkgver=0.4.1
+pkgver=0.4.2
 pkgrel=1
 pkgdesc='Fast desktop-integrated Linux file manager (prebuilt)'
 arch=('x86_64' 'aarch64')
@@ -25,8 +25,8 @@ conflicts=("$_pkgname" "$_pkgname-git")
 options=('!strip' '!debug')
 source_x86_64=("$url/releases/download/v$pkgver/$_pkgname-v$pkgver-x86_64-linux.tar.gz")
 source_aarch64=("$url/releases/download/v$pkgver/$_pkgname-v$pkgver-aarch64-linux.tar.gz")
-sha256sums_x86_64=('c0ec29d6b3de3225f763e862ee244c553a5fed934e28c7376eda40621d59c46f')
-sha256sums_aarch64=('714ea5505f67c1080fbee6ce72c4c5d595aa8b2ee9a46a3a743af95830d1d891')
+sha256sums_x86_64=('3509ea9571d1535f39447c28d3d2255cb40cc0b7e2d15291a4c5d29f33f82466')
+sha256sums_aarch64=('6ac351a821ed10521a068ebfe3942f1a05ab5e58df007a63512564c59c794f9f')
 
 package() {
   cd "$_pkgname-v$pkgver-$CARCH-linux"
