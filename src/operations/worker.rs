@@ -2516,6 +2516,58 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_locked_archive_asks_and_opens_with_the_password() {
+        let Some(seven) = tools::program(tools::SEVEN_ZIP) else {
+            return;
+        };
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("hidden.txt"), "h");
+        let kinds: [(&str, &[&str]); 4] = [
+            ("list.7z", &["-t7z"]),
+            ("names.7z", &["-t7z", "-mhe=on"]),
+            ("crypto.zip", &["-tzip"]),
+            ("aes.zip", &["-tzip", "-mem=AES256"]),
+        ];
+        for (archive, switches) in kinds {
+            let made = std::process::Command::new(&seven)
+                .current_dir(root.path())
+                .arg("a")
+                .args(switches)
+                .args([
+                    "-ppa ss",
+                    "-y",
+                    "-bd",
+                    "-bso0",
+                    "-bsp0",
+                    "--",
+                    archive,
+                    "hidden.txt",
+                ])
+                .status()
+                .unwrap();
+            assert!(made.success(), "{archive}");
+            let out = root.path().join(format!("out-{archive}"));
+            let archive = root.path().join(archive);
+            fs::create_dir(&out).unwrap();
+            let report = extract_into(&[&archive], &out, None);
+            assert!(
+                report.failures.is_empty(),
+                "{archive:?}: {:?}",
+                report.failures
+            );
+            assert_eq!(paths(&report.locked), std::slice::from_ref(&archive));
+            assert!(names(&out).is_empty(), "{:?}", names(&out));
+            let report = extract_into(&[&archive], &out, Some("pa ss"));
+            assert!(
+                report.failures.is_empty(),
+                "{archive:?}: {:?}",
+                report.failures
+            );
+            assert_eq!(fs::read_to_string(out.join("hidden.txt")).unwrap(), "h");
+        }
+    }
+
+    #[test]
     fn locked_archives_ask_for_the_password() {
         if !has(tools::SEVEN_ZIP) {
             return;

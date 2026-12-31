@@ -249,13 +249,21 @@ pub fn plain_message(line: &str) -> &str {
 
 pub fn asks_password(said: &str) -> bool {
     let said = said.to_ascii_lowercase();
+    // 7-Zip's words, then libarchive's for zip, 7z and rar: encrypted
+    // headers or contents, a missing or wrong passphrase, and encryption it
+    // cannot read at all. In every case 7-Zip with a password may open it.
     [
         "wrong password",
         "can not open encrypted archive",
         "cannot open encrypted archive",
         "passphrase required",
         "incorrect passphrase",
-        "header is encrypted",
+        "is encrypted, but currently not supported",
+        "encrypted file is unsupported",
+        "reading encrypted data is not currently supported",
+        "encryption is not supported",
+        "rar encryption support unavailable",
+        "decryption is unsupported",
     ]
     .iter()
     .any(|sign| said.contains(sign))
@@ -953,6 +961,12 @@ mod tests {
         assert!(asks_password(
             "bsdtar: The archive header is encrypted, but currently not supported"
         ));
+        assert!(asks_password(
+            "secret.7z: hidden.txt: The file content is encrypted, but currently not supported"
+        ));
+        assert!(asks_password("a.rar: Encryption is not supported"));
+        assert!(asks_password("RAR encryption support unavailable"));
+        assert!(asks_password("a.txt: Passphrase required for this entry"));
         assert!(!asks_password(
             "bsdtar: Error opening archive: Unrecognized archive format"
         ));
