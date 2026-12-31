@@ -347,6 +347,9 @@ raf service disable   # back to starting on demand</pre></div></div>
     <div class="card"><div class="code"><pre>raf config set service.renderer gl
 raf quit</pre></div></div>
     <p>At 1920×1080 both draw a page of a 100 000-entry folder in about 2 ms. At 3840×2160 the software renderer needs 4.5 ms on average and 14 to 19 ms for its worst frame, which is at the limit of a 60 Hz screen; the GPU renderer needs 2.5 ms and 8 to 12 ms. <code>GSK_RENDERER</code> in the service's environment wins over the setting.</p>
+    <p>Raf gives memory back when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes, 30 by default, after its last window closed. It drops the cached folders no tab shows and the pictures in memory that are not on screen, and returns the freed memory to the system; the hidden window stays. Each time it writes one <code>domain=memory</code> line to the log. To do it by hand, for example to compare memory before and after:</p>
+    <div class="card"><div class="code"><pre>gdbus call --session -d dev.erencan.Raf -o /dev/erencan/Raf \
+  -m org.gtk.Actions.Activate release-memory '[]' '{}'</pre></div></div>
   </section>
 
   <section id="views" data-related="tabs config theme">
@@ -790,6 +793,7 @@ accent = "#88c0c8"</pre></div>
     <div class="cfg-group" id="cfg-service">
       <div class="cfg-head"><h3>Service</h3><span><code>[service]</code></span></div>
       <div class="setting" id="cfg-service-stay_running"><div class="k"><code>service.stay_running</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Keep Raf running after its last window closes, so the next window opens at once. With <code>false</code>, Raf quits when its last window closes, once no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by <code>raf daemon</code> always stays. See <a href="#service-without">Without the service</a>.</p></div></div>
+      <div class="setting" id="cfg-service-idle_release"><div class="k"><code>service.idle_release</code><span class="def">default <code>30</code></span><span class="vals">0 to 1440</span></div><div class="d"><p>Minutes without an open window after which Raf lets go of the folders and pictures it keeps in memory. The hidden window that opens the next one at once stays. <code>0</code> keeps them. Does nothing when Raf quits with its last window. See <a href="#service-memory">Memory</a>. Also in Preferences under Advanced.</p></div></div>
       <div class="setting" id="cfg-service-renderer"><div class="k"><code>service.renderer</code><span class="def">default <code>"cairo"</code></span><span class="vals"><code>"cairo"</code> <code>"gl"</code> <code>"vulkan"</code> <code>"auto"</code></span></div><div class="d"><p>What GTK draws with. <code>"cairo"</code> draws on the CPU and uses the least memory; <code>"gl"</code> and <code>"vulkan"</code> draw on the GPU; <code>"auto"</code> lets GTK choose. Read when the service starts, so run <code>raf quit</code> after a change. <code>GSK_RENDERER</code> in the environment wins. See <a href="#service-memory">Memory</a>.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-update">
@@ -989,6 +993,15 @@ raf config set language de</pre></div></div>
     <h2>Changelog</h2>
     <p class="sub">What changed, newest first.</p>
     <ol class="timeline">
+      <li>
+        <span class="dot"></span>
+        <div class="card">
+          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="body"><ul>
+            <li>Gives memory back: when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes after the last window closed, Raf drops the folders and pictures it keeps in memory and returns the memory to the system. The next window still opens at once. Also in Preferences under Advanced.</li>
+          </ul></div>
+        </div>
+      </li>
       <li>
         <span class="dot ok"></span>
         <div class="card">

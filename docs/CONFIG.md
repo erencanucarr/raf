@@ -121,6 +121,7 @@ restart for it.
 | `compress.name_after_folder` | boolean | `true` | Name a new archive of several items after the folder they are in; off, it is called `Archive`. A name typed in the Compress menu wins either way |
 | `service.renderer` | `"cairo"`, `"gl"`, `"vulkan"`, `"auto"` | `"cairo"` | What GTK draws with; see [Renderer](#renderer) |
 | `service.stay_running` | boolean | `true` | Keep running after the last window closes. Off, Raf quits when its last window closes, once no copy or move runs and nothing it copied is on the clipboard. A service started with the session, by D-Bus or by `raf daemon` always stays |
+| `service.idle_release` | 0 to 1440 | `30` | Minutes without an open window after which Raf lets go of the folders and small pictures it keeps in memory; the hidden window that opens the next one at once stays. `0` keeps them. See [Memory](#memory) |
 | `update.check` | boolean | `false` | Look for a new release once a day and show a notification when one is out, with an Update button for a release archive; see [Updates](#updates) |
 
 ## Terminal
@@ -314,6 +315,25 @@ Measured on one desktop (Ryzen 7 7800X3D, RTX 3060), paging through a folder of
 Neither renderer grew during that run. At 3840×2160 `cairo` is close to the 16 ms a
 60 Hz frame allows, so if paging stutters on a 4K or high refresh rate screen, set
 `renderer = "gl"`.
+
+## Memory
+
+Raf gives memory back on its own. It does so when the system runs low, as reported by
+GMemoryMonitor (low-memory-monitor or the kernel's pressure stall information), at most
+once every 10 seconds. It also does so `service.idle_release` minutes after its last
+window closed; opening a window cancels that, and `0` turns it off. The setting does not
+matter when Raf quits with its last window.
+
+It drops the cached folders no open tab shows and the pictures in memory that are not on
+screen, then returns the freed memory to the system. Thumbnails in `~/.cache/thumbnails`
+stay. The hidden window that makes the next window open at once also stays.
+
+Each time it logs one line with `domain=memory`: the reason, how many folders and
+pictures it dropped, and the RSS before and after. To trigger it by hand:
+
+```sh
+gdbus call --session -d dev.erencan.Raf -o /dev/erencan/Raf -m org.gtk.Actions.Activate release-memory '[]' '{}'
+```
 
 ## History
 

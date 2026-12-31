@@ -745,6 +745,14 @@ msgstr "Açık kal"
 msgid "Keep running after the last window closes, so the next window opens at once. When off, Raf quits once its last window is closed, no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by raf daemon always stays."
 msgstr "Son pencere kapandıktan sonra da çalışmaya devam eder, böylece sonraki pencere anında açılır. Kapalıyken Raf, son penceresi kapanınca, süren bir kopyalama ya da taşıma yoksa ve kopyaladığı bir şey panoda durmuyorsa kapanır. Oturumla, D-Bus ile ya da raf daemon ile başlatılan hizmet her zaman açık kalır."
 
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Minutes before freeing memory"
+msgstr "Belleği boşaltmadan önceki dakika"
+
+#: src/config/settings.rs
+msgid "Minutes without an open window after which Raf lets go of the folders and small pictures it keeps in memory; the hidden window that opens the next one at once stays. 0 keeps them."
+msgstr "Açık pencere olmadan geçen bu kadar dakikadan sonra Raf, bellekte tuttuğu klasörleri ve küçük resimleri bırakır; sonraki pencereyi anında açan gizli pencere kalır. 0 hepsini tutar."
+
 #: src/config/settings.rs
 msgid "Cairo"
 msgstr "Cairo"

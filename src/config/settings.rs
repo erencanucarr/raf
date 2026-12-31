@@ -379,6 +379,12 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Keep running after the last window closes, so the next window opens at once. When off, Raf quits once its last window is closed, no copy or move is running and nothing it copied is still on the clipboard. A service started with the session, by D-Bus or by raf daemon always stays.",
     ),
     (
+        "service.idle_release",
+        int(0, 1440),
+        Preset::Int(30),
+        "Minutes without an open window after which Raf lets go of the folders and small pictures it keeps in memory; the hidden window that opens the next one at once stays. 0 keeps them.",
+    ),
+    (
         "update.check",
         Kind::Bool,
         Preset::Bool(false),

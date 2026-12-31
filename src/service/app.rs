@@ -2,7 +2,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::OsString;
 use std::ops::ControlFlow;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gtk::gdk;
@@ -25,6 +25,7 @@ use crate::places::network;
 use crate::service::file_chooser;
 use crate::service::file_manager1;
 use crate::service::launcher;
+use crate::service::memory::{self, IdleClock, RateLimit, Reason, Timer};
 use crate::service::reload::{self, Snapshot};
 use crate::service::renderer;
 use crate::service::restart;
@@ -64,6 +65,9 @@ struct Service {
     updating: Cell<bool>,
     /// A new release is installed, and Raf restarts once no copy or move is running.
     restart_when_idle: Cell<bool>,
+    memory_monitor: OnceCell<gio::MemoryMonitor>,
+    idle: RefCell<IdleClock>,
+    idle_timer: RefCell<Option<glib::SourceId>>,
 }
 
 fn log_diagnostics(file: &str, diagnostics: &[config::check::Diagnostic]) {
@@ -149,7 +153,11 @@ impl Service {
             operations_watcher: OnceCell::new(),
             updating: Cell::new(false),
             restart_when_idle: Cell::new(false),
+            memory_monitor: OnceCell::new(),
+            idle: RefCell::default(),
+            idle_timer: RefCell::default(),
         });
+        service.idle.replace(IdleClock::new(service.idle_delay()));
         if let Some(styles) = &service.styles {
             styles.set_user_styles(&snapshot.user_styles);
         }
@@ -165,6 +173,7 @@ impl Service {
         service.serve_pickers(calls);
         service.follow_operations();
         service.watch_for_releases();
+        service.follow_memory_pressure();
         service.set_staying(service.stays_running());
         log::info(
             "service",
@@ -240,6 +249,14 @@ impl Service {
                 }
             ))
             .build();
+        // Hidden: lets a test or a bug report release memory on demand.
+        let release_memory = gio::ActionEntry::builder("release-memory")
+            .activate(glib::clone!(
+                #[weak(rename_to = service)]
+                self,
+                move |_: &gtk::Application, _, _| service.release_memory(Reason::Request)
+            ))
+            .build();
         let restyle = gio::ActionEntry::builder("restyle")
             .activate(glib::clone!(
                 #[weak(rename_to = service)]
@@ -254,6 +271,7 @@ impl Service {
             restart,
             install_update,
             restyle,
+            release_memory,
         ]);
         if census::is_requested() {
             let report = gio::ActionEntry::builder("census")
@@ -454,6 +472,13 @@ impl Service {
         }
         if previous.service.stay_running != current.service.stay_running {
             self.set_staying(self.stays_running());
+        }
+        if previous.service != current.service {
+            let timer = self
+                .idle
+                .borrow_mut()
+                .set_delay(self.idle_delay(), Instant::now());
+            self.set_idle_timer(timer);
         }
         self.apply_theme();
         if previous.motion != current.motion {
@@ -714,7 +739,11 @@ impl Service {
             move |_| {
                 forget(&mut service.windows.borrow_mut(), &closing);
                 service.runtime.folders.trim();
-                super::memory::release_soon();
+                memory::release_soon();
+                if service.windows.borrow().is_empty() {
+                    let timer = service.idle.borrow_mut().last_window_closed(Instant::now());
+                    service.set_idle_timer(timer);
+                }
                 glib::Propagation::Proceed
             }
         ));
@@ -738,6 +767,55 @@ impl Service {
         }
         let released = self.keep_alive.take();
         drop(released);
+    }
+
+    fn release_memory(&self, reason: Reason) {
+        memory::release_memory(reason, &self.runtime.folders);
+    }
+
+    /// GMemoryMonitor reports when the kernel (PSI) or low-memory-monitor sees the system
+    /// short of memory. A resident service should then give back what it only keeps to be
+    /// fast, rather than be the process the OOM killer picks.
+    fn follow_memory_pressure(self: &Rc<Self>) {
+        let monitor = gio::MemoryMonitor::dup_default();
+        let limit = RefCell::new(RateLimit::new(memory::PRESSURE_EVERY));
+        let weak = Rc::downgrade(self);
+        monitor.connect_low_memory_warning(move |_, level| {
+            if let Some(service) = weak.upgrade()
+                && limit.borrow_mut().allows(Instant::now())
+            {
+                service.release_memory(Reason::Pressure(level));
+            }
+        });
+        let _ = self.memory_monitor.set(monitor);
+    }
+
+    /// How long after the last window closed memory is let go. A Raf that quits with its
+    /// last window has nothing to keep, so it never waits.
+    fn idle_delay(&self) -> Option<Duration> {
+        let minutes = self.runtime.config().service.idle_release;
+        (self.stays_running() && minutes > 0).then(|| Duration::from_secs(u64::from(minutes) * 60))
+    }
+
+    fn set_idle_timer(self: &Rc<Self>, timer: Timer) {
+        if let Some(earlier) = self.idle_timer.take() {
+            earlier.remove();
+        }
+        let Timer::Arm(delay) = timer else {
+            return;
+        };
+        let weak = Rc::downgrade(self);
+        let source = glib::timeout_add_local_once(delay, move || {
+            let Some(service) = weak.upgrade() else {
+                return;
+            };
+            service.idle_timer.take();
+            let due = service.idle.borrow_mut().fired();
+            if due && service.windows.borrow().is_empty() {
+                service.release_memory(Reason::Idle);
+            }
+        });
+        self.idle_timer.replace(Some(source));
     }
 
     fn follow_operations(self: &Rc<Self>) {
@@ -793,6 +871,8 @@ impl Service {
     }
 
     fn present(self: &Rc<Self>, window: Rc<Window>, startup_id: Option<&str>) {
+        let timer = self.idle.borrow_mut().window_opened();
+        self.set_idle_timer(timer);
         window.present(startup_id);
         self.windows.borrow_mut().push(window);
         self.prepare_spare_window(SPARE_WINDOW_DELAY);

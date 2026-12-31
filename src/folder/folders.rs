@@ -269,10 +269,24 @@ impl FolderCache {
     }
 
     pub fn trim(&self) {
-        let evicted = self
-            .folders
-            .borrow_mut()
-            .evict(|folder| Rc::strong_count(folder) == 1);
+        let evicted = self.folders.borrow_mut().evict(Self::unused);
+        self.forget(evicted);
+    }
+
+    /// Drops every folder no tab holds, whatever the limits, and says how many went. A
+    /// folder a tab shows, still loading or not, is held by that tab and stays.
+    pub fn release_unused(&self) -> usize {
+        let evicted = self.folders.borrow_mut().evict_all(Self::unused);
+        let dropped = evicted.len();
+        self.forget(evicted);
+        dropped
+    }
+
+    fn unused(folder: &Rc<Folder>) -> bool {
+        Rc::strong_count(folder) == 1
+    }
+
+    fn forget(&self, evicted: Vec<Rc<Folder>>) {
         for folder in evicted {
             folder.cancellable.borrow().cancel();
             self.monitor.unwatch(folder.id);
@@ -619,6 +633,57 @@ mod tests {
         assert_eq!(cache.folders.borrow().len(), 2);
         assert!(Rc::ptr_eq(&one, &cache.open(&locations[0])));
         assert!(Rc::ptr_eq(&three, &cache.open(&locations[2])));
+    }
+
+    #[test]
+    fn releasing_drops_every_folder_no_tab_holds() {
+        let root = tempfile::tempdir().unwrap();
+        let mut locations = Vec::new();
+        for name in ["shown", "loading", "left", "also_left"] {
+            let path = root.path().join(name);
+            std::fs::create_dir(&path).unwrap();
+            for n in 0..50 {
+                std::fs::write(path.join(format!("file{n}")), "x").unwrap();
+            }
+            locations.push(gio::File::for_path(path));
+        }
+        let (sender, messages) = async_channel::unbounded();
+        let cache = FolderCache::new(24, 120_000, sender);
+
+        let shown = cache.open(&locations[0]);
+        let left = cache.open(&locations[2]);
+        let also_left = cache.open(&locations[3]);
+        pump_until(&cache, &messages, || {
+            [&shown, &left, &also_left]
+                .iter()
+                .all(|folder| folder.state() == LoadState::Ready)
+        });
+        let observed = shown.observe(|_| {});
+        drop(left);
+        drop(also_left);
+        let loading = cache.open(&locations[1]);
+        assert!(loading.is_loading());
+        cache.trim();
+        assert_eq!(
+            cache.folders.borrow().len(),
+            4,
+            "under budget, trim keeps all"
+        );
+
+        assert_eq!(cache.release_unused(), 2);
+        assert_eq!(cache.folders.borrow().len(), 2);
+        assert!(Rc::ptr_eq(&shown, &cache.open(&locations[0])));
+        assert!(Rc::ptr_eq(&loading, &cache.open(&locations[1])));
+        pump_until(&cache, &messages, || loading.state() == LoadState::Ready);
+        assert_eq!(loading.len(), 50);
+        assert_eq!(shown.len(), 50);
+        shown.unobserve(observed);
+
+        let reopened = cache.open(&locations[2]);
+        assert!(reopened.is_loading(), "a dropped folder is listed again");
+        pump_until(&cache, &messages, || reopened.state() == LoadState::Ready);
+        assert_eq!(reopened.len(), 50);
+        assert_eq!(cache.release_unused(), 0);
     }
 
     #[test]

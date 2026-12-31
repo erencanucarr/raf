@@ -242,6 +242,37 @@ pub fn set_budget(megabytes: usize) {
     evicted.iter().for_each(Thumbnail::release);
 }
 
+/// Lets go of every picture kept in memory that is not on screen, and says how many went.
+/// Only the memory copies go: the files in ~/.cache/thumbnails stay, so a picture comes
+/// back from there when its folder is shown again.
+pub fn release_unseen() -> usize {
+    let mut unseen =
+        RECENT.with_borrow_mut(|recent| evict(recent, 0, Thumbnail::bytes, |old| !old.is_seen()));
+    // A picture keep() pushed out of RECENT for a newer copy, or one still loading, is
+    // only reachable through LIVE.
+    let elsewhere: Vec<Thumbnail> = LIVE.with_borrow_mut(|live| {
+        live.retain(|known| known.upgrade().is_some());
+        live.iter()
+            .filter_map(glib::WeakRef::upgrade)
+            .filter(|known| !known.is_seen() && !unseen.contains(known))
+            .filter(|known| {
+                known.imp().picture.borrow().is_some() || known.imp().load.borrow().is_some()
+            })
+            .collect()
+    });
+    unseen.extend(elsewhere);
+    let mut dropped = 0;
+    for thumbnail in unseen {
+        // A load left running would keep() its picture again once it finishes.
+        if let Some(load) = thumbnail.imp().load.take() {
+            load.abort();
+        }
+        dropped += usize::from(thumbnail.imp().picture.borrow().is_some());
+        thumbnail.release();
+    }
+    dropped
+}
+
 pub fn show(
     image: &gtk::Image,
     entry: &Entry,
@@ -647,6 +678,39 @@ mod tests {
         );
         assert_eq!(slots, [(1, 40), (4, 40)]);
         assert!(evict(&mut slots, 0, bytes, |_| false).is_empty());
+    }
+
+    #[test]
+    fn releasing_empties_the_memory_cache() {
+        let pixels = glib::Bytes::from_owned(vec![0u8; 64 * 64 * 4]);
+        let picture = gdk::MemoryTexture::new(64, 64, gdk::MemoryFormat::R8g8b8a8, &pixels, 64 * 4);
+        let kept: Vec<Thumbnail> = (0..4)
+            .map(|n| {
+                let thumbnail: Thumbnail = glib::Object::new();
+                LIVE.with_borrow_mut(|live| live.push(thumbnail.downgrade()));
+                thumbnail.imp().source.get_or_init(|| {
+                    Arc::new(Source {
+                        file: gio::File::for_path(format!("/tmp/{n}.png")),
+                        modified: 0,
+                        content_type: sample_content_type("image/png"),
+                    })
+                });
+                thumbnail.imp().side.set(64);
+                thumbnail.keep(Some(picture.clone().upcast()));
+                thumbnail
+            })
+            .collect();
+        let replaced = RECENT.with_borrow_mut(|recent| recent.remove(3));
+        assert!(replaced.imp().picture.borrow().is_some());
+        assert_eq!(RECENT.with_borrow(Vec::len), 3);
+
+        assert_eq!(release_unseen(), 4, "also the copy only LIVE knows");
+        assert_eq!(RECENT.with_borrow(Vec::len), 0);
+        for thumbnail in &kept {
+            assert!(thumbnail.imp().picture.borrow().is_none());
+            assert_eq!(thumbnail.imp().side.get(), 0, "asks again when drawn");
+        }
+        assert_eq!(release_unseen(), 0);
     }
 
     #[test]

@@ -76,6 +76,12 @@ impl<K: PartialEq, V> LruCache<K, V> {
         }
         evicted
     }
+
+    /// Takes out every evictable item, however far under budget the cache is.
+    pub fn evict_all(&mut self, is_evictable: impl Fn(&V) -> bool) -> Vec<V> {
+        let taken = self.slots.extract_if(.., |slot| is_evictable(&slot.value));
+        taken.map(|slot| slot.value).collect()
+    }
 }
 
 #[cfg(test)]
@@ -154,6 +160,17 @@ mod tests {
         assert_eq!(evict_all(&mut cache), [1]);
         cache.set_limits(2, 10);
         assert_eq!(evict_all(&mut cache), [2]);
+    }
+
+    #[test]
+    fn evict_all_ignores_the_budget_but_keeps_pinned_items() {
+        let mut cache = LruCache::new(10, usize::MAX);
+        cache.insert("a", 1, 0);
+        cache.insert("b", 2, 0);
+        cache.insert("c", 3, 0);
+        assert_eq!(cache.evict_all(|value| *value != 2), [1, 3]);
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.get(&"b"), Some(&2));
     }
 
     #[test]

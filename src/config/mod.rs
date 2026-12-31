@@ -184,6 +184,8 @@ impl SidebarConfig {
 pub struct ServiceConfig {
     pub renderer: Renderer,
     pub stay_running: bool,
+    /// Minutes without a window before cached memory is let go; 0 never.
+    pub idle_release: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -381,6 +383,7 @@ impl Config {
             service: ServiceConfig {
                 renderer: Renderer::from_name(read.text("service.renderer")),
                 stay_running: read.flag("service.stay_running"),
+                idle_release: u32::try_from(read.number("service.idle_release")).unwrap_or(0),
             },
             history: HistoryConfig {
                 enabled: read.flag("history.enabled"),

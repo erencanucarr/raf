@@ -248,7 +248,10 @@ const PAGES: &[PageSpec] = &[
                 &["network.auto_connect", "network.own_dialogs"],
             ),
             group(noop("Compress"), &["compress.name_after_folder"]),
-            group(noop("Running"), &["service.stay_running"]),
+            group(
+                noop("Running"),
+                &["service.stay_running", "service.idle_release"],
+            ),
             group(noop("Updates"), &["update.check"]),
             group(noop("Drawing"), &["service.renderer"]),
         ],
@@ -282,6 +285,10 @@ const TITLES: &[(&str, &str)] = &[
     ("cache.max_entries", noop("Cached entries")),
     ("cache.thumbnail_memory", noop("Picture memory")),
     ("service.renderer", noop("Renderer")),
+    (
+        "service.idle_release",
+        noop("Minutes before freeing memory"),
+    ),
     ("history.enabled", noop("Keep a history")),
     ("history.keep_days", noop("Days to keep")),
     ("motion.selection", noop("Animate the selection")),

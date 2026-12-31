@@ -37,6 +37,7 @@ The code is organized by domain; see [decisions/0010](decisions/0010-domains.md)
 | `raf log --follow` | the structured log as it is written |
 | `RAF_TIMING_LOG=/tmp/t.log raf daemon` | nanosecond marks for start-up, first frame, each folder load, and the cost of every frame |
 | `RAF_CENSUS=1 raf daemon`, then `gdbus call --session --dest dev.erencan.Raf --object-path /dev/erencan/Raf --method org.freedesktop.Application.ActivateAction census '[]' '{}'` | live windows, tabs, folders, list models and entries, written to the log |
+| `gdbus call --session --dest dev.erencan.Raf --object-path /dev/erencan/Raf --method org.gtk.Actions.Activate release-memory '[]' '{}'`, no `RAF_CENSUS` needed | drops cached folders and in-memory thumbnails as under memory pressure, and logs one `domain=memory` line with `reason=request`, the counts dropped and the RSS before and after |
 | `GSK_RENDERER=cairo heaptrack --record-only raf daemon` | every allocation; set the renderer so the service does not re-execute itself |
 | `perf record -g raf daemon` | where the CPU time goes |
 
