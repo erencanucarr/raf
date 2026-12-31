@@ -34,6 +34,16 @@ msgstr ""
 msgid "{name} is no longer in the trash, so this cannot be undone"
 msgstr ""
 
+#: src/operations/worker.rs
+#, python-brace-format
+msgid "{name}: refused, because {entry} would land outside the folder"
+msgstr ""
+
+#: src/operations/worker.rs
+#, python-brace-format
+msgid "{name}: refused, because an entry would land outside the folder"
+msgstr ""
+
 #: src/places/mod.rs src/config/settings.rs
 msgid "Home"
 msgstr ""

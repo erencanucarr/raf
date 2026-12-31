@@ -192,12 +192,59 @@ pub enum Placement {
     Folder(String),
 }
 
+// A lone hidden item still goes into a folder: placed directly, an archive
+// could drop a .bashrc, .profile or .git into the folder without the user
+// seeing it arrive.
 pub fn placement(names: &[String], base: &str) -> Placement {
     match names {
         [] => Placement::Empty,
-        [one] => Placement::Item(one.clone()),
+        [one] if !one.starts_with('.') => Placement::Item(one.clone()),
         _ => Placement::Folder(base.to_string()),
     }
+}
+
+// What tools say when they skip an entry that would land outside the folder
+// they extract into. 7-Zip names the entry after the message, the others
+// before it.
+const REFUSALS: &[&str] = &[
+    "path contains '..'",
+    "path is absolute",
+    "cannot extract through symlink",
+    "member name contains '..'",
+    "removing leading",
+    "dangerous link",
+    "dangerous symbolic link",
+];
+
+// Finds a refused entry in what a tool said: Some(Some(entry)) names it,
+// Some(None) when the tool did not say which one, None when nothing was
+// refused.
+pub fn refused_entry(said: &str) -> Option<Option<String>> {
+    said.lines().find_map(|line| {
+        let lower = line.to_ascii_lowercase();
+        let (at, refusal) = REFUSALS
+            .iter()
+            .find_map(|refusal| lower.find(refusal).map(|at| (at, *refusal)))?;
+        let entry = if refusal.starts_with("dangerous") {
+            line[at..].split(" : ").nth(1).unwrap_or("")
+        } else {
+            let before = ["bsdtar: ", "tar: ", "ERROR: "]
+                .iter()
+                .fold(&line[..at], |text, prefix| {
+                    text.strip_prefix(prefix).unwrap_or(text)
+                });
+            before.trim_end().trim_end_matches(':')
+        };
+        let entry = entry.trim();
+        Some((!entry.is_empty()).then(|| entry.to_string()))
+    })
+}
+
+// libarchive ends many messages with the errno it did not have.
+pub fn plain_message(line: &str) -> &str {
+    line.strip_suffix(": Unknown error -1")
+        .unwrap_or(line)
+        .trim_end()
 }
 
 pub fn asks_password(said: &str) -> bool {
@@ -465,6 +512,7 @@ pub fn extract_command(
             "-C".into(),
             into.into(),
             "--no-same-owner".into(),
+            "--no-same-permissions".into(),
         ];
         arguments.extend(extra.iter().map(OsString::from));
         command(program, arguments, None)
@@ -743,6 +791,10 @@ mod tests {
             placement(&names(&["a.jpg", "b.jpg"]), "archive"),
             Placement::Folder("archive".to_string())
         );
+        assert_eq!(
+            placement(&names(&[".bashrc"]), "archive"),
+            Placement::Folder("archive".to_string())
+        );
         assert_eq!(placement(&[], "archive"), Placement::Empty);
     }
 
@@ -767,6 +819,7 @@ mod tests {
                 "-C",
                 "/p/.a.zip.raf-partial",
                 "--no-same-owner",
+                "--no-same-permissions",
                 "--passphrase",
                 NO_PASSWORD
             ]
@@ -808,6 +861,7 @@ mod tests {
         assert_eq!(gnu.program, PathBuf::from("/bin/tar"));
         assert!(words(&gnu).contains(&"-J".to_string()));
         assert!(words(&gnu).contains(&"--no-same-owner".to_string()));
+        assert!(words(&gnu).contains(&"--no-same-permissions".to_string()));
         assert!(
             extract_command(
                 Packed::SevenZip,
@@ -902,6 +956,43 @@ mod tests {
         assert!(!asks_password(
             "bsdtar: Error opening archive: Unrecognized archive format"
         ));
+    }
+
+    #[test]
+    fn refused_entries_are_named() {
+        let named = |text: &str| refused_entry(text);
+        assert_eq!(
+            named(
+                "bsdtar: Failed to set default locale\n../escape.txt: Path contains '..': Unknown error -1\nbsdtar: Error exit delayed from previous errors"
+            ),
+            Some(Some("../escape.txt".to_string()))
+        );
+        assert_eq!(
+            named("/etc/passwd: Path is absolute"),
+            Some(Some("/etc/passwd".to_string()))
+        );
+        assert_eq!(
+            named("top/link/x: Cannot extract through symlink top/link"),
+            Some(Some("top/link/x".to_string()))
+        );
+        assert_eq!(
+            named("tar: ../evil: Member name contains '..'"),
+            Some(Some("../evil".to_string()))
+        );
+        assert_eq!(
+            named("tar: Removing leading `../' from member names"),
+            Some(None)
+        );
+        assert_eq!(
+            named("ERROR: Dangerous link path was ignored : top/link : /etc"),
+            Some(Some("top/link".to_string()))
+        );
+        assert_eq!(named("ERROR: Wrong password : a.txt"), None);
+        assert_eq!(
+            plain_message("a.txt: Incorrect passphrase: Unknown error -1"),
+            "a.txt: Incorrect passphrase"
+        );
+        assert_eq!(plain_message("plain words"), "plain words");
     }
 
     #[test]
