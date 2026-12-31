@@ -20,10 +20,15 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: cachix/install-nix-action@v31
-      # Keeps what Nix built (the dependencies above all) in the GitHub Actions cache, so a run
-      # only rebuilds what changed. Runs on main save it; pull requests and tags restore it.
-      - uses: DeterminateSystems/magic-nix-cache-action@main
+      # Keeps the Nix store (the dependencies above all) in the GitHub Actions cache as one
+      # archive, so a run only rebuilds what changed. One archive rather than one cache entry per
+      # store path: hundreds of entries ran into GitHub's cache rate limit and starved the release
+      # build's own cache. A new key is saved when flake.lock or Cargo.lock change; runs on main
+      # save it, pull requests and tags restore it.
+      - uses: nix-community/cache-nix-action@v7
         with:
-          use-flakehub: false
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          gc-max-store-size-linux: 4G
       - name: Build, test, lint and check formatting
         run: nix flake check -L
