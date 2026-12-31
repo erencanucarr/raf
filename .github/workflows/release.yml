@@ -3,21 +3,31 @@ name: Release
 on:
   push:
     tags: ["v*"]
+    # A push to main builds and test-installs the packages without publishing them. Besides
+    # catching packaging problems early, this keeps the build caches warm: a tag's run can only
+    # restore caches saved on main, never those of an earlier tag.
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: write
 
 jobs:
+  # The Check workflow already runs on every push to main, so only a tag runs it again here.
   checks:
     name: checks
+    if: startsWith(github.ref, 'refs/tags/')
     uses: ./.github/workflows/check.yml
     permissions:
       contents: read
 
+  # The build does not wait for the checks: both run at once, and publish needs both.
   build:
     name: build ${{ matrix.arch }}
-    needs: checks
     runs-on: ${{ matrix.runner }}
     container: ubuntu:26.04
     strategy:
@@ -39,6 +49,11 @@ jobs:
             ca-certificates curl build-essential pkg-config libgtk-4-dev
           pkg-config --modversion gtk4
       - uses: dtolnay/rust-toolchain@stable
+      # Caches the dependencies' build and ~/.cargo/bin, so the packagers below are only compiled
+      # when the cache is empty; cargo install skips a tool that is already installed.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
       - name: Install packagers
         run: cargo install --locked cargo-deb cargo-generate-rpm
       - name: Build
@@ -112,7 +127,7 @@ jobs:
 
   publish:
     name: publish
-    needs: verify
+    needs: [checks, verify]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
