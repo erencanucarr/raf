@@ -144,7 +144,7 @@
   <div class="doc">
   <section id="overview">
     <div class="kb-hero">
-      <a class="kb-pill" href="#changelog"><span class="kb-pill-tag">v0.4.1</span>New folder, Properties, raf update and a clearer selection<svg><use href="#i-chev"/></svg></a>
+      <a class="kb-pill" href="#changelog"><span class="kb-pill-tag">v0.4.2</span>Extract archives and your own right-click actions<svg><use href="#i-chev"/></svg></a>
       <h1>Raf documentation</h1>
       <p class="lead">How to install, use and configure Raf, the Linux file manager that is already open when you ask for it.</p>
       <div class="kb-actions">
@@ -254,11 +254,11 @@ makepkg -si</pre></div>
         <div class="body"><p class="note">For Arch, CachyOS, EndeavourOS, Manjaro and the rest of the family. <code>raf-bin</code> installs the binary from the latest release, so there is nothing to compile and it takes seconds. To build the latest <code>main</code> yourself instead, run <code>makepkg -si</code> in <code>packaging/arch</code> for the <code>raf-git</code> package; it takes a few minutes, and <code>--nocheck</code> skips the tests to halve that. To update, <code>git pull</code> and run <code>makepkg -si</code> again. <code>pacman -R raf-bin</code> or <code>pacman -R raf-git</code> removes it. Install <code>gvfs</code> for the trash, drives and network locations. Then <code>systemctl --user enable --now raf.service</code> starts Raf with your session; see <a href="#service">Start with your session</a>.</p></div>
       </div>
       <div data-panel="archive" hidden>
-        <div class="code"><pre>curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.1/raf-v0.4.1-x86_64-linux.tar.gz
-curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.1/raf-v0.4.1-x86_64-linux.tar.gz.sha256
-sha256sum -c raf-v0.4.1-x86_64-linux.tar.gz.sha256
-tar -xzf raf-v0.4.1-x86_64-linux.tar.gz
-install -Dm755 raf-v0.4.1-x86_64-linux/raf ~/.local/bin/raf</pre></div>
+        <div class="code"><pre>curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.2/raf-v0.4.2-x86_64-linux.tar.gz
+curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.2/raf-v0.4.2-x86_64-linux.tar.gz.sha256
+sha256sum -c raf-v0.4.2-x86_64-linux.tar.gz.sha256
+tar -xzf raf-v0.4.2-x86_64-linux.tar.gz
+install -Dm755 raf-v0.4.2-x86_64-linux/raf ~/.local/bin/raf</pre></div>
         <div class="body"><p class="note">Take the archive for your machine, <code>x86_64</code> or <code>aarch64</code>, from the <a href="https://github.com/erencanucarr/raf/releases/latest">latest release</a>; it needs GTK 4.20 or newer. The checksum shows that the download is complete, not who made it. Its <code>data/</code> folder holds the files in <a href="#install-files">What gets installed</a>, written for <code>/usr/bin</code>; change that path if <code>raf</code> lives elsewhere. <code>raf update</code> keeps it current; see <a href="#updates">Updates</a>. The release also has a <code>.deb</code> and an <code>.rpm</code>.</p></div>
       </div>
       <div data-panel="run" hidden>
@@ -967,9 +967,9 @@ raf config set language de</pre></div></div>
         </div>
       </li>
       <li>
-        <span class="dot"></span>
+        <span class="dot ok"></span>
         <div class="card">
-          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="title"><h4>0.4.2</h4><span class="meta">2026-12-31</span></div>
           <div class="body"><ul>
             <li><a href="#compress">Extract here and Extract to…</a> in the right-click menu of archives: zip, 7z, rar, tar in all its forms and single compressed files. One top-level item lands as it is, several go into a folder named after the archive, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash.</li>
             <li>Archives with a password ask for it, and archives with entries or links that would end up outside are refused.</li>
@@ -1092,7 +1092,7 @@ raf config set language de</pre></div></div>
       <div class="foot-brand">
         <a class="foot-logo" href="#overview"><span class="mark"><img class="logo-dark" src="../assets/logo/raf-light.svg" alt=""><img class="logo-light" src="../assets/logo/raf-dark.svg" alt=""></span><b>Raf</b></a>
         <p>A fast file manager for Linux, already open when you ask for it.</p>
-        <div class="foot-meta"><span class="foot-ver">v0.4.1 beta</span><span>GTK 4</span><span>GPL-3.0-or-later</span></div>
+        <div class="foot-meta"><span class="foot-ver">v0.4.2 beta</span><span>GTK 4</span><span>GPL-3.0-or-later</span></div>
       </div>
       <nav class="foot-cols" aria-label="Footer">
         <div><h4>Get started</h4><a href="#install">Install</a><a href="#first-window">Your first window</a><a href="#service">Start with your session</a><a href="#nix">Nix and Home Manager</a></div>
