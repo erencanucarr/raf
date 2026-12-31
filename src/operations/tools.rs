@@ -70,6 +70,149 @@ pub const ANY_TAR: &[&str] = &["bsdtar", "tar"];
 pub const MAGICK: &[&str] = &["magick"];
 pub const PDFTOPPM: &[&str] = &["pdftoppm"];
 pub const OFFICE: &[&str] = &["soffice", "libreoffice"];
+pub const TAR: &[&str] = &["tar"];
+
+// bsdtar asks for a passphrase on the terminal when an archive is encrypted
+// and it has none. Giving it this one keeps it from asking: an encrypted
+// archive then fails with "Incorrect passphrase" and Raf asks the user.
+const NO_PASSWORD: &str = "raf-no-password";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Packed {
+    Zip,
+    Tar,
+    TarGz,
+    TarBz2,
+    TarXz,
+    TarZst,
+    SevenZip,
+    Rar,
+    Gz,
+    Bz2,
+    Xz,
+    Zst,
+}
+
+const PACKED_NAMES: &[(&str, Packed)] = &[
+    (".tar.gz", Packed::TarGz),
+    (".tgz", Packed::TarGz),
+    (".tar.bz2", Packed::TarBz2),
+    (".tbz2", Packed::TarBz2),
+    (".tbz", Packed::TarBz2),
+    (".tar.xz", Packed::TarXz),
+    (".txz", Packed::TarXz),
+    (".tar.zst", Packed::TarZst),
+    (".tzst", Packed::TarZst),
+    (".tar", Packed::Tar),
+    (".zip", Packed::Zip),
+    (".7z", Packed::SevenZip),
+    (".rar", Packed::Rar),
+    (".gz", Packed::Gz),
+    (".bz2", Packed::Bz2),
+    (".xz", Packed::Xz),
+    (".zst", Packed::Zst),
+];
+
+const PACKED_TYPES: &[(&str, Packed)] = &[
+    ("application/zip", Packed::Zip),
+    ("application/x-zip-compressed", Packed::Zip),
+    ("application/x-tar", Packed::Tar),
+    ("application/x-compressed-tar", Packed::TarGz),
+    ("application/x-bzip-compressed-tar", Packed::TarBz2),
+    ("application/x-bzip2-compressed-tar", Packed::TarBz2),
+    ("application/x-xz-compressed-tar", Packed::TarXz),
+    ("application/x-zstd-compressed-tar", Packed::TarZst),
+    ("application/x-7z-compressed", Packed::SevenZip),
+    ("application/vnd.rar", Packed::Rar),
+    ("application/x-rar", Packed::Rar),
+    ("application/x-rar-compressed", Packed::Rar),
+    ("application/gzip", Packed::Gz),
+    ("application/x-gzip", Packed::Gz),
+    ("application/x-bzip", Packed::Bz2),
+    ("application/x-bzip2", Packed::Bz2),
+    ("application/x-xz", Packed::Xz),
+    ("application/zstd", Packed::Zst),
+    ("application/x-zstd", Packed::Zst),
+];
+
+impl Packed {
+    pub fn takes_password(self) -> bool {
+        matches!(self, Self::Zip | Self::SevenZip | Self::Rar)
+    }
+
+    fn decompressor(self) -> Option<&'static [&'static str]> {
+        match self {
+            Self::Gz => Some(&["gzip"]),
+            Self::Bz2 => Some(&["bzip2"]),
+            Self::Xz => Some(&["xz"]),
+            Self::Zst => Some(&["zstd"]),
+            _ => None,
+        }
+    }
+
+    fn tar_flag(self) -> Option<&'static str> {
+        match self {
+            Self::TarGz => Some("-z"),
+            Self::TarBz2 => Some("-j"),
+            Self::TarXz => Some("-J"),
+            Self::TarZst => Some("--zstd"),
+            _ => None,
+        }
+    }
+}
+
+fn packed_suffix(name: &str) -> Option<(usize, Packed)> {
+    let lower = name.to_ascii_lowercase();
+    PACKED_NAMES
+        .iter()
+        .find(|(suffix, _)| lower.len() > suffix.len() && lower.ends_with(suffix))
+        .map(|(suffix, packed)| (suffix.len(), *packed))
+}
+
+pub fn packed_of(name: &str, content_type: &str) -> Option<Packed> {
+    packed_suffix(name).map(|(_, packed)| packed).or_else(|| {
+        PACKED_TYPES
+            .iter()
+            .find(|(kind, _)| *kind == content_type)
+            .map(|(_, packed)| *packed)
+    })
+}
+
+pub fn extracted_name(name: &str) -> String {
+    match packed_suffix(name) {
+        Some((length, _)) => name[..name.len() - length].to_string(),
+        None => stem(name).to_string(),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Placement {
+    Empty,
+    Item(String),
+    Folder(String),
+}
+
+pub fn placement(names: &[String], base: &str) -> Placement {
+    match names {
+        [] => Placement::Empty,
+        [one] => Placement::Item(one.clone()),
+        _ => Placement::Folder(base.to_string()),
+    }
+}
+
+pub fn asks_password(said: &str) -> bool {
+    let said = said.to_ascii_lowercase();
+    [
+        "wrong password",
+        "can not open encrypted archive",
+        "cannot open encrypted archive",
+        "passphrase required",
+        "incorrect passphrase",
+        "header is encrypted",
+    ]
+    .iter()
+    .any(|sign| said.contains(sign))
+}
 
 pub fn source_of(content_type: &str) -> Option<Source> {
     if content_type == "application/pdf" {
@@ -135,6 +278,11 @@ pub fn can_compress(format: Archive, password: bool) -> bool {
     compress_command(format, Path::new("a"), &[], password.then_some(""), probe).is_some()
 }
 
+pub fn can_extract(format: Packed) -> bool {
+    let probe = |names: &[&str]| program(names);
+    extract_command(format, Path::new("a"), Path::new("b"), "c", None, probe).is_some()
+}
+
 pub fn can_convert(source: Source) -> bool {
     program(match source {
         Source::Image => MAGICK,
@@ -184,6 +332,7 @@ pub struct Command {
     pub program: PathBuf,
     pub arguments: Vec<OsString>,
     pub input: Option<String>,
+    pub output: Option<PathBuf>,
 }
 
 fn command(program: PathBuf, arguments: Vec<OsString>, input: Option<String>) -> Command {
@@ -191,6 +340,7 @@ fn command(program: PathBuf, arguments: Vec<OsString>, input: Option<String>) ->
         program,
         arguments,
         input,
+        output: None,
     }
 }
 
@@ -255,6 +405,78 @@ pub fn compress_command(
     }
     let extra: Vec<&str> = format.tar_flag().into_iter().collect();
     find(ANY_TAR).map(|program| tar(program, &extra))
+}
+
+fn seven_zip_extract(
+    program: PathBuf,
+    archive: &Path,
+    into: &Path,
+    password: Option<&str>,
+) -> Command {
+    let mut arguments: Vec<OsString> = vec!["x".into()];
+    // A bare -p means "no password" when extracting, so 7-Zip never waits
+    // for one; without it 7-Zip reads the password from standard input.
+    if password.is_none() {
+        arguments.push("-p".into());
+    }
+    for switch in ["-y", "-bd", "-bso0", "-bsp0"] {
+        arguments.push(switch.into());
+    }
+    let mut output = OsString::from("-o");
+    output.push(into);
+    arguments.push(output);
+    arguments.push("--".into());
+    arguments.push(archive.into());
+    command(program, arguments, password.map(|text| format!("{text}\n")))
+}
+
+pub fn extract_command(
+    format: Packed,
+    archive: &Path,
+    into: &Path,
+    base: &str,
+    password: Option<&str>,
+    find: impl Fn(&[&str]) -> Option<PathBuf>,
+) -> Option<Command> {
+    if password.is_some() {
+        if !format.takes_password() {
+            return None;
+        }
+        return find(SEVEN_ZIP).map(|program| seven_zip_extract(program, archive, into, password));
+    }
+    if let Some(names) = format.decompressor() {
+        return find(names)
+            .map(|program| {
+                let arguments = vec!["-d".into(), "-c".into(), "--".into(), archive.into()];
+                Command {
+                    output: Some(into.join(base)),
+                    ..command(program, arguments, None)
+                }
+            })
+            .or_else(|| {
+                find(SEVEN_ZIP).map(|program| seven_zip_extract(program, archive, into, None))
+            });
+    }
+    let tar = |program: PathBuf, extra: &[&str]| {
+        let mut arguments: Vec<OsString> = vec![
+            "-x".into(),
+            "-f".into(),
+            archive.into(),
+            "-C".into(),
+            into.into(),
+            "--no-same-owner".into(),
+        ];
+        arguments.extend(extra.iter().map(OsString::from));
+        command(program, arguments, None)
+    };
+    if let Some(program) = find(BSDTAR) {
+        return Some(tar(program, &["--passphrase", NO_PASSWORD]));
+    }
+    if format.takes_password() {
+        return find(SEVEN_ZIP).map(|program| seven_zip_extract(program, archive, into, None));
+    }
+    let extra: Vec<&str> = format.tar_flag().into_iter().collect();
+    find(TAR).map(|program| tar(program, &extra))
 }
 
 pub fn image_command(
@@ -471,6 +693,215 @@ mod tests {
             archive_name(&["a".to_string(), "b".to_string()], "Archive"),
             "Archive"
         );
+    }
+
+    #[test]
+    fn archives_are_known_by_name_or_content_type() {
+        assert_eq!(packed_of("photos.tar.gz", ""), Some(Packed::TarGz));
+        assert_eq!(packed_of("Photos.TGZ", ""), Some(Packed::TarGz));
+        assert_eq!(packed_of("a.tar.zst", ""), Some(Packed::TarZst));
+        assert_eq!(packed_of("a.tbz2", ""), Some(Packed::TarBz2));
+        assert_eq!(packed_of("a.txz", ""), Some(Packed::TarXz));
+        assert_eq!(packed_of("a.rar", ""), Some(Packed::Rar));
+        assert_eq!(packed_of("notes.txt.gz", ""), Some(Packed::Gz));
+        assert_eq!(packed_of("dump.zst", ""), Some(Packed::Zst));
+        assert_eq!(packed_of("download", "application/zip"), Some(Packed::Zip));
+        assert_eq!(
+            packed_of("backup", "application/x-compressed-tar"),
+            Some(Packed::TarGz)
+        );
+        assert_eq!(
+            packed_of(
+                "letter.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ),
+            None
+        );
+        assert_eq!(packed_of(".zip", "text/plain"), None);
+        assert_eq!(packed_of("photo.png", "image/png"), None);
+    }
+
+    #[test]
+    fn extracted_names_drop_the_archive_suffix() {
+        assert_eq!(extracted_name("photos.tar.gz"), "photos");
+        assert_eq!(extracted_name("Photos.TAR.XZ"), "Photos");
+        assert_eq!(extracted_name("trip 2026.zip"), "trip 2026");
+        assert_eq!(extracted_name("v1.2.7z"), "v1.2");
+        assert_eq!(extracted_name("notes.txt.gz"), "notes.txt");
+        assert_eq!(extracted_name("download"), "download");
+        assert_eq!(extracted_name("data.bin"), "data");
+    }
+
+    #[test]
+    fn one_top_level_item_lands_as_it_is() {
+        let names = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            placement(&names(&["photos"]), "archive"),
+            Placement::Item("photos".to_string())
+        );
+        assert_eq!(
+            placement(&names(&["a.jpg", "b.jpg"]), "archive"),
+            Placement::Folder("archive".to_string())
+        );
+        assert_eq!(placement(&[], "archive"), Placement::Empty);
+    }
+
+    #[test]
+    fn extracting_prefers_bsdtar_and_never_lets_it_ask() {
+        let made = extract_command(
+            Packed::Zip,
+            Path::new("/p/a.zip"),
+            Path::new("/p/.a.zip.raf-partial"),
+            "a",
+            None,
+            found,
+        )
+        .unwrap();
+        assert_eq!(made.program, PathBuf::from("/bin/bsdtar"));
+        assert_eq!(
+            words(&made),
+            [
+                "-x",
+                "-f",
+                "/p/a.zip",
+                "-C",
+                "/p/.a.zip.raf-partial",
+                "--no-same-owner",
+                "--passphrase",
+                NO_PASSWORD
+            ]
+        );
+        assert!(!words(&made).contains(&"-P".to_string()));
+        let seven = extract_command(
+            Packed::Rar,
+            Path::new("/p/-a.rar"),
+            Path::new("/o"),
+            "a",
+            None,
+            only(&["7z"]),
+        )
+        .unwrap();
+        assert_eq!(
+            words(&seven),
+            [
+                "x",
+                "-p",
+                "-y",
+                "-bd",
+                "-bso0",
+                "-bsp0",
+                "-o/o",
+                "--",
+                "/p/-a.rar"
+            ]
+        );
+        assert!(!words(&seven).iter().any(|word| word.starts_with("-snl")));
+        let gnu = extract_command(
+            Packed::TarXz,
+            Path::new("/p/a.tar.xz"),
+            Path::new("/o"),
+            "a",
+            None,
+            only(&["tar", "7z"]),
+        )
+        .unwrap();
+        assert_eq!(gnu.program, PathBuf::from("/bin/tar"));
+        assert!(words(&gnu).contains(&"-J".to_string()));
+        assert!(words(&gnu).contains(&"--no-same-owner".to_string()));
+        assert!(
+            extract_command(
+                Packed::SevenZip,
+                Path::new("a"),
+                Path::new("o"),
+                "a",
+                None,
+                only(&["tar"])
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn single_streams_decompress_into_a_file() {
+        let made = extract_command(
+            Packed::Gz,
+            Path::new("/p/notes.txt.gz"),
+            Path::new("/p/.part"),
+            "notes.txt",
+            None,
+            found,
+        )
+        .unwrap();
+        assert_eq!(made.program, PathBuf::from("/bin/gzip"));
+        assert_eq!(words(&made), ["-d", "-c", "--", "/p/notes.txt.gz"]);
+        assert_eq!(made.output, Some(PathBuf::from("/p/.part/notes.txt")));
+        let seven = extract_command(
+            Packed::Xz,
+            Path::new("/p/a.xz"),
+            Path::new("/o"),
+            "a",
+            None,
+            only(&["7zz"]),
+        )
+        .unwrap();
+        assert_eq!(words(&seven)[0], "x");
+        assert_eq!(seven.output, None);
+    }
+
+    #[test]
+    fn extracting_with_a_password_uses_seven_zip_and_stdin() {
+        let made = extract_command(
+            Packed::Zip,
+            Path::new("/p/a.zip"),
+            Path::new("/o"),
+            "a",
+            Some("s3cret"),
+            found,
+        )
+        .unwrap();
+        assert_eq!(made.program, PathBuf::from("/bin/7zz"));
+        assert!(!words(&made).iter().any(|word| word.contains("s3cret")));
+        assert!(!words(&made).contains(&"-p".to_string()));
+        assert_eq!(made.input.as_deref(), Some("s3cret\n"));
+        assert!(
+            extract_command(
+                Packed::TarGz,
+                Path::new("a"),
+                Path::new("o"),
+                "a",
+                Some("pw"),
+                found
+            )
+            .is_none()
+        );
+        assert!(
+            extract_command(
+                Packed::Zip,
+                Path::new("a"),
+                Path::new("o"),
+                "a",
+                Some("pw"),
+                only(&["bsdtar"])
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn encrypted_archives_are_recognised_by_what_the_tools_say() {
+        assert!(asks_password("ERROR: Wrong password : top/a.txt"));
+        assert!(asks_password(
+            "ERROR: a.7z\nCannot open encrypted archive. Wrong password?"
+        ));
+        assert!(asks_password(
+            "top/a.txt: Incorrect passphrase: Unknown error -1"
+        ));
+        assert!(asks_password(
+            "bsdtar: The archive header is encrypted, but currently not supported"
+        ));
+        assert!(!asks_password(
+            "bsdtar: Error opening archive: Unrecognized archive format"
+        ));
     }
 
     #[test]

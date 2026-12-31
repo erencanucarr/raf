@@ -13,6 +13,7 @@ pub enum Kind {
     Create,
     Compress,
     Convert,
+    Extract,
     Rename,
     Delete,
 }
@@ -91,6 +92,7 @@ pub fn can_drop_into(sources: &[gio::File], destination: &gio::File, kind: Kind)
         | Kind::Link
         | Kind::Compress
         | Kind::Convert
+        | Kind::Extract
         | Kind::Rename
         | Kind::Delete => true,
         Kind::Copy | Kind::Move => sources.iter().all(|source| !is_within(destination, source)),

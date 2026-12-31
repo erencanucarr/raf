@@ -111,6 +111,7 @@ fn verb(kind: Kind) -> &'static str {
         Kind::Create => tr("Saving {done} of {total}"),
         Kind::Compress => tr("Compressing {done} of {total}"),
         Kind::Convert => tr("Converting {done} of {total}"),
+        Kind::Extract => tr("Extracting {done} of {total}"),
         Kind::Rename => tr("Renaming {done} of {total}"),
         Kind::Delete => tr("Deleting {done} of {total}"),
     }
@@ -219,7 +220,7 @@ impl Progress {
         } else {
             0.0
         };
-        if job.kind() == Kind::Compress {
+        if matches!(job.kind(), Kind::Compress | Kind::Extract) {
             self.bar.pulse();
         } else {
             self.bar.set_fraction(fraction.clamp(0.0, 1.0));

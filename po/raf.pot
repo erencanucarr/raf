@@ -130,6 +130,26 @@ msgstr ""
 
 #: src/ui/archive.rs
 #, python-brace-format
+msgid "{name} has a password"
+msgstr ""
+
+#: src/ui/archive.rs
+#, python-brace-format
+msgid "{count} archive has a password"
+msgid_plural "{count} archives have a password"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/archive.rs
+msgid "That password did not work."
+msgstr ""
+
+#: src/ui/archive.rs
+msgid "Extract"
+msgstr ""
+
+#: src/ui/archive.rs
+#, python-brace-format
 msgid "Convert {name}"
 msgstr ""
 
@@ -503,6 +523,18 @@ msgstr ""
 #, python-brace-format
 msgid "Converted {count} item in {folder}"
 msgid_plural "Converted {count} items in {folder}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ui/history.rs
+#, python-brace-format
+msgid "Extracted {name} into {folder}"
+msgstr ""
+
+#: src/ui/history.rs
+#, python-brace-format
+msgid "Extracted {count} archive into {folder}"
+msgid_plural "Extracted {count} archives into {folder}"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1327,11 +1359,23 @@ msgid "With a password…"
 msgstr ""
 
 #: src/ui/tab.rs
+msgid "Extract here"
+msgstr ""
+
+#: src/ui/tab.rs
+msgid "Extract to…"
+msgstr ""
+
+#: src/ui/tab.rs
 msgid "Convert…"
 msgstr ""
 
 #: src/ui/tab.rs
 msgid "Properties"
+msgstr ""
+
+#: src/ui/tab.rs
+msgid "Extract to"
 msgstr ""
 
 #: src/ui/tab.rs
@@ -1419,6 +1463,10 @@ msgstr ""
 msgid "Could not open {name}: {reason}"
 msgstr ""
 
+#: src/ui/tab.rs
+msgid "No program that can extract this archive is installed"
+msgstr ""
+
 #: src/ui/views.rs
 msgid "Folder"
 msgstr ""
@@ -1466,6 +1514,11 @@ msgstr ""
 #: src/ui/window.rs
 #, python-brace-format
 msgid "Converting {done} of {total}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Extracting {done} of {total}"
 msgstr ""
 
 #: src/ui/window.rs

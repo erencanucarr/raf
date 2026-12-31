@@ -1,3 +1,4 @@
+mod extract;
 pub mod history;
 mod plan;
 pub mod rename;
@@ -111,7 +112,9 @@ pub struct Operations {
 
 fn made_by(kind: Kind, report: &Report) -> &[gio::File] {
     match kind {
-        Kind::Copy | Kind::Link | Kind::Create | Kind::Compress | Kind::Convert => &report.created,
+        Kind::Copy | Kind::Link | Kind::Create | Kind::Compress | Kind::Convert | Kind::Extract => {
+            &report.created
+        }
         Kind::Move if report.moved.is_empty() => &report.created,
         Kind::Restore => &report.restored,
         _ => &[],
@@ -135,6 +138,7 @@ fn undo_step(kind: Kind, report: &Report, stamps: &[Option<Stamp>]) -> Option<St
         | Kind::Create
         | Kind::Compress
         | Kind::Convert
+        | Kind::Extract
         | Kind::Move
         | Kind::Restore => {
             let made = made_by(kind, report);
@@ -179,7 +183,7 @@ fn record(
             let count = sources.len().saturating_sub(report.failures.len());
             (sources.to_vec(), Vec::new(), count)
         }
-        Kind::Compress | Kind::Convert => {
+        Kind::Compress | Kind::Convert | Kind::Extract => {
             let count = if report.created.is_empty() {
                 0
             } else {
@@ -390,6 +394,21 @@ impl Operations {
         });
         let id = self.next.get();
         self.next.set(id + 1);
+        if kind == Kind::Extract {
+            let into = destination
+                .as_ref()
+                .map(|folder| folder.parse_name().to_string())
+                .unwrap_or_default();
+            log::info(
+                "operations",
+                "extracting archives",
+                &[
+                    ("operation", &id),
+                    ("archives", &sources.len()),
+                    ("into", &into),
+                ],
+            );
+        }
         self.jobs.borrow_mut().push(Rc::clone(&job));
         self.notify();
 
@@ -460,7 +479,24 @@ impl Operations {
                 log::warn(
                     "operations",
                     "a file operation failed",
-                    &[("kind", &format!("{kind:?}")), ("reason", failure)],
+                    &[
+                        ("operation", &id),
+                        ("kind", &format!("{kind:?}")),
+                        ("reason", failure),
+                    ],
+                );
+            }
+            if kind == Kind::Extract {
+                log::info(
+                    "operations",
+                    "extracting finished",
+                    &[
+                        ("operation", &id),
+                        ("placed", &report.created.len()),
+                        ("failed", &report.failures.len()),
+                        ("need_password", &report.locked.len()),
+                        ("stopped", &report.cancelled),
+                    ],
                 );
             }
             if let Some(operations) = operations.upgrade() {
@@ -688,6 +724,59 @@ mod tests {
         assert!(matches!(history::check(&step), Err(Problem::Changed(_))));
         let Record { results, count, .. } = record(Kind::Create, &[], &report, &stamps).unwrap();
         assert_eq!((results, count), (report.created.clone(), 1));
+    }
+
+    #[test]
+    fn an_extracted_archive_is_undone_by_trashing_what_it_made() {
+        let Some(bsdtar) = tools::program(tools::BSDTAR) else {
+            return;
+        };
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("src/photos")).unwrap();
+        std::fs::write(root.path().join("src/photos/a.jpg"), b"a").unwrap();
+        let archive = root.path().join("photos.zip");
+        let packed = std::process::Command::new(bsdtar)
+            .args(["-c", "--format", "zip", "-f"])
+            .arg(&archive)
+            .arg("-C")
+            .arg(root.path().join("src"))
+            .arg("photos")
+            .status()
+            .unwrap();
+        assert!(packed.success());
+        struct Silent;
+        impl worker::Host for Silent {
+            fn progress(&mut self, _: &Progress) {}
+            fn ask(&mut self, _: Conflict) -> Answer {
+                Answer {
+                    choice: Choice::Cancel,
+                    for_all: true,
+                }
+            }
+        }
+        let request = Request::extract(
+            vec![gio::File::for_path(&archive)],
+            &gio::File::for_path(root.path()),
+            None,
+        );
+        let report = worker::run(&request, &mut Silent, &gio::Cancellable::new());
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        let stamps = stamps_of(Kind::Extract, &report);
+        let Some(Step::Trash(made)) = undo_step(Kind::Extract, &report, &stamps) else {
+            panic!("an extraction should be undone by moving what it made to the trash");
+        };
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].0.path(), Some(root.path().join("photos")));
+        assert!(history::check(&Step::Trash(made)).is_ok());
+        let Record {
+            items,
+            results,
+            count,
+            ..
+        } = record(Kind::Extract, &request.sources, &report, &stamps).unwrap();
+        assert_eq!(items, request.sources);
+        assert_eq!(results, report.created);
+        assert_eq!(count, 1);
     }
 
     #[test]
