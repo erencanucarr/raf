@@ -9,6 +9,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::config::actions::{Action, Menu};
 use crate::config::settings::{self, Kind as SettingKind};
 use crate::config::{Config, Typing, ViewMode, config_file, store};
 use crate::diagnostics::timing;
@@ -24,6 +25,7 @@ use crate::operations::{self, Kind, Report, Request};
 use crate::places::mounting::{Attempt, MOUNT_TIMEOUT, Outcome, outcome_of};
 use crate::service::runtime::Runtime;
 use crate::service::terminal;
+use crate::ui::actions;
 use crate::ui::archive;
 use crate::ui::clipboard;
 use crate::ui::dnd::{self, Destination, Site};
@@ -31,7 +33,6 @@ use crate::ui::edit;
 use crate::ui::icons::icon_for;
 use crate::ui::location::{display_location, short_title};
 use crate::ui::menus;
-use crate::ui::motion;
 use crate::ui::open_with;
 use crate::ui::picker::Picker;
 use crate::ui::pins;
@@ -408,7 +409,19 @@ impl Tab {
             if tab.runtime.config().terminal.menu {
                 column.append(&terminal);
             }
-            popover.set_child(Some(&column));
+            let pages = menus::pages();
+            pages.add_named(&column, Some("main"));
+            if tab.picker.get().is_none() && !tab.has_failed() {
+                let location = tab.location();
+                let here = [(location.clone(), "inode/directory".to_string())];
+                if let Some(link) =
+                    tab.actions_link(&here, &location, Menu::Folder, &pages, &popover)
+                {
+                    column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+                    column.append(&link);
+                }
+            }
+            popover.set_child(Some(&pages));
             popover.connect_closed(|popover| {
                 let popover = popover.clone();
                 glib::idle_add_local_once(move || popover.unparent());
@@ -468,11 +481,7 @@ impl Tab {
         popover.add_css_class("raf-drop-menu");
         popover.set_parent(widget);
         menus::at_pointer(&popover, x, y);
-        let pages = gtk::Stack::new();
-        motion::stack(&pages, gtk::StackTransitionType::SlideLeftRight);
-        pages.set_vhomogeneous(false);
-        pages.set_hhomogeneous(false);
-        pages.set_interpolate_size(true);
+        let pages = menus::pages();
         let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
         pages.add_named(&column, Some("main"));
         popover.set_child(Some(&pages));
@@ -638,6 +647,19 @@ impl Tab {
         }
         let files: Vec<gio::File> = chosen.iter().map(|(file, _)| file.clone()).collect();
         let local = self.location().path().is_some();
+        let actions_link = if self.picker.get().is_none() && !files.is_empty() {
+            let typed: Vec<(gio::File, String)> =
+                files.iter().cloned().zip(self.selected_types()).collect();
+            self.actions_link(
+                &typed,
+                &self.folder_for(&files),
+                Menu::Items,
+                &pages,
+                &popover,
+            )
+        } else {
+            None
+        };
         if !files.is_empty() && local {
             column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             let compress = gtk::Box::new(gtk::Orientation::Vertical, 2);
@@ -778,6 +800,12 @@ impl Tab {
                 }
             }
         }
+        if let Some(link) = actions_link {
+            if !local {
+                column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+            }
+            column.append(&link);
+        }
         if !chosen.is_empty() {
             column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
             let weak = Rc::downgrade(self);
@@ -795,6 +823,38 @@ impl Tab {
             glib::idle_add_local_once(move || popover.unparent());
         });
         popover.popup();
+    }
+
+    /// The Actions page for `files` with their content types, and the row that opens it.
+    fn actions_link(
+        self: &Rc<Self>,
+        files: &[(gio::File, String)],
+        folder: &gio::File,
+        menu: Menu,
+        pages: &gtk::Stack,
+        popover: &gtk::Popover,
+    ) -> Option<gtk::Button> {
+        let (chosen, types) = actions::Chosen::of(files, folder, menu)?;
+        let found = actions::matching(&self.runtime.actions(), &chosen, &types);
+        let weak = Rc::downgrade(self);
+        let start = Rc::new(move |action: &Action| {
+            let Some(tab) = weak.upgrade() else {
+                return;
+            };
+            let notifying = Rc::downgrade(&tab);
+            actions::run(
+                action,
+                &chosen,
+                &tab.runtime.config().terminal.command,
+                &tab.stack,
+                Rc::new(move |notice| {
+                    if let Some(tab) = notifying.upgrade() {
+                        tab.show_notice(notice);
+                    }
+                }),
+            );
+        });
+        actions::page(pages, popover, found, start)
     }
 
     fn convertible(&self, chosen: &[(gio::File, bool)]) -> Option<Source> {

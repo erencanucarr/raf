@@ -10,6 +10,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
+use crate::config::actions::Actions;
 use crate::config::check::has_errors;
 use crate::config::icon_themes;
 use crate::config::palettes::{Origin, Palettes};
@@ -83,6 +84,14 @@ fn log_diagnostics(file: &str, diagnostics: &[config::check::Diagnostic]) {
 fn report(snapshot: &Snapshot) {
     log_diagnostics("config.toml", &snapshot.diagnostics);
     report_palettes(&snapshot.palettes);
+    report_actions(&snapshot.actions);
+}
+
+fn report_actions(actions: &Actions) {
+    for file in actions.files() {
+        let name = file.path.file_name().unwrap_or_default().to_string_lossy();
+        log_diagnostics(&format!("actions/{name}"), &file.diagnostics);
+    }
 }
 
 fn report_palettes(palettes: &Palettes) {
@@ -116,6 +125,7 @@ impl Service {
         let home = gio::File::for_path(glib::home_dir());
         let palettes = RefCell::new(Rc::new(snapshot.palettes));
         let runtime = Rc::new(Runtime::new(snapshot.config, folders, home));
+        runtime.replace_actions(snapshot.actions);
         let pump = Rc::clone(&runtime);
         glib::spawn_future_local(async move {
             while let Ok(message) = messages.recv().await {
@@ -392,6 +402,9 @@ impl Service {
             report_palettes(&snapshot.palettes);
         }
         self.palettes.replace(Rc::new(snapshot.palettes.clone()));
+        if self.runtime.replace_actions(snapshot.actions.clone()) {
+            report_actions(&snapshot.actions);
+        }
         if let Some(settings) = gtk::Settings::default() {
             self.read_desktop_colours(&settings);
         }

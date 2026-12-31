@@ -97,6 +97,7 @@
     <a class="item tip" data-tip="Preferences" href="#preferences"><svg><use href="#i-sliders"/></svg><span class="label fades">Preferences</span></a>
     <a class="item tip" data-tip="Drag and drop" href="#drag"><svg><use href="#i-pointer"/></svg><span class="label fades">Drag and drop</span></a>
     <a class="item tip" data-tip="Compress and convert" href="#compress"><svg><use href="#i-box"/></svg><span class="label fades">Compress and convert</span></a>
+    <a class="item tip" data-tip="Custom actions" href="#actions"><svg><use href="#i-code"/></svg><span class="label fades">Custom actions</span></a>
     <a class="item tip" data-tip="Show in folder" href="#show-in-folder"><svg><use href="#i-folder"/></svg><span class="label fades">Show in folder</span></a>
     <a class="item tip" data-tip="How it stays fast" href="#speed"><svg><use href="#i-bolt"/></svg><span class="label fades">How it stays fast</span></a>
     </div></div>
@@ -307,7 +308,7 @@ raf quit            # stop the service</pre></div></div>
     <h3 id="open-with">Opening with another app</h3>
     <p>Right-click a file or folder and choose <b>Open with</b>. The apps that can open it come first, with its default app at the top; with several items selected, only the apps that can open all of them are listed. <b>Other app…</b> lists every installed app, with a search field. Raf does not change the default app, and says in the status bar when an app could not be started. Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right.</p>
     <h3 id="context-menu">The right-click menu</h3>
-    <p>Right-click a file or folder for Open and Open with; Open in new tab, Open in terminal and Pin to sidebar for folders; Cut, Copy, Paste, Copy path, Rename, Move to the trash and Delete permanently; <a href="#compress">Compress and Convert</a> in local folders; and Properties.</p>
+    <p>Right-click a file or folder for Open and Open with; Open in new tab, Open in terminal and Pin to sidebar for folders; Cut, Copy, Paste, Copy path, Rename, Move to the trash and Delete permanently; <a href="#compress">Compress and Convert</a> in local folders; your own <a href="#actions">Actions</a>; and Properties.</p>
     <p><b>Copy path</b> copies the paths of the selected items, one per line, or their addresses when they are on a server. <b>Properties</b> shows the type, location, size, modified time, permissions, owner and group of one item. For a folder or several items it counts the total size while the window stays free to use, and stops counting when you close it.</p>
     <p>Right-click empty space in a folder for <b>New folder</b>, <b>New file</b>, Paste and Open in terminal. A new item gets a free name, such as <code>New folder (1)</code>, is selected and opens for renaming at once. <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the renaming first, then moves the new item to the trash while it is unchanged. Both are greyed out where you cannot write. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> makes a new folder; New file has no key until you set <a href="#cfg-keys"><code>keys.new_file</code></a>. <a href="#cfg-terminal-menu"><code>terminal.menu</code></a> hides Open in terminal in both menus.</p>
     <h3 id="filtering">Filtering by name</h3>
@@ -458,6 +459,39 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
     <p>Both run as file operations: progress and a stop button in the status bar, nothing half-written when stopped, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash. They use bsdtar or tar, 7-Zip, ImageMagick, pdftoppm and LibreOffice. The Nix package brings all but LibreOffice; elsewhere, install the ones you want and the menu offers what is there.</p>
   </section>
 
+  <section id="actions" data-related="compress config commands">
+    <h2>Custom actions</h2>
+    <p class="sub">Add your own commands to the right-click menu: one small TOML file each in <code>~/.config/raf/actions</code>.</p>
+    <p>The actions that fit what you right-clicked are under <b>Actions</b>, sorted by name, just above Properties; right-click empty space for the ones that work on the folder you are in. A file you save, change or delete shows in the menu at once. <b>Open actions folder</b> in Preferences under Advanced creates the folder and opens it.</p>
+    <div class="card"><div class="code"><pre># ~/.config/raf/actions/resize.toml
+name = "Resize to half"
+command = "magick {path} -resize 50% {stem}-half.{ext}"
+types = ["image/*"]</pre></div></div>
+    <div class="card"><table>
+      <tr><th>Key</th><th>What it does</th></tr>
+      <tr><td><code>name</code></td><td>the label in the menu; required</td></tr>
+      <tr><td><code>command</code></td><td>the program and its arguments; required</td></tr>
+      <tr><td><code>types</code></td><td>content types it takes, such as <code>["image/*", "application/pdf"]</code>; <code>"inode/directory"</code> is a folder; left out, anything</td></tr>
+      <tr><td><code>count</code></td><td><code>"one"</code>, <code>"many"</code> (two or more) or <code>"any"</code>, the default</td></tr>
+      <tr><td><code>where</code></td><td><code>"items"</code> (the default) for selected items, <code>"folder"</code> for empty space, where the folder you are in is the item, or <code>"both"</code></td></tr>
+      <tr><td><code>terminal</code></td><td><code>true</code> runs it in your <a href="#cfg-terminal-command">terminal</a>, which stays open until you press <kbd>Enter</kbd></td></tr>
+    </table></div>
+    <p>The command is split into words with the same quoting as <a href="#cfg-terminal-command"><code>terminal.command</code></a> and run directly, without a shell. The placeholders are filled in after splitting, so a file name with spaces, quotes or <code>$(…)</code> always stays one argument and is never read as a command:</p>
+    <div class="card"><table>
+      <tr><td><code>{path}</code></td><td>the full path</td></tr>
+      <tr><td><code>{name}</code></td><td>the file name</td></tr>
+      <tr><td><code>{stem}</code></td><td>the name without its last extension: <code>photo</code> for <code>photo.jpg</code></td></tr>
+      <tr><td><code>{ext}</code></td><td>the last extension without the dot</td></tr>
+      <tr><td><code>{folder}</code></td><td>the folder the items are in</td></tr>
+      <tr><td><code>{paths}</code></td><td>every selected path, each its own argument; only as a whole word</td></tr>
+    </table></div>
+    <p>With <code>{path}</code>, <code>{name}</code>, <code>{stem}</code> or <code>{ext}</code> the command runs once for each item, otherwise once for all of them. It runs in the items' folder. Write <code>{{</code> and <code>}}</code> for a brace. When you need a shell, pass the names as arguments rather than inside the script: <code>sh -c 'convert "$1" out.png' sh {path}</code>. Actions show only for local files. When a command fails, the status bar shows its last error line; <code>raf actions</code> lists your actions and <code>raf actions check</code> what is wrong with a file.</p>
+    <div class="card"><div class="code"><pre># ~/.config/raf/actions/code.toml
+name = "Open in VS Code"
+command = "code {paths}"
+where = "both"</pre></div></div>
+  </section>
+
   <section id="show-in-folder" data-related="service install">
     <h2>Show in folder</h2>
     <p class="sub">Raf answers <code>org.freedesktop.FileManager1</code>, so "Show in folder" in browsers, download managers and other apps opens Raf with the file selected.</p>
@@ -571,6 +605,8 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
       <tr><td><code>raf palette list</code></td><td>list the built-in palettes and your own; <code>*</code> marks the one in use</td></tr>
       <tr><td><code>raf palette template [NAME]</code></td><td>print a palette to start your own from</td></tr>
       <tr><td><code>raf palette check [FILE]</code></td><td>check your palette files; <code>raf config check</code> checks them too</td></tr>
+      <tr><td><code>raf actions [list]</code></td><td>list your <a href="#actions">custom actions</a>: the file, the label, where it shows and what it takes, with any problems</td></tr>
+      <tr><td><code>raf actions check [FILE]</code></td><td>check your action files; exits 1 if there is an error</td></tr>
     </table></div>
     <h3 id="cmd-exit">Exit status</h3>
     <div class="card"><table>
@@ -918,6 +954,15 @@ raf config set language de</pre></div></div>
     <h2>Changelog</h2>
     <p class="sub">What changed, newest first.</p>
     <ol class="timeline">
+      <li>
+        <span class="dot"></span>
+        <div class="card">
+          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="body"><ul>
+            <li><a href="#actions">Custom actions</a>: a small TOML file in <code>~/.config/raf/actions</code> adds your own command to the right-click menu, for some file types, one or many items, or the folder you are in, optionally in a terminal. File names always reach the command as single arguments, never as shell code. <code>raf actions</code> lists them and <code>raf actions check</code> checks them.</li>
+          </ul></div>
+        </div>
+      </li>
       <li>
         <span class="dot"></span>
         <div class="card">

@@ -1,3 +1,4 @@
+mod actions;
 mod config;
 mod daemon;
 mod logs;
@@ -29,6 +30,8 @@ Usage:
   raf palette list              list the built-in palettes and your own
   raf palette template [NAME]   print a palette to start your own from
   raf palette check [FILE]      check your palette files and list what is wrong
+  raf actions [list]            list your custom actions and what is wrong with them
+  raf actions check [FILE]      check your action files and list what is wrong
   raf update [--yes]            install the latest release, or say how to
   raf update --check            say whether a newer release is out
   raf --version                 print the version";
@@ -60,6 +63,7 @@ pub fn parse(arguments: &[OsString]) -> Command {
     match first {
         "config" => Command::Done(config::run(rest)),
         "palette" => Command::Done(palette::run(rest)),
+        "actions" => Command::Done(actions::run(rest)),
         "daemon" if rest.is_empty() => Command::RunService,
         "ping" if rest.is_empty() => Command::Done(finish(daemon::ping())),
         "quit" if rest.is_empty() => Command::Done(finish(daemon::quit())),

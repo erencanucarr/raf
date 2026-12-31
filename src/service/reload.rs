@@ -10,12 +10,14 @@ use gtk::gio::prelude::*;
 use gtk::glib;
 
 use crate::config::Config;
+use crate::config::actions::Actions;
 use crate::config::check::Diagnostic;
 use crate::config::palettes::Palettes;
 
 const CONFIG_FILE: &str = "config.toml";
 const STYLE_FILE: &str = "style.css";
 const PALETTE_FOLDER: &str = "palettes";
+const ACTION_FOLDER: &str = "actions";
 const QUIET_TIME_BEFORE_RELOAD: Duration = Duration::from_millis(150);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,7 @@ pub struct Snapshot {
     pub diagnostics: Vec<Diagnostic>,
     pub user_styles: String,
     pub palettes: Palettes,
+    pub actions: Actions,
 }
 
 impl Snapshot {
@@ -43,16 +46,17 @@ pub fn snapshot(directory: &Path) -> Snapshot {
         diagnostics,
         user_styles: std::fs::read_to_string(directory.join(STYLE_FILE)).unwrap_or_default(),
         palettes,
+        actions: Actions::load(&directory.join(ACTION_FOLDER)),
     }
 }
 
 fn watch_files(directory: PathBuf, changes: Sender<Snapshot>) -> Vec<gio::FileMonitor> {
     let reload_is_scheduled = Rc::new(Cell::new(false));
-    [CONFIG_FILE, STYLE_FILE, PALETTE_FOLDER]
+    [CONFIG_FILE, STYLE_FILE, PALETTE_FOLDER, ACTION_FOLDER]
         .into_iter()
         .filter_map(|name| {
             let watched = gio::File::for_path(directory.join(name));
-            let monitor = if name == PALETTE_FOLDER {
+            let monitor = if name == PALETTE_FOLDER || name == ACTION_FOLDER {
                 watched.monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
             } else {
                 watched.monitor_file(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
@@ -238,5 +242,56 @@ mod tests {
             removed.and_then(|found| dark_ground(&found)).as_deref(),
             Some("#0a0a0c")
         );
+    }
+
+    #[test]
+    fn adding_editing_and_breaking_an_action_is_picked_up() {
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join(ACTION_FOLDER);
+        let mine = folder.join("mine.toml");
+        let (sender, changes) = async_channel::unbounded();
+        watch(directory.path().to_path_buf(), sender);
+        let named = |found: &Snapshot| -> Vec<String> {
+            found
+                .actions
+                .files()
+                .iter()
+                .filter_map(|file| file.action.as_ref())
+                .map(|action| action.name.clone())
+                .collect()
+        };
+
+        let added = next_snapshot(
+            &changes,
+            || {
+                fs::create_dir_all(&folder).unwrap();
+                fs::write(&mine, "name = \"Mine\"\ncommand = \"ls {path}\"\n").unwrap();
+            },
+            |found| named(found) == ["Mine"],
+        );
+        assert!(added.is_some());
+
+        let edited = next_snapshot(
+            &changes,
+            || fs::write(&mine, "name = \"Yours\"\ncommand = \"ls {path}\"\n").unwrap(),
+            |found| named(found) == ["Yours"],
+        );
+        assert!(edited.is_some());
+
+        let broken = next_snapshot(
+            &changes,
+            || fs::write(&mine, "name = \"Yours\"\ncommand = \"ls {nope}\"\n").unwrap(),
+            |found| found.actions.files().len() == 1 && named(found).is_empty(),
+        );
+        assert!(broken.is_some());
+
+        let removed = next_snapshot(
+            &changes,
+            || {
+                let _ = fs::remove_file(&mine);
+            },
+            |found| found.actions.files().is_empty(),
+        );
+        assert!(removed.is_some());
     }
 }

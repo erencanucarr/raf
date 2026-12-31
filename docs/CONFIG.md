@@ -1,12 +1,13 @@
 # Configuration
 
-Raf reads two files, both optional:
+Raf reads these files, all optional:
 
 | File | Purpose |
 |---|---|
 | `~/.config/raf/config.toml` | Settings, keys and theme tokens |
 | `~/.config/raf/style.css` | Your own GTK CSS, loaded after the theme |
 | `~/.config/raf/palettes/*.toml` | Your own colour palettes; see [Palettes](#palettes) |
+| `~/.config/raf/actions/*.toml` | Your own commands in the right-click menu; see [Custom actions](#custom-actions) |
 
 `$XDG_CONFIG_HOME` is honoured. The running service watches these files and applies a
 change within a moment of saving it. Only [`service.renderer`](#renderer) needs the
@@ -29,6 +30,13 @@ Palettes have their own commands; see [Palettes](#palettes):
 raf palette list               # the built-in palettes and your own; * marks the one in use
 raf palette template [NAME]    # print a palette to start your own from, graphite unless NAME is given
 raf palette check [FILE]       # check your palette files, or one file
+```
+
+So do custom actions; see [Custom actions](#custom-actions):
+
+```sh
+raf actions [list]             # every action file: its label, where it shows, what it takes and its problems
+raf actions check [FILE]       # check your action files, or one file; exits 1 if there is an error
 ```
 
 `check` reports two kinds of problems. A **warning** is an unknown key or a number
@@ -132,6 +140,82 @@ uses for its starting folder. A command with arguments is run as written. Also i
 ```toml
 [terminal]
 command = "kitty --single-instance"
+```
+
+## Custom actions
+
+An action adds your own command to the right-click menu. Each is a TOML file in
+`~/.config/raf/actions/`, one action per file; the file name is yours to choose. Raf
+reads the folder when it starts and again whenever a file in it is saved, added or
+deleted. Preferences has **Open actions folder** under Advanced, which creates the
+folder and opens it.
+
+```toml
+name = "Resize to half"                                 # required: the label in the menu
+command = "magick {path} -resize 50% {stem}-half.{ext}" # required
+types = ["image/*"]   # content types it takes; "inode/directory" is a folder; left out: anything
+count = "any"         # "one", "many" (two or more) or "any", the default
+where = "items"       # "items" (the default), "folder" or "both"
+terminal = false      # true runs it in your terminal, which stays open until you press Enter
+```
+
+The actions that fit the selection show under **Actions** in the right-click menu,
+sorted by name, just above Properties. An action shows only when every selected item
+is a local file that matches `types` and the number of items fits `count`. `types` are
+MIME types in which `*` stands for anything, so `"image/*"` takes every picture; a type
+without `*` also takes its subtypes, so `"text/plain"` takes a shell script.
+`where = "folder"` puts the action in the menu of empty space, where the folder you are
+in is the one item; `"both"` puts it in both menus.
+
+`command` is split into words with the same quoting rules as
+[`terminal.command`](#terminal), and run directly, without a shell. The placeholders are
+filled in each word after splitting, so a file name with spaces, quotes or `$(…)` is
+always one argument, never read as part of a command.
+
+| Placeholder | Becomes |
+|---|---|
+| `{path}` | the item's full path |
+| `{name}` | its file name |
+| `{stem}` | the name without its last extension: `photos.tar` for `photos.tar.gz` |
+| `{ext}` | the last extension without the dot, or nothing |
+| `{folder}` | the folder the items are in; in the empty-space menu, the folder itself |
+| `{paths}` | every selected path, each its own argument; only as a whole word |
+
+With `{path}`, `{name}`, `{stem}` or `{ext}` the command runs once for each item, one
+after the other; otherwise it runs once for the whole selection. It runs in the items'
+folder, so a relative name like `{stem}-half.{ext}` lands next to the item. Write `{{`
+and `}}` for a literal brace. An unknown placeholder, or `{paths}` inside a longer word,
+is an error.
+
+A command that wants a shell can run one, but should hand it the names as arguments:
+`sh -c 'magick "$1" "${1%.*}.png"' sh {path}`. A placeholder inside the script itself
+would be read as shell code, so `raf actions check` warns about it.
+
+Actions run in the background with nothing to read on standard input. When one ends
+with an error, the status bar says `Resize to half failed:` and the last line it wrote
+to standard error; on success it says nothing. With `terminal = true` the command runs
+in the terminal [`terminal.command`](#terminal) picks, so its output stays visible.
+For a terminal Raf knows, Raf adds the flag that terminal uses before a command to run;
+another terminal gets `-e` after a bare name, and a command with arguments should end
+with its own flag, such as `"myterm -x"`.
+
+A file with an error is left out of the menu and logged; `raf actions` lists every file
+with its problems, and `raf actions check` exits with 1 when one has an error.
+
+Two examples:
+
+```toml
+# ~/.config/raf/actions/code.toml
+name = "Open in VS Code"
+command = "code {paths}"
+where = "both"
+```
+
+```toml
+# ~/.config/raf/actions/resize.toml
+name = "Resize to half"
+command = "magick {path} -resize 50% {stem}-half.{ext}"
+types = ["image/*"]
 ```
 
 ## Density

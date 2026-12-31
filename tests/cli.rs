@@ -95,6 +95,7 @@ fn misuse_prints_the_usage_and_exits_2() {
         &["log", "-n"],
         &["config", "frobnicate"],
         &["palette", "paint"],
+        &["actions", "paint"],
     ] {
         let output = raf(home.path(), arguments);
         assert_eq!(output.status.code(), Some(2), "{arguments:?}");
@@ -139,4 +140,35 @@ fn without_a_desktop_the_system_palette_shows_graphite() {
     let template = raf(home.path(), &["palette", "template", "system"]);
     assert!(template.status.success());
     assert!(stdout(&template).contains("# Started from the system palette.\n"));
+}
+
+#[test]
+fn actions_are_listed_and_checked() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("config/raf/actions");
+    let empty = raf(home.path(), &["actions", "check"]);
+    assert!(empty.status.success());
+    assert!(stdout(&empty).ends_with("actions: no action files\n"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("code.toml"),
+        "name = \"Open in VS Code\"\ncommand = \"code {paths}\"\nwhere = \"both\"\n",
+    )
+    .unwrap();
+    let checked = raf(home.path(), &["actions", "check"]);
+    assert!(checked.status.success());
+    assert_eq!(
+        stdout(&checked),
+        format!("{}: ok\n", folder.join("code.toml").display())
+    );
+    let listed = stdout(&raf(home.path(), &["actions"]));
+    assert_eq!(listed, "code.toml  Open in VS Code  both; anything\n");
+    std::fs::write(
+        folder.join("bad.toml"),
+        "name = \"Bad\"\ncommand = \"x {paths}s\"\n",
+    )
+    .unwrap();
+    let broken = raf(home.path(), &["actions", "check"]);
+    assert_eq!(broken.status.code(), Some(1));
+    assert!(stdout(&broken).contains("bad.toml: line 2: error: {paths} must be a whole argument"));
 }

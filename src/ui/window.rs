@@ -15,7 +15,7 @@ use crate::places::Target;
 use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
 use crate::places::network;
 use crate::service::runtime::Runtime;
-use crate::service::terminal::{self, Choice};
+use crate::service::terminal;
 use crate::ui::blur;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
@@ -882,32 +882,14 @@ impl Window {
             return;
         };
         let setting = self.runtime.config().terminal.command.clone();
-        let from_environment = std::env::var("TERMINAL").ok();
-        let choice = terminal::resolve(&setting, from_environment.as_deref(), |name| {
-            glib::find_program_in_path(name).is_some()
-        });
-        let command = match choice {
-            Choice::Run(command) => command,
-            Choice::Unreadable => {
-                self.status
-                    .set_text(tr("terminal.command has a quote that is not closed"));
-                return;
-            }
-            Choice::Missing => {
-                self.status.set_text(tr(
-                    "No terminal found; choose one in Preferences under Advanced, or set terminal.command",
-                ));
+        let command = match terminal::find(&setting).command() {
+            Ok(command) => command,
+            Err(problem) => {
+                self.status.set_text(problem);
                 return;
             }
         };
-        let display = WidgetExt::display(&self.window);
-        let token = (display.type_().name() == "GdkWaylandDisplay")
-            .then(|| {
-                display
-                    .app_launch_context()
-                    .startup_notify_id(None::<&gio::AppInfo>, &[])
-            })
-            .flatten();
+        let token = terminal::activation_token(&self.window);
         if let Err(error) = terminal::open(&command, &folder, token.as_deref()) {
             self.status.set_text(&fill(
                 tr("Could not start {program}: {reason}"),
