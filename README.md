@@ -18,8 +18,8 @@
 > [!NOTE]
 > Raf is in **beta**: it browses, copies, moves, links, renames (many at once in a text editor) and deletes with undo
 > where it can, by drag and drop, the right-click menu or the keyboard (<kbd>Ctrl</kbd>+<kbd>C</kbd>,
-> <kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd>, <kbd>F2</kbd>, <kbd>Delete</kbd>), and compresses
-> and converts files.
+> <kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>Ctrl</kbd>+<kbd>V</kbd>, <kbd>F2</kbd>, <kbd>Delete</kbd>), and compresses,
+> extracts and converts files.
 
 Raf stays in memory as a small service and keeps one window built and hidden. `raf`
 only asks that service for a window over D-Bus, so it is on screen in about 25 ms.

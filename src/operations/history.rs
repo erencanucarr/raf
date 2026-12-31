@@ -72,6 +72,7 @@ const KINDS: &[(Kind, &str)] = &[
     (Kind::Create, "create"),
     (Kind::Compress, "compress"),
     (Kind::Convert, "convert"),
+    (Kind::Extract, "extract"),
     (Kind::Rename, "rename"),
     (Kind::Delete, "delete"),
 ];

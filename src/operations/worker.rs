@@ -9,9 +9,10 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
+use super::extract;
 use super::plan::{self, Kind};
 use super::rename;
-use super::tools::{self, Archive, Source};
+use super::tools::{self, Archive, Placement, Source};
 
 const ATTRIBUTES: &str = "standard::name,standard::type,standard::size,time::modified";
 const REPORT_EVERY: Duration = Duration::from_millis(100);
@@ -36,6 +37,9 @@ pub enum Task {
         source: Source,
         format: &'static str,
         strip: bool,
+    },
+    Extract {
+        password: Option<Secret>,
     },
     Folder,
 }
@@ -134,6 +138,21 @@ impl Request {
                 format,
                 strip,
             }),
+        }
+    }
+
+    pub fn extract(
+        sources: Vec<gio::File>,
+        destination: &gio::File,
+        password: Option<Secret>,
+    ) -> Self {
+        Self {
+            kind: Kind::Extract,
+            sources,
+            destination: Some(destination.clone()),
+            returns: Vec::new(),
+            text: None,
+            task: Some(Task::Extract { password }),
         }
     }
 
@@ -253,6 +272,9 @@ pub struct Report {
     pub restored: Vec<gio::File>,
     pub failures: Vec<String>,
     pub cancelled: bool,
+    // Archives that did not open because they need a password (or the one
+    // given was wrong). The window asks for one and extracts them again.
+    pub locked: Vec<gio::File>,
 }
 
 pub trait Host {
@@ -418,7 +440,7 @@ impl Run<'_> {
             }
             Kind::Restore => self.restore_all(&request.sources),
             Kind::Return => self.return_all(&request.returns),
-            Kind::Compress | Kind::Convert => {
+            Kind::Compress | Kind::Convert | Kind::Extract => {
                 if let (Some(folder), Some(task)) = (&request.destination, &request.task) {
                     self.external(task, &request.sources, folder);
                 }
@@ -1282,6 +1304,10 @@ impl Run<'_> {
                     self.reporter.send(false);
                 }
             }
+            Task::Extract { password } => {
+                let password = password.as_ref().map(|secret| secret.0.as_str());
+                self.extract_all(sources, folder, password);
+            }
             Task::Folder => {}
         }
     }
@@ -1291,6 +1317,23 @@ impl Run<'_> {
         command: &tools::Command,
         folder: Option<&Path>,
     ) -> Result<(), String> {
+        self.execute_telling(command, folder)
+            .map_err(|(line, _)| line)
+    }
+
+    // Like execute_command, but a failure also carries everything the program
+    // wrote to standard error.
+    fn execute_telling(
+        &mut self,
+        command: &tools::Command,
+        folder: Option<&Path>,
+    ) -> Result<(), (String, String)> {
+        let output = match &command.output {
+            Some(path) => std::fs::File::create_new(path)
+                .map(Stdio::from)
+                .map_err(|error| (error.to_string(), String::new()))?,
+            None => Stdio::null(),
+        };
         let mut process = std::process::Command::new(&command.program);
         process
             .args(&command.arguments)
@@ -1299,15 +1342,18 @@ impl Run<'_> {
             } else {
                 Stdio::null()
             })
-            .stdout(Stdio::null())
+            .stdout(output)
             .stderr(Stdio::piped());
         if let Some(folder) = folder {
             process.current_dir(folder);
         }
         crate::service::renderer::restore_child_environment(&mut process);
-        let mut child = process
-            .spawn()
-            .map_err(|error| format!("{}: {error}", command.program.display()))?;
+        let mut child = process.spawn().map_err(|error| {
+            (
+                format!("{}: {error}", command.program.display()),
+                String::new(),
+            )
+        })?;
         if let (Some(input), Some(mut stdin)) = (&command.input, child.stdin.take()) {
             let _ = stdin.write_all(input.as_bytes());
         }
@@ -1336,7 +1382,7 @@ impl Run<'_> {
         let said = errors
             .and_then(|reader| reader.join().ok())
             .unwrap_or_default();
-        let status = status?;
+        let status = status.map_err(|line| (line, said.clone()))?;
         if status.success() {
             return Ok(());
         }
@@ -1348,7 +1394,7 @@ impl Run<'_> {
             .or_else(|| said.lines().map(str::trim).rfind(|line| !line.is_empty()))
             .unwrap_or("it stopped with an error")
             .to_string();
-        Err(line)
+        Err((line, said))
     }
 
     fn compress(
@@ -1540,6 +1586,155 @@ impl Run<'_> {
                 Ok(()) => self.report.created.push(target),
                 Err(error) => self.fail(&entry.file, &error),
             }
+        }
+    }
+}
+
+impl Run<'_> {
+    fn extract_all(&mut self, sources: &[gio::File], folder: &gio::File, password: Option<&str>) {
+        self.reporter.progress.files_total = sources.len() as u64;
+        for file in sources {
+            if self.stopped() {
+                break;
+            }
+            let name = name_of(file);
+            self.reporter.start_file(name.clone());
+            self.reporter.send(true);
+            self.extract(file, &name, folder, password);
+            self.reporter.progress.files_done += 1;
+            self.reporter.send(false);
+        }
+    }
+
+    fn extract(
+        &mut self,
+        file: &gio::File,
+        name: &str,
+        folder: &gio::File,
+        password: Option<&str>,
+    ) {
+        let (Some(archive), Some(_)) = (file.path(), folder.path()) else {
+            self.report
+                .failures
+                .push(format!("{name}: only local archives can be extracted"));
+            return;
+        };
+        let content_type = file
+            .query_info(
+                "standard::content-type",
+                gio::FileQueryInfoFlags::NONE,
+                Some(&self.cancellable),
+            )
+            .ok()
+            .and_then(|info| info.content_type())
+            .map(|kind| kind.to_string())
+            .unwrap_or_default();
+        let Some(format) = tools::packed_of(name, &content_type) else {
+            self.report
+                .failures
+                .push(format!("{name}: Raf cannot extract this kind of file"));
+            return;
+        };
+        let base = tools::extracted_name(name);
+        let Some(partial) = Self::partial_for(&folder.child(name)).and_then(|file| file.path())
+        else {
+            return;
+        };
+        // The tool writes into a hidden folder of its own, never straight into
+        // the destination: a failed, stopped or refused archive then leaves
+        // nothing behind, nothing that was already there can be overwritten,
+        // and the safety checks see exactly what the archive held.
+        extract::clear(&partial);
+        if let Err(error) = std::fs::create_dir(&partial) {
+            self.report.failures.push(format!("{name}: {error}"));
+            return;
+        }
+        let Some(command) =
+            tools::extract_command(format, &archive, &partial, &base, password, tools::program)
+        else {
+            let problem = if password.is_some() {
+                "opening an archive with a password needs 7-Zip"
+            } else {
+                "no program that can extract it is installed"
+            };
+            self.report.failures.push(format!("{name}: {problem}"));
+            extract::clear(&partial);
+            return;
+        };
+        let made = self.execute_telling(&command, None);
+        // A tool can finish just as the user stops; stopping still wins, so
+        // nothing appears after the stop button was pressed.
+        if self.stopped() {
+            extract::clear(&partial);
+            return;
+        }
+        match made {
+            Ok(()) => self.place_extracted(&partial, name, &base, folder),
+            // Encryption shows only in what the tool says; such an archive is
+            // handed back to the window, which asks for the password and
+            // starts again, instead of being reported as broken.
+            Err((_, said)) if tools::asks_password(&said) => {
+                if format.takes_password() && tools::program(tools::SEVEN_ZIP).is_some() {
+                    self.report.locked.push(file.clone());
+                } else {
+                    self.report.failures.push(format!(
+                        "{name}: it has a password, and opening it needs 7-Zip"
+                    ));
+                }
+            }
+            Err((line, _)) => self.report.failures.push(format!("{name}: {line}")),
+        }
+        extract::clear(&partial);
+    }
+
+    // Moves what an archive held out of its partial folder: one top-level item
+    // goes straight into the folder, several go inside a new folder named
+    // after the archive. Nothing moves unless every link stays inside.
+    fn place_extracted(&mut self, partial: &Path, name: &str, base: &str, folder: &gio::File) {
+        let names: Vec<String> = match std::fs::read_dir(partial) {
+            Ok(entries) => entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect(),
+            Err(error) => {
+                self.report.failures.push(format!("{name}: {error}"));
+                return;
+            }
+        };
+        let (kept, wanted) = match tools::placement(&names, base) {
+            Placement::Empty => {
+                self.report
+                    .failures
+                    .push(format!("{name}: the archive is empty"));
+                return;
+            }
+            Placement::Item(item) => (partial.join(&item), item),
+            Placement::Folder(base) => (partial.to_path_buf(), base),
+        };
+        if let Err(problem) = extract::inspect(&kept) {
+            self.report
+                .failures
+                .push(format!("{name}: {problem}, so Raf extracted nothing"));
+            return;
+        }
+        let is_directory = std::fs::symlink_metadata(&kept).is_ok_and(|meta| meta.is_dir());
+        let target = if folder.child(&wanted).query_exists(Some(&self.cancellable)) {
+            self.free_target(folder, &wanted, is_directory)
+        } else {
+            folder.child(&wanted)
+        };
+        let moved = gio::File::for_path(&kept).move_(
+            &target,
+            gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE,
+            None::<&gio::Cancellable>,
+            None,
+        );
+        match moved {
+            Ok(()) => self.report.created.push(target),
+            Err(error) => self
+                .report
+                .failures
+                .push(format!("{name}: {}", error.message())),
         }
     }
 }
@@ -1987,6 +2182,280 @@ mod tests {
         let made = root.path().join("secret.7z");
         assert!(listed(&made, &["-ppa ss"]).contains("secret.txt"));
         assert!(!listed(&made, &["-pwrong"]).contains("secret.txt"));
+    }
+
+    // A plain ustar archive, written by hand so a test can hold entries no
+    // archive program would make: ("name", type, contents or link target).
+    fn tar_of(entries: &[(&str, u8, &str)]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for (name, kind, body) in entries {
+            let mut header = [0u8; 512];
+            header[..name.len()].copy_from_slice(name.as_bytes());
+            header[100..108].copy_from_slice(b"0000644\0");
+            header[108..116].copy_from_slice(b"0000000\0");
+            header[116..124].copy_from_slice(b"0000000\0");
+            let size = if *kind == b'0' { body.len() } else { 0 };
+            header[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+            header[136..148].copy_from_slice(b"00000000000\0");
+            header[148..156].copy_from_slice(b"        ");
+            header[156] = *kind;
+            if *kind == b'2' {
+                header[157..157 + body.len()].copy_from_slice(body.as_bytes());
+            }
+            header[257..263].copy_from_slice(b"ustar\0");
+            header[263..265].copy_from_slice(b"00");
+            let sum: u32 = header.iter().map(|byte| u32::from(*byte)).sum();
+            header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+            bytes.extend_from_slice(&header);
+            if size > 0 {
+                bytes.extend_from_slice(body.as_bytes());
+                bytes.resize(bytes.len().next_multiple_of(512), 0);
+            }
+        }
+        bytes.resize(bytes.len() + 1024, 0);
+        bytes
+    }
+
+    fn can_untar() -> bool {
+        has(tools::BSDTAR) || has(tools::TAR)
+    }
+
+    fn extract_into(archives: &[&Path], folder: &Path, password: Option<&str>) -> Report {
+        let mut script = Script::new(&[]);
+        go(
+            Request::extract(
+                archives.iter().map(|path| file(path)).collect(),
+                &file(folder),
+                password.map(|text| Secret(text.to_string())),
+            ),
+            &mut script,
+        )
+    }
+
+    #[test]
+    fn one_top_level_item_lands_directly_and_clashes_get_a_free_name() {
+        if !has(tools::BSDTAR) {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("photos/a.jpg"), "a");
+        write(&root.path().join("photos/deep/b.jpg"), "b");
+        let mut script = Script::new(&[]);
+        let made = go(
+            Request::compress(
+                vec![file(&root.path().join("photos"))],
+                &file(root.path()),
+                Archive::TarGz,
+                "photos",
+                None,
+            ),
+            &mut script,
+        );
+        assert!(made.failures.is_empty(), "{:?}", made.failures);
+        let archive = root.path().join("photos.tar.gz");
+        let out = root.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let report = extract_into(&[&archive], &out, None);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(paths(&report.created), [out.join("photos")]);
+        assert_eq!(
+            fs::read_to_string(out.join("photos/deep/b.jpg")).unwrap(),
+            "b"
+        );
+        let again = extract_into(&[&archive], &out, None);
+        assert!(again.failures.is_empty(), "{:?}", again.failures);
+        assert_eq!(paths(&again.created), [out.join("photos (1)")]);
+        assert_eq!(names(&out), ["photos", "photos (1)"]);
+    }
+
+    #[test]
+    fn many_top_level_items_go_inside_a_folder_named_after_the_archive() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("notes.tar");
+        fs::write(
+            &archive,
+            tar_of(&[("a.txt", b'0', "a"), ("b.txt", b'0', "bb")]),
+        )
+        .unwrap();
+        write(&root.path().join("notes/kept.txt"), "mine");
+        let report = extract_into(&[&archive, &archive], root.path(), None);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(
+            paths(&report.created),
+            [root.path().join("notes (1)"), root.path().join("notes (2)")]
+        );
+        assert_eq!(names(&root.path().join("notes (1)")), ["a.txt", "b.txt"]);
+        assert_eq!(names(&root.path().join("notes")), ["kept.txt"]);
+        assert!(!names(root.path()).iter().any(|name| plan::is_partial(name)));
+    }
+
+    #[test]
+    fn a_single_compressed_file_loses_its_suffix() {
+        if !has(&["gzip"]) {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("notes.txt"), "plain words");
+        let zipped = std::process::Command::new(tools::program(&["gzip"]).unwrap())
+            .arg(root.path().join("notes.txt"))
+            .status()
+            .unwrap();
+        assert!(zipped.success());
+        let report = extract_into(&[&root.path().join("notes.txt.gz")], root.path(), None);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(paths(&report.created), [root.path().join("notes.txt")]);
+        assert_eq!(
+            fs::read_to_string(root.path().join("notes.txt")).unwrap(),
+            "plain words"
+        );
+    }
+
+    #[test]
+    fn entries_that_climb_out_are_refused() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("a/out");
+        fs::create_dir_all(&out).unwrap();
+        let archive = root.path().join("evil.tar");
+        fs::write(
+            &archive,
+            tar_of(&[("top/ok.txt", b'0', "ok"), ("../evil", b'0', "bad")]),
+        )
+        .unwrap();
+        let report = extract_into(&[&archive], &out, None);
+        assert!(!report.failures.is_empty());
+        assert!(report.created.is_empty());
+        assert!(!root.path().join("a/evil").exists());
+        assert!(names(&out).is_empty(), "{:?}", names(&out));
+    }
+
+    #[test]
+    fn links_that_point_outside_are_refused() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("out");
+        fs::create_dir(&out).unwrap();
+        for target in ["../../secret", "/etc/passwd"] {
+            let archive = root.path().join("links.tar");
+            fs::write(
+                &archive,
+                tar_of(&[("top/a.txt", b'0', "a"), ("top/link", b'2', target)]),
+            )
+            .unwrap();
+            let report = extract_into(&[&archive], &out, None);
+            assert!(
+                report
+                    .failures
+                    .iter()
+                    .any(|failure| failure.contains("points outside")),
+                "{target}: {:?}",
+                report.failures
+            );
+            assert!(report.created.is_empty());
+            assert!(names(&out).is_empty(), "{:?}", names(&out));
+        }
+        let inside = root.path().join("inside.tar");
+        fs::write(
+            &inside,
+            tar_of(&[("top/a.txt", b'0', "a"), ("top/link", b'2', "a.txt")]),
+        )
+        .unwrap();
+        let report = extract_into(&[&inside], &out, None);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(fs::read_to_string(out.join("top/link")).unwrap(), "a");
+    }
+
+    struct Stopper(gio::Cancellable);
+
+    impl Host for Stopper {
+        fn progress(&mut self, progress: &Progress) {
+            if !progress.current.is_empty() {
+                self.0.cancel();
+            }
+        }
+
+        fn ask(&mut self, _: Conflict) -> Answer {
+            Answer {
+                choice: Choice::Cancel,
+                for_all: true,
+            }
+        }
+    }
+
+    #[test]
+    fn stopping_removes_the_partial_folder() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("big.tar");
+        fs::write(
+            &archive,
+            tar_of(&[("a.txt", b'0', "a"), ("b.txt", b'0', "b")]),
+        )
+        .unwrap();
+        let out = root.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let cancellable = gio::Cancellable::new();
+        let mut stopper = Stopper(cancellable.clone());
+        let report = run(
+            &Request::extract(vec![file(&archive)], &file(&out), None),
+            &mut stopper,
+            &cancellable,
+        );
+        assert!(report.cancelled);
+        assert!(report.created.is_empty());
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert!(names(&out).is_empty(), "{:?}", names(&out));
+    }
+
+    #[test]
+    fn locked_archives_ask_for_the_password() {
+        if !has(tools::SEVEN_ZIP) {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("secret.txt"), "s");
+        for format in [Archive::SevenZip, Archive::Zip] {
+            let mut script = Script::new(&[]);
+            let made = go(
+                Request::compress(
+                    vec![file(&root.path().join("secret.txt"))],
+                    &file(root.path()),
+                    format,
+                    "locked",
+                    Some(Secret("pa ss".to_string())),
+                ),
+                &mut script,
+            );
+            assert!(made.failures.is_empty(), "{:?}", made.failures);
+            let archive = root.path().join(format!("locked{}", format.extension()));
+            let out = root.path().join(format!("out{}", format.extension()));
+            fs::create_dir(&out).unwrap();
+            for password in [None, Some("wrong")] {
+                let report = extract_into(&[&archive], &out, password);
+                assert!(
+                    report.failures.is_empty(),
+                    "{format:?}: {:?}",
+                    report.failures
+                );
+                assert_eq!(paths(&report.locked), std::slice::from_ref(&archive));
+                assert!(report.created.is_empty());
+                assert!(names(&out).is_empty(), "{:?}", names(&out));
+            }
+            let report = extract_into(&[&archive], &out, Some("pa ss"));
+            assert!(report.failures.is_empty(), "{:?}", report.failures);
+            assert!(report.locked.is_empty());
+            assert_eq!(paths(&report.created), [out.join("secret.txt")]);
+            assert_eq!(fs::read_to_string(out.join("secret.txt")).unwrap(), "s");
+        }
     }
 
     #[test]

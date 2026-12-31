@@ -19,8 +19,8 @@ use crate::folder::folders::{Folder, FolderEvent, LoadState, ObserverId};
 use crate::folder::search::{self, Found};
 use crate::folder::sorting::SortSpec;
 use crate::locale::{fill, noop, tr, tr_n};
-use crate::operations::tools::{self, ARCHIVES, Source};
-use crate::operations::{self, Kind, Report, Request};
+use crate::operations::tools::{self, ARCHIVES, Packed, Source};
+use crate::operations::{self, Kind, Report, Request, Secret};
 use crate::places::mounting::{Attempt, MOUNT_TIMEOUT, Outcome, outcome_of};
 use crate::service::runtime::Runtime;
 use crate::service::terminal;
@@ -751,6 +751,34 @@ impl Tab {
             });
             column.append(&open);
 
+            if let Some(formats) = self.extractable(&chosen) {
+                let available = formats.iter().all(|format| tools::can_extract(*format));
+                let weak = Rc::downgrade(self);
+                let here = files.clone();
+                let here_folder = folder.clone();
+                add(
+                    tr("Extract here"),
+                    Box::new(move || {
+                        if let Some(tab) = weak.upgrade() {
+                            tab.extract(here.clone(), &here_folder, None);
+                        }
+                    }),
+                );
+                offer_if(&column, available);
+                let weak = Rc::downgrade(self);
+                let chosen_files = files.clone();
+                let start_folder = folder.clone();
+                add(
+                    tr("Extract to…"),
+                    Box::new(move || {
+                        if let Some(tab) = weak.upgrade() {
+                            tab.extract_to(chosen_files.clone(), &start_folder);
+                        }
+                    }),
+                );
+                offer_if(&column, available);
+            }
+
             if let Some(source) = self.convertible(&chosen) {
                 let weak = Rc::downgrade(self);
                 let folder = folder.clone();
@@ -808,6 +836,71 @@ impl Tab {
             .map(|object| tools::source_of(&object.entry().content_type().name));
         let first = sources.next()??;
         sources.all(|other| other == Some(first)).then_some(first)
+    }
+
+    fn extractable(&self, chosen: &[(gio::File, bool)]) -> Option<Vec<Packed>> {
+        if chosen.iter().any(|(_, is_directory)| *is_directory) {
+            return None;
+        }
+        let selection = self.selection.selection();
+        let formats: Option<Vec<Packed>> = (0..selection.size())
+            .filter_map(|index| self.model.entry_at(selection.nth(index as u32)))
+            .map(|object| {
+                let file = self.file_of(&object);
+                file.path()?;
+                let name = file.basename()?.to_string_lossy().into_owned();
+                tools::packed_of(&name, &object.entry().content_type().name)
+            })
+            .collect();
+        formats.filter(|formats| !formats.is_empty())
+    }
+
+    fn extract(
+        self: &Rc<Self>,
+        files: Vec<gio::File>,
+        folder: &gio::File,
+        password: Option<Secret>,
+    ) {
+        let retry = password.is_some();
+        let destination = folder.clone();
+        self.start_then(
+            Request::extract(files, folder, password),
+            move |tab, report| {
+                if report.locked.is_empty() {
+                    return;
+                }
+                let locked = report.locked.clone();
+                let weak = Rc::downgrade(tab);
+                archive::ask_extract_password(
+                    tab.parent_window().as_ref(),
+                    &report.locked,
+                    retry,
+                    Rc::new(move |secret| {
+                        if let Some(tab) = weak.upgrade() {
+                            tab.extract(locked.clone(), &destination, Some(secret));
+                        }
+                    }),
+                );
+            },
+        );
+    }
+
+    fn extract_to(self: &Rc<Self>, files: Vec<gio::File>, folder: &gio::File) {
+        let dialog = gtk::FileDialog::builder()
+            .title(tr("Extract to"))
+            .modal(true)
+            .initial_folder(folder)
+            .build();
+        let weak = Rc::downgrade(self);
+        dialog.select_folder(
+            self.parent_window().as_ref(),
+            None::<&gio::Cancellable>,
+            move |chosen| {
+                if let (Ok(chosen), Some(tab)) = (chosen, weak.upgrade()) {
+                    tab.extract(files, &chosen, None);
+                }
+            },
+        );
     }
 
     fn parent_window(&self) -> Option<gtk::Window> {
@@ -2523,6 +2616,18 @@ fn zoomed_icon_size(view_mode: ViewMode, size: i32, steps: i32) -> (&'static str
         _ => wanted,
     };
     (key, zoomed)
+}
+
+// Greys out the menu entry just added when no installed program can do it.
+fn offer_if(column: &gtk::Box, available: bool) {
+    if let Some(button) = column.last_child() {
+        button.set_sensitive(available);
+        if !available {
+            button.set_tooltip_text(Some(tr(
+                "No program that can extract this archive is installed",
+            )));
+        }
+    }
 }
 
 #[cfg(test)]

@@ -96,7 +96,7 @@
     <a class="item tip" data-tip="The sidebar" href="#sidebar"><svg><use href="#i-panel"/></svg><span class="label fades">The sidebar</span></a>
     <a class="item tip" data-tip="Preferences" href="#preferences"><svg><use href="#i-sliders"/></svg><span class="label fades">Preferences</span></a>
     <a class="item tip" data-tip="Drag and drop" href="#drag"><svg><use href="#i-pointer"/></svg><span class="label fades">Drag and drop</span></a>
-    <a class="item tip" data-tip="Compress and convert" href="#compress"><svg><use href="#i-box"/></svg><span class="label fades">Compress and convert</span></a>
+    <a class="item tip" data-tip="Compress, extract and convert" href="#compress"><svg><use href="#i-box"/></svg><span class="label fades">Compress, extract and convert</span></a>
     <a class="item tip" data-tip="Show in folder" href="#show-in-folder"><svg><use href="#i-folder"/></svg><span class="label fades">Show in folder</span></a>
     <a class="item tip" data-tip="How it stays fast" href="#speed"><svg><use href="#i-bolt"/></svg><span class="label fades">How it stays fast</span></a>
     </div></div>
@@ -307,7 +307,7 @@ raf quit            # stop the service</pre></div></div>
     <h3 id="open-with">Opening with another app</h3>
     <p>Right-click a file or folder and choose <b>Open with</b>. The apps that can open it come first, with its default app at the top; with several items selected, only the apps that can open all of them are listed. <b>Other app…</b> lists every installed app, with a search field. Raf does not change the default app, and says in the status bar when an app could not be started. Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right.</p>
     <h3 id="context-menu">The right-click menu</h3>
-    <p>Right-click a file or folder for Open and Open with; Open in new tab, Open in terminal and Pin to sidebar for folders; Cut, Copy, Paste, Copy path, Rename, Move to the trash and Delete permanently; <a href="#compress">Compress and Convert</a> in local folders; and Properties.</p>
+    <p>Right-click a file or folder for Open and Open with; Open in new tab, Open in terminal and Pin to sidebar for folders; Cut, Copy, Paste, Copy path, Rename, Move to the trash and Delete permanently; <a href="#compress">Compress, Extract and Convert</a> in local folders; and Properties.</p>
     <p><b>Copy path</b> copies the paths of the selected items, one per line, or their addresses when they are on a server. <b>Properties</b> shows the type, location, size, modified time, permissions, owner and group of one item. For a folder or several items it counts the total size while the window stays free to use, and stops counting when you close it.</p>
     <p>Right-click empty space in a folder for <b>New folder</b>, <b>New file</b>, Paste and Open in terminal. A new item gets a free name, such as <code>New folder (1)</code>, is selected and opens for renaming at once. <kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the renaming first, then moves the new item to the trash while it is unchanged. Both are greyed out where you cannot write. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> makes a new folder; New file has no key until you set <a href="#cfg-keys"><code>keys.new_file</code></a>. <a href="#cfg-terminal-menu"><code>terminal.menu</code></a> hides Open in terminal in both menus.</p>
     <h3 id="filtering">Filtering by name</h3>
@@ -439,14 +439,16 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
     <p>A copy is written to a hidden <code>.name.raf-partial</code> next to the target and renamed when it is complete, so a cancelled or failed copy leaves no broken file. A move to another drive copies first and deletes the original only after the copy is whole. The status bar shows progress, speed and time left, with a button to stop.</p>
     <p><kbd>Ctrl</kbd> <kbd>Z</kbd> undoes the last operation: a copy goes to the trash, a move or a link goes back, a file sent to the trash comes back out.</p>
     <h3 id="drag-history">History</h3>
-    <p>Every finished operation goes into a history that survives a restart. The clock button in the toolbar, or <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Z</kbd>, lists it by day, newest first, with an <b>Undo</b> button on each step that can still be undone, not only the last. Before undoing, Raf checks that the files are still as the step left them and refuses with a message otherwise: a moved file must still be where it went, its old place must be free, a trashed file must still be in the trash, and a copy, archive or conversion goes to the trash only if it has not changed since. Delete for good cannot be undone. The history lives in <code>~/.local/state/raf/history</code>, keeps 200 steps for <a href="#cfg-history-keep_days"><code>history.keep_days</code></a> days, and <a href="#cfg-history-enabled"><code>history.enabled</code></a> turns it off.</p>
+    <p>Every finished operation goes into a history that survives a restart. The clock button in the toolbar, or <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Z</kbd>, lists it by day, newest first, with an <b>Undo</b> button on each step that can still be undone, not only the last. Before undoing, Raf checks that the files are still as the step left them and refuses with a message otherwise: a moved file must still be where it went, its old place must be free, a trashed file must still be in the trash, and a copy, archive, extracted archive or conversion goes to the trash only if it has not changed since. Delete for good cannot be undone. The history lives in <code>~/.local/state/raf/history</code>, keeps 200 steps for <a href="#cfg-history-keep_days"><code>history.keep_days</code></a> days, and <a href="#cfg-history-enabled"><code>history.enabled</code></a> turns it off.</p>
     <p>A link dragged from a browser is downloaded into the folder. Dragged text becomes <code>Dropped text.txt</code>.</p>
   </section>
 
   <section id="compress" data-related="drag install">
-    <h2>Compress and convert</h2>
-    <p class="sub">Right-click files to pack them into an archive or turn them into another format. The result lands next to them and is selected.</p>
+    <h2>Compress, extract and convert</h2>
+    <p class="sub">Right-click files to pack them into an archive, unpack one, or turn them into another format. The result lands next to them and is selected.</p>
     <p><b>Compress</b> opens a list of formats: <code>.zip</code>, <code>.tar</code>, <code>.tar.gz</code>, <code>.tar.bz2</code>, <code>.tar.xz</code>, <code>.tar.zst</code> and <code>.7z</code>. The name field at the top of the list holds the archive name: type your own, or keep the one Raf offers. One file or folder gives an archive with its name; several are named after the folder they are in, or <code>Archive</code> with <a href="#cfg-compress-name_after_folder"><code>compress.name_after_folder</code></a> off. <kbd>Enter</kbd> in the name field makes the first format in the list. <b>With a password…</b> makes an encrypted <code>.7z</code>, file names included, or an AES-256 <code>.zip</code>. The password goes to 7-Zip through a pipe, never on a command line other programs could read.</p>
+    <p><b>Extract here</b> and <b>Extract to…</b> show when every selected file is an archive: <code>.zip</code>, <code>.7z</code>, <code>.rar</code>, <code>.tar</code> with or without gzip, bzip2, xz or zstd (<code>.tar.gz</code>, <code>.tgz</code> and the like), or a single compressed file such as <code>notes.txt.gz</code>, which becomes <code>notes.txt</code>. When everything in an archive sits in one folder or is one file, that folder or file lands as it is; otherwise Raf makes a folder named after the archive, <code>photos</code> for <code>photos.tar.gz</code>, and puts everything in it. A name that is taken gets a free one, such as <code>photos (1)</code>; nothing is overwritten. <b>Extract to…</b> asks for the folder first. Several archives selected are extracted one after another in one operation.</p>
+    <p>Raf unpacks into a hidden folder first and moves the result into place only when everything is out. It refuses an archive with entries that would land outside it, or with links that point outside it, and extracts nothing from it. When an archive has a password, Raf asks for it and starts again; the password goes to 7-Zip through a pipe. The menu entries are greyed out when no program for the format is installed.</p>
     <p><b>Convert…</b> shows for images, PDFs and office documents:</p>
     <div class="card"><table>
       <tr><th>Selected</th><th>Becomes</th></tr>
@@ -455,7 +457,7 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
       <tr><td>an office document</td><td>a PDF, through LibreOffice</td></tr>
     </table></div>
     <p><b>Remove metadata</b> drops camera details, location, comments and colour profiles, and turns the picture upright first so it does not end up rotated. Converting to the same format with it ticked is a metadata cleaner: <code>photo (stripped).jpg</code>.</p>
-    <p>Both run as file operations: progress and a stop button in the status bar, nothing half-written when stopped, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash. They use bsdtar or tar, 7-Zip, ImageMagick, pdftoppm and LibreOffice. The Nix package brings all but LibreOffice; elsewhere, install the ones you want and the menu offers what is there.</p>
+    <p>All three run as file operations: progress and a stop button in the status bar, nothing half-written when stopped, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash. They use bsdtar or tar, 7-Zip, gzip, bzip2, xz and zstd, ImageMagick, pdftoppm and LibreOffice. The Nix package brings all but LibreOffice; elsewhere, install the ones you want and the menu offers what is there.</p>
   </section>
 
   <section id="show-in-folder" data-related="service install">
@@ -925,6 +927,16 @@ raf config set language de</pre></div></div>
           <div class="body"><ul>
           <li>Remote mounts.</li>
         </ul></div>
+        </div>
+      </li>
+      <li>
+        <span class="dot"></span>
+        <div class="card">
+          <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
+          <div class="body"><ul>
+            <li><a href="#compress">Extract here and Extract to…</a> in the right-click menu of archives: zip, 7z, rar, tar in all its forms and single compressed files. One top-level item lands as it is, several go into a folder named after the archive, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash.</li>
+            <li>Archives with a password ask for it, and archives with entries or links that would end up outside are refused.</li>
+          </ul></div>
         </div>
       </li>
       <li>

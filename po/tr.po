@@ -1710,3 +1710,54 @@ msgstr "Raf {version} kuruldu"
 #: src/service/app.rs
 msgid "Raf restarts with the new version once the copying is done."
 msgstr "Kopyalama bitince Raf yeni sürümle yeniden başlayacak."
+
+#: src/ui/tab.rs
+msgid "Extract here"
+msgstr "Buraya çıkar"
+
+#: src/ui/tab.rs
+msgid "Extract to…"
+msgstr "Şuraya çıkar…"
+
+#: src/ui/tab.rs
+msgid "Extract to"
+msgstr "Şuraya çıkar"
+
+#: src/ui/tab.rs
+msgid "No program that can extract this archive is installed"
+msgstr "Bu arşivi çıkarabilecek bir program kurulu değil"
+
+#: src/ui/archive.rs
+msgid "Extract"
+msgstr "Çıkar"
+
+#: src/ui/archive.rs
+msgid "That password did not work."
+msgstr "Bu parola doğru değil."
+
+#: src/ui/archive.rs
+#, python-brace-format
+msgid "{name} has a password"
+msgstr "{name} parola korumalı"
+
+#: src/ui/archive.rs
+#, python-brace-format
+msgid "{count} archive has a password"
+msgid_plural "{count} archives have a password"
+msgstr[0] "{count} arşiv parola korumalı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Extracting {done} of {total}"
+msgstr "Çıkarılıyor: {done} / {total}"
+
+#: src/ui/history.rs
+#, python-brace-format
+msgid "Extracted {name} into {folder}"
+msgstr "{name}, {folder} içine çıkarıldı"
+
+#: src/ui/history.rs
+#, python-brace-format
+msgid "Extracted {count} archive into {folder}"
+msgid_plural "Extracted {count} archives into {folder}"
+msgstr[0] "{count} arşiv {folder} içine çıkarıldı"

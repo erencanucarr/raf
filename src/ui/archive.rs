@@ -217,6 +217,80 @@ pub fn ask_password(
     password.grab_focus();
 }
 
+pub type Unlock = Rc<dyn Fn(Secret)>;
+
+pub fn locked_title(files: &[gio::File]) -> String {
+    match files {
+        [one] => fill(
+            tr("{name} has a password"),
+            &[(
+                "name",
+                &one.basename()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+            )],
+        ),
+        _ => fill(
+            tr_n(
+                "{count} archive has a password",
+                "{count} archives have a password",
+                files.len() as u64,
+            ),
+            &[("count", &files.len())],
+        ),
+    }
+}
+
+pub fn ask_extract_password(
+    parent: Option<&gtk::Window>,
+    files: &[gio::File],
+    retry: bool,
+    unlock: Unlock,
+) {
+    let (window, content) = dialog(parent, &locked_title(files));
+    let password = gtk::PasswordEntry::new();
+    password.set_show_peek_icon(true);
+    password.set_placeholder_text(Some(tr("Password")));
+    password.add_css_class("raf-archive-entry");
+    content.append(&password);
+    if retry {
+        content.append(&label(
+            tr("That password did not work."),
+            "raf-confirm-detail",
+        ));
+    }
+    let go = buttons(&content, &window, tr("Extract"));
+    go.set_sensitive(false);
+    let enabling = go.downgrade();
+    password.connect_changed(move |password| {
+        if let Some(go) = enabling.upgrade() {
+            go.set_sensitive(!password.text().is_empty());
+        }
+    });
+    let run = {
+        let window = window.downgrade();
+        let password = password.clone();
+        let go = go.downgrade();
+        move || {
+            if !go.upgrade().is_some_and(|go| go.is_sensitive()) {
+                return;
+            }
+            let secret = Secret(password.text().to_string());
+            password.set_text("");
+            unlock(secret);
+            if let Some(window) = window.upgrade() {
+                window.close();
+            }
+        }
+    };
+    let run = Rc::new(run);
+    let clicked = Rc::clone(&run);
+    go.connect_clicked(move |_| clicked());
+    password.connect_activate(move |_| run());
+    window.present();
+    password.grab_focus();
+}
+
 pub fn convert_title(files: &[gio::File]) -> String {
     match files {
         [one] => fill(
@@ -379,6 +453,19 @@ mod tests {
         assert_eq!(typed_archive_name("a/b", "Holiday"), "a-b");
         assert_eq!(typed_archive_name("   ", "Holiday"), "Holiday");
         assert_eq!(typed_archive_name("..", "Holiday"), "Holiday");
+    }
+
+    #[test]
+    fn password_titles_name_the_archive() {
+        assert_eq!(
+            locked_title(&[gio::File::for_path("/p/photos.zip")]),
+            "photos.zip has a password"
+        );
+        let two = [
+            gio::File::for_path("/p/a.7z"),
+            gio::File::for_path("/p/b.7z"),
+        ];
+        assert_eq!(locked_title(&two), "2 archives have a password");
     }
 
     #[test]

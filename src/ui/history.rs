@@ -104,6 +104,12 @@ pub fn sentence(entry: &Entry) -> String {
             "Converted {count} items in {folder}",
             count,
         ),
+        Kind::Extract if one => tr("Extracted {name} into {folder}"),
+        Kind::Extract => tr_n(
+            "Extracted {count} archive into {folder}",
+            "Extracted {count} archives into {folder}",
+            count,
+        ),
         Kind::Rename if one => tr("Renamed {name} to {new}"),
         Kind::Rename => tr_n("Renamed {count} item", "Renamed {count} items", count),
         Kind::Delete if one => tr("Deleted {name} for good"),
@@ -126,6 +132,7 @@ fn icons_of(kind: Kind) -> &'static [&'static str] {
         Kind::Create => &["document-new-symbolic", "list-add-symbolic"],
         Kind::Compress => &["package-x-generic-symbolic", "folder-symbolic"],
         Kind::Convert => &["emblem-synchronizing-symbolic", "view-refresh-symbolic"],
+        Kind::Extract => &["folder-open-symbolic", "package-x-generic-symbolic"],
         Kind::Rename => &["document-edit-symbolic", "edit-select-all-symbolic"],
         Kind::Delete => &["edit-delete-symbolic", "user-trash-symbolic"],
     }
@@ -440,6 +447,15 @@ mod tests {
                 Some("/h")
             )),
             "Compressed 2 items into a.zip"
+        );
+        assert_eq!(
+            sentence(&entry(
+                Kind::Extract,
+                &["/h/photos.tar.gz"],
+                &["/h/x/photos"],
+                Some("/h/x")
+            )),
+            "Extracted photos.tar.gz into x"
         );
         assert_eq!(
             sentence(&entry(Kind::Delete, &["/h/a", "/h/b"], &[], None)),

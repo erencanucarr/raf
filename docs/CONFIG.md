@@ -217,7 +217,7 @@ Neither renderer grew during that run. At 3840×2160 `cairo` is close to the 16 
 
 ## History
 
-Every copy, move, link, rename, trash, restore, delete, compress and convert that
+Every copy, move, link, rename, trash, restore, delete, compress, extract and convert that
 finishes goes into a history. The History button in the toolbar, or
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Z</kbd>, lists it newest first, grouped by day,
 with an Undo button on each step that can still be undone. <kbd>Ctrl</kbd>+<kbd>Z</kbd>
