@@ -14,6 +14,17 @@ pub fn at_pointer(popover: &gtk::Popover, x: f64, y: f64) {
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
 }
 
+/// The pages of a right-click menu, which slide sideways into each other and take the size
+/// of the page shown. The first page added is the main one.
+pub fn pages() -> gtk::Stack {
+    let pages = gtk::Stack::new();
+    super::motion::stack(&pages, gtk::StackTransitionType::SlideLeftRight);
+    pages.set_vhomogeneous(false);
+    pages.set_hhomogeneous(false);
+    pages.set_interpolate_size(true);
+    pages
+}
+
 /// A menu row that leads to another page of the menu: a title and an arrow, which leads the
 /// title when the row goes back.
 pub fn link(title: &str, icon: &str, leading: bool) -> gtk::Button {

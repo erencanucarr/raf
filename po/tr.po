@@ -1761,3 +1761,33 @@ msgstr "{name}, {folder} içine çıkarıldı"
 msgid "Extracted {count} archive into {folder}"
 msgid_plural "Extracted {count} archives into {folder}"
 msgstr[0] "{count} arşiv {folder} içine çıkarıldı"
+
+#: src/ui/actions.rs src/ui/preferences.rs
+msgid "Actions"
+msgstr "Eylemler"
+
+#: src/ui/actions.rs
+#, python-brace-format
+msgid "{action} failed: {reason}"
+msgstr "{action} başarısız oldu: {reason}"
+
+#: src/ui/actions.rs
+#, python-brace-format
+msgid "exit status {code}"
+msgstr "çıkış kodu {code}"
+
+#: src/ui/actions.rs
+msgid "Press Enter to close"
+msgstr "Kapatmak için Enter'a basın"
+
+#: src/ui/preferences.rs
+msgid "Custom actions"
+msgstr "Özel eylemler"
+
+#: src/ui/preferences.rs
+msgid "A .toml file in the actions folder adds a command to the right-click menu as soon as it is saved."
+msgstr "Eylemler klasörüne kaydettiğiniz .toml dosyası, sağ tıklama menüsüne hemen bir komut ekler."
+
+#: src/ui/preferences.rs
+msgid "Open actions folder"
+msgstr "Eylemler klasörünü aç"

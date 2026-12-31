@@ -96,6 +96,37 @@ msgstr ""
 msgid "Raf restarts with the new version once the copying is done."
 msgstr ""
 
+#: src/service/terminal.rs
+msgid "terminal.command has a quote that is not closed"
+msgstr ""
+
+#: src/service/terminal.rs
+msgid "No terminal found; choose one in Preferences under Advanced, or set terminal.command"
+msgstr ""
+
+#: src/ui/actions.rs src/ui/preferences.rs
+msgid "Actions"
+msgstr ""
+
+#: src/ui/actions.rs
+#, python-brace-format
+msgid "{action} failed: {reason}"
+msgstr ""
+
+#: src/ui/actions.rs
+msgid "Press Enter to close"
+msgstr ""
+
+#: src/ui/actions.rs src/ui/window.rs
+#, python-brace-format
+msgid "Could not start {program}: {reason}"
+msgstr ""
+
+#: src/ui/actions.rs
+#, python-brace-format
+msgid "exit status {code}"
+msgstr ""
+
 #: src/ui/archive.rs src/ui/dnd.rs src/ui/mount_dialog.rs src/ui/preferences.rs
 msgid "Cancel"
 msgstr ""
@@ -1034,6 +1065,18 @@ msgid "Open folder"
 msgstr ""
 
 #: src/ui/preferences.rs
+msgid "Custom actions"
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "A .toml file in the actions folder adds a command to the right-click menu as soon as it is saved."
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Open actions folder"
+msgstr ""
+
+#: src/ui/preferences.rs
 msgid "Revert"
 msgstr ""
 
@@ -1590,19 +1633,6 @@ msgstr ""
 
 #: src/ui/window.rs
 msgid "Only local folders can be opened in a terminal"
-msgstr ""
-
-#: src/ui/window.rs
-msgid "terminal.command has a quote that is not closed"
-msgstr ""
-
-#: src/ui/window.rs
-msgid "No terminal found; choose one in Preferences under Advanced, or set terminal.command"
-msgstr ""
-
-#: src/ui/window.rs
-#, python-brace-format
-msgid "Could not start {program}: {reason}"
 msgstr ""
 
 #: src/ui/window.rs

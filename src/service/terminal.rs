@@ -10,6 +10,7 @@ use gtk::prelude::*;
 
 use super::renderer;
 use super::restart::RENDERER_MARKER;
+use crate::locale::tr;
 
 pub const LAUNCHER: &str = "xdg-terminal-exec";
 
@@ -40,6 +41,40 @@ fn words(text: &str) -> Option<Vec<OsString>> {
     glib::shell_parse_argv(text)
         .ok()
         .filter(|words| !words.is_empty())
+}
+
+impl Choice {
+    /// The terminal to start, or why there is none, in the words the window shows.
+    pub fn command(self) -> Result<Vec<OsString>, &'static str> {
+        match self {
+            Self::Run(command) => Ok(command),
+            Self::Unreadable => Err(tr("terminal.command has a quote that is not closed")),
+            Self::Missing => Err(tr(
+                "No terminal found; choose one in Preferences under Advanced, or set terminal.command",
+            )),
+        }
+    }
+}
+
+/// The terminal `setting` picks on this system, with `$TERMINAL` and the programs in `PATH`.
+pub fn find(setting: &str) -> Choice {
+    let from_environment = std::env::var("TERMINAL").ok();
+    resolve(setting, from_environment.as_deref(), |name| {
+        glib::find_program_in_path(name).is_some()
+    })
+}
+
+/// A token that lets the new window take the focus on Wayland.
+pub fn activation_token(widget: &impl IsA<gtk::Widget>) -> Option<String> {
+    let display = widget.as_ref().display();
+    (display.type_().name() == "GdkWaylandDisplay")
+        .then(|| {
+            display
+                .app_launch_context()
+                .startup_notify_id(None::<&gio::AppInfo>, &[])
+        })
+        .flatten()
+        .map(String::from)
 }
 
 pub fn local_folder(location: &gio::File) -> Option<PathBuf> {
@@ -116,14 +151,54 @@ pub fn arguments(command: &[OsString], folder: &Path) -> Vec<OsString> {
     all
 }
 
-pub fn open(command: &[OsString], folder: &Path, token: Option<&str>) -> io::Result<()> {
-    let all = arguments(command, folder);
-    let Some((program, rest)) = all.split_first() else {
-        return Err(io::Error::from(io::ErrorKind::NotFound));
+/// The flag after which a terminal takes the command to run, when it needs one. A terminal
+/// Raf does not know gets `-e` when it is a bare name; with arguments, they end with its flag.
+fn run_flag(command: &[OsString]) -> Option<&'static str> {
+    let name = command
+        .first()
+        .and_then(|program| Path::new(program).file_name())
+        .and_then(OsStr::to_str)
+        .unwrap_or_default();
+    match name {
+        LAUNCHER | "foot" | "kitty" => None,
+        "wezterm" | "gnome-terminal" | "kgx" | "ptyxis" => Some("--"),
+        "xfce4-terminal" | "terminator" => Some("-x"),
+        "alacritty" | "ghostty" | "konsole" | "tilix" | "xterm" => Some("-e"),
+        _ => (command.len() == 1).then_some("-e"),
+    }
+}
+
+/// The terminal `command` running `inner` in `folder`. Tilix reads its command as one
+/// string, so the words are quoted for it to split again.
+pub fn running(command: &[OsString], folder: &Path, inner: &[OsString]) -> Vec<OsString> {
+    let mut all = arguments(command, folder);
+    let Some(program) = command.first() else {
+        return all;
     };
+    let is_tilix = Path::new(program).file_name() == Some(OsStr::new("tilix"));
+    if let Some(flag) = run_flag(command)
+        && all.last().is_none_or(|last| last != flag)
+    {
+        all.push(flag.into());
+    }
+    if is_tilix {
+        let quoted: Vec<String> = inner
+            .iter()
+            .map(|word| glib::shell_quote(word).to_string_lossy().into_owned())
+            .collect();
+        all.push(quoted.join(" ").into());
+    } else {
+        all.extend(inner.iter().cloned());
+    }
+    all
+}
+
+/// A program started in `folder` that outlives Raf: its own process group, so closing Raf or
+/// its terminal does not take it along, nothing read from Raf's standard input, and the
+/// environment Raf started with rather than the renderer settings Raf set for itself.
+pub fn detached(program: &OsStr, folder: &Path) -> Command {
     let mut process = Command::new(program);
     process
-        .args(rest)
         .current_dir(folder)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -137,6 +212,20 @@ pub fn open(command: &[OsString], folder: &Path, token: Option<&str>) -> io::Res
             .env_remove(RENDERER_MARKER);
     }
     renderer::restore_child_environment(&mut process);
+    process
+}
+
+pub fn open(command: &[OsString], folder: &Path, token: Option<&str>) -> io::Result<()> {
+    start(&arguments(command, folder), folder, token)
+}
+
+/// Starts `all`, program first, in `folder`, and forgets it.
+pub fn start(all: &[OsString], folder: &Path, token: Option<&str>) -> io::Result<()> {
+    let Some((program, rest)) = all.split_first() else {
+        return Err(io::Error::from(io::ErrorKind::NotFound));
+    };
+    let mut process = detached(program, folder);
+    process.args(rest);
     if let Some(token) = token {
         process
             .env("XDG_ACTIVATION_TOKEN", token)
@@ -267,6 +356,65 @@ mod tests {
             .map(OsString::from)
             .collect();
         assert_eq!(arguments(&command, Path::new("/tmp")), command);
+    }
+
+    #[test]
+    fn terminals_are_told_the_command_after_their_own_flag() {
+        let folder = Path::new("/tmp/a b");
+        let inner: Vec<OsString> = ["sh", "-c", "echo \"$1\"", "sh", "it's"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        let call = |words: &[&str]| -> Vec<String> {
+            let command: Vec<OsString> = words.iter().map(OsString::from).collect();
+            running(&command, folder, &inner)
+                .iter()
+                .map(|word| word.to_string_lossy().into_owned())
+                .collect()
+        };
+        let tail = ["sh", "-c", "echo \"$1\"", "sh", "it's"];
+        let expected = |head: &[&str]| -> Vec<String> {
+            head.iter()
+                .chain(tail.iter())
+                .map(ToString::to_string)
+                .collect()
+        };
+        assert_eq!(
+            call(&["foot"]),
+            expected(&["foot", "--working-directory=/tmp/a b"])
+        );
+        assert_eq!(call(&[LAUNCHER]), expected(&[LAUNCHER]));
+        assert_eq!(
+            call(&["alacritty"]),
+            expected(&["alacritty", "--working-directory", "/tmp/a b", "-e"])
+        );
+        assert_eq!(
+            call(&["wezterm"]),
+            expected(&["wezterm", "start", "--cwd", "/tmp/a b", "--"])
+        );
+        assert_eq!(
+            call(&["gnome-terminal"]),
+            expected(&["gnome-terminal", "--working-directory=/tmp/a b", "--"])
+        );
+        assert_eq!(
+            call(&["xfce4-terminal"]),
+            expected(&["xfce4-terminal", "--working-directory=/tmp/a b", "-x"])
+        );
+        assert_eq!(call(&["xterm"]), expected(&["xterm", "-e"]));
+        assert_eq!(call(&["myterm"]), expected(&["myterm", "-e"]));
+        assert_eq!(call(&["myterm", "-x"]), expected(&["myterm", "-x"]));
+        assert_eq!(
+            call(&["kitty", "--single-instance"]),
+            expected(&["kitty", "--single-instance"])
+        );
+        assert_eq!(
+            call(&["alacritty", "-o", "x=1", "-e"]),
+            expected(&["alacritty", "-o", "x=1", "-e"])
+        );
+        let tilix = call(&["tilix"]);
+        assert_eq!(tilix[..3], ["tilix", "--working-directory=/tmp/a b", "-e"]);
+        let split = glib::shell_parse_argv(&tilix[3]).unwrap();
+        assert_eq!(split, inner);
     }
 
     #[test]

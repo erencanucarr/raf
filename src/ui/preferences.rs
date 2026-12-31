@@ -896,6 +896,9 @@ impl Preferences {
             } else {
                 self.build_groups(page, &body);
             }
+            if page.id == "advanced" {
+                self.build_actions(&body);
+            }
 
             let clamp = gtk::Box::new(gtk::Orientation::Vertical, 0);
             clamp.set_halign(gtk::Align::Fill);
@@ -1041,7 +1044,7 @@ impl Preferences {
         let weak = Rc::downgrade(self);
         open.connect_clicked(move |_| {
             if let Some(preferences) = weak.upgrade() {
-                preferences.open_palette_folder();
+                preferences.open_own_folder("palettes");
             }
         });
         line.append(&open);
@@ -1080,14 +1083,48 @@ impl Preferences {
         true
     }
 
-    fn palette_folder(&self) -> PathBuf {
-        self.path
-            .parent()
-            .map_or_else(palettes::directory, |folder| folder.join("palettes"))
+    fn build_actions(self: &Rc<Self>, body: &gtk::Box) {
+        body.append(&label(&heading("Actions"), "raf-pref-group"));
+        let surface = card();
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        line.add_css_class("raf-pref-row");
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text.set_hexpand(true);
+        text.set_valign(gtk::Align::Center);
+        text.append(&label(tr("Custom actions"), "raf-pref-title"));
+        let summary = label(
+            tr(
+                "A .toml file in the actions folder adds a command to the right-click menu as soon as it is saved.",
+            ),
+            "raf-pref-summary",
+        );
+        summary.set_wrap(true);
+        text.append(&summary);
+        line.append(&text);
+        let open = gtk::Button::with_label(tr("Open actions folder"));
+        open.add_css_class("raf-pref-button");
+        open.set_valign(gtk::Align::Center);
+        let weak = Rc::downgrade(self);
+        open.connect_clicked(move |_| {
+            if let Some(preferences) = weak.upgrade() {
+                preferences.open_own_folder("actions");
+            }
+        });
+        line.append(&open);
+        surface.append(&line);
+        body.append(&surface);
     }
 
-    fn open_palette_folder(&self) {
-        let folder = self.palette_folder();
+    /// A folder next to the config file, such as palettes or actions.
+    fn own_folder(&self, name: &str) -> PathBuf {
+        self.path.parent().map_or_else(
+            || crate::config::config_directory().join(name),
+            |folder| folder.join(name),
+        )
+    }
+
+    fn open_own_folder(&self, name: &str) {
+        let folder = self.own_folder(name);
         if let Err(error) = std::fs::create_dir_all(&folder) {
             self.say(Err(format!("cannot create {}: {error}", folder.display())));
             return;
