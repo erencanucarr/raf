@@ -1657,6 +1657,20 @@ impl Run<'_> {
                 .push(format!("{name}: Raf cannot extract this kind of file"));
             return;
         };
+        // Another extraction's partial folder moves away when that job ends,
+        // so extracting into it (or below it) would fail half-way with a
+        // confusing "no such file"; say why up front instead.
+        let inside_partial = into.components().any(|part| {
+            matches!(part, std::path::Component::Normal(part)
+                if plan::is_partial(&part.to_string_lossy()))
+        });
+        if inside_partial {
+            self.report.failures.push(fill(
+                tr("{name}: cannot extract into a folder Raf is still filling"),
+                &[("name", &name)],
+            ));
+            return;
+        }
         let base = tools::extracted_name(name);
         // The tool writes into a hidden folder of its own, never straight into
         // the destination: a failed, stopped or refused archive then leaves
@@ -2377,6 +2391,28 @@ mod tests {
             );
         }
         assert!(!names(&out).iter().any(|name| plan::is_partial(name)));
+    }
+
+    #[test]
+    fn a_folder_raf_is_still_filling_is_no_destination() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("x.tar");
+        fs::write(&archive, tar_of(&[("a.txt", b'0', "a")])).unwrap();
+        let filling = root.path().join(".y.tar.7-1.raf-partial");
+        fs::create_dir_all(filling.join("inner")).unwrap();
+        for into in [filling.clone(), filling.join("inner"), filling.join("gone")] {
+            let report = extract_into(&[&archive], &into, None);
+            assert_eq!(
+                report.failures,
+                ["x.tar: cannot extract into a folder Raf is still filling"]
+            );
+            assert!(report.created.is_empty());
+        }
+        assert_eq!(names(&filling), ["inner"]);
+        assert!(names(&filling.join("inner")).is_empty());
     }
 
     #[test]
