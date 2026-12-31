@@ -144,7 +144,7 @@
   <div class="doc">
   <section id="overview">
     <div class="kb-hero">
-      <a class="kb-pill" href="#changelog"><span class="kb-pill-tag">v0.4.3</span>Extract archives and your own right-click actions<svg><use href="#i-chev"/></svg></a>
+      <a class="kb-pill" href="#compress"><span class="kb-pill-tag">v0.4.3</span>Extract archives and your own right-click actions<svg><use href="#i-chev"/></svg></a>
       <h1>Raf documentation</h1>
       <p class="lead">How to install, use and configure Raf, the Linux file manager that is already open when you ask for it.</p>
       <div class="kb-actions">
@@ -166,11 +166,11 @@
       </div>
       <div class="kb-cat">
         <a class="kb-cat-top" href="#views"><span class="kb-ic"><svg><use href="#i-grid"/></svg></span><b>Features</b><p>Views, tabs, the sidebar, drag and drop, archives and more.</p></a>
-        <div class="kb-links"><a href="#views">List and grid views</a><a href="#tabs">Tabs and navigation</a><a href="#drag">Drag and drop</a></div>
+        <div class="kb-links"><a href="#views">List and grid views</a><a href="#compress">Compress, extract and convert</a><a href="#actions">Custom actions</a></div>
       </div>
       <div class="kb-cat">
         <a class="kb-cat-top" href="#nix"><span class="kb-ic"><svg><use href="#i-box"/></svg></span><b>Set up</b><p>Fit Raf into NixOS and Home Manager, declared like the rest of your system.</p></a>
-        <div class="kb-links"><a href="#nix">Nix and Home Manager</a><a href="#show-in-folder">Show in folder</a><a href="#speed">How it stays fast</a></div>
+        <div class="kb-links"><a href="#nix">Nix and Home Manager</a><a href="#file-picker">The file picker of other apps</a><a href="#service-without">Without the service</a></div>
       </div>
       <div class="kb-cat">
         <a class="kb-cat-top" href="#shortcuts"><span class="kb-ic"><svg><use href="#i-keyboard"/></svg></span><b>Reference</b><p>Every command, shortcut and setting, with defaults and examples.</p></a>
@@ -188,7 +188,7 @@
 
     <div class="kb-head"><span class="kb-eyebrow">Quickstart</span><h3>From nothing to a window</h3></div>
     <ol class="kb-steps">
-      <li><span class="kb-n">1</span><b>Install</b><p>With Home Manager, a Nix flake, the Arch package or from source.</p><code>nix run github:erencanucarr/raf</code><a href="#install">Install guide</a></li>
+      <li><span class="kb-n">1</span><b>Install</b><p>With Home Manager, a Nix flake, the Arch package, a <code>.deb</code> or <code>.rpm</code>, or from source.</p><code>nix run github:erencanucarr/raf</code><a href="#install">Install guide</a></li>
       <li><span class="kb-n">2</span><b>Open a window</b><p>The first <code>raf</code> becomes the service; every later one is instant.</p><code>raf ~/Music /tmp</code><a href="#first-window">Your first window</a></li>
       <li><span class="kb-n">3</span><b>Make it yours</b><p>One TOML file, applied the moment you save it.</p><code>raf config set view.default grid</code><a href="#config">Configuration</a></li>
     </ol>
@@ -220,7 +220,7 @@
 
   <section id="install" data-related="first-window service nix">
     <h2>Install</h2>
-    <p class="sub">Raf runs on any Linux with GTK 4.20 or newer. Nix and Home Manager, Arch and its family (CachyOS, EndeavourOS, Manjaro) get a package with the binary, the desktop file, the D-Bus service files and a systemd user unit. Each release also has an archive, a <code>.deb</code> and an <code>.rpm</code>; <a href="#updates"><code>raf update</code></a> keeps Raf current.</p>
+    <p class="sub">Raf runs on any Linux with GTK 4.20 or newer. Nix and Home Manager, Arch and its family (CachyOS, EndeavourOS, Manjaro), and Ubuntu, Debian and Fedora get a package with the binary, the desktop file, the D-Bus service files and a systemd user unit. Each release also has an archive that runs anywhere; <a href="#updates"><code>raf update</code></a> keeps Raf current.</p>
 
     <div class="card" data-tabs>
       <div class="title">
@@ -228,6 +228,7 @@
           <button data-tab="hm">Home Manager</button>
           <button data-tab="flake">Nix flake</button>
           <button data-tab="arch">Arch</button>
+          <button data-tab="deb">Ubuntu, Fedora</button>
           <button data-tab="archive">Release</button>
           <button data-tab="run">Try it</button>
           <button data-tab="src">Source</button>
@@ -253,13 +254,22 @@ cd raf/packaging/arch-bin
 makepkg -si</pre></div>
         <div class="body"><p class="note">For Arch, CachyOS, EndeavourOS, Manjaro and the rest of the family. <code>raf-bin</code> installs the binary from the latest release, so there is nothing to compile and it takes seconds. To build the latest <code>main</code> yourself instead, run <code>makepkg -si</code> in <code>packaging/arch</code> for the <code>raf-git</code> package; it takes a few minutes, and <code>--nocheck</code> skips the tests to halve that. To update, <code>git pull</code> and run <code>makepkg -si</code> again. <code>pacman -R raf-bin</code> or <code>pacman -R raf-git</code> removes it. Install <code>gvfs</code> for the trash, drives and network locations. Then <code>systemctl --user enable --now raf.service</code> starts Raf with your session; see <a href="#service">Start with your session</a>.</p></div>
       </div>
+      <div data-panel="deb" hidden>
+        <div class="code"><pre># Ubuntu 26.04 or newer, Debian testing
+curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.3/raf_0.4.3-1_amd64.deb
+sudo apt install ./raf_0.4.3-1_amd64.deb
+
+# Fedora
+sudo dnf install https://github.com/erencanucarr/raf/releases/download/v0.4.3/raf-0.4.3-1.x86_64.rpm</pre></div>
+        <div class="body"><p class="note">For Ubuntu 26.04 or newer, Debian testing and Fedora, the systems each release is test-installed on. On an ARM machine take <code>raf_0.4.3-1_arm64.deb</code> or <code>raf-0.4.3-1.aarch64.rpm</code> from the <a href="https://github.com/erencanucarr/raf/releases/latest">latest release</a>. The package needs GTK 4.20 or newer and brings bsdtar; it recommends gvfs for the trash, drives and network locations, 7-Zip, ImageMagick, poppler, curl and the GStreamer plugins, which apt and dnf install by default. <code>raf update</code> prints the command for the next release, and <code>sudo apt remove raf</code> or <code>sudo dnf remove raf</code> removes it. Then <code>systemctl --user enable --now raf.service</code> starts Raf with your session; see <a href="#service">Start with your session</a>.</p></div>
+      </div>
       <div data-panel="archive" hidden>
         <div class="code"><pre>curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.3/raf-v0.4.3-x86_64-linux.tar.gz
 curl -LO https://github.com/erencanucarr/raf/releases/download/v0.4.3/raf-v0.4.3-x86_64-linux.tar.gz.sha256
 sha256sum -c raf-v0.4.3-x86_64-linux.tar.gz.sha256
 tar -xzf raf-v0.4.3-x86_64-linux.tar.gz
 install -Dm755 raf-v0.4.3-x86_64-linux/raf ~/.local/bin/raf</pre></div>
-        <div class="body"><p class="note">Take the archive for your machine, <code>x86_64</code> or <code>aarch64</code>, from the <a href="https://github.com/erencanucarr/raf/releases/latest">latest release</a>; it needs GTK 4.20 or newer. The checksum shows that the download is complete, not who made it. Its <code>data/</code> folder holds the files in <a href="#install-files">What gets installed</a>, written for <code>/usr/bin</code>; change that path if <code>raf</code> lives elsewhere. <code>raf update</code> keeps it current; see <a href="#updates">Updates</a>. The release also has a <code>.deb</code> and an <code>.rpm</code>.</p></div>
+        <div class="body"><p class="note">Take the archive for your machine, <code>x86_64</code> or <code>aarch64</code>, from the <a href="https://github.com/erencanucarr/raf/releases/latest">latest release</a>; it needs GTK 4.20 or newer. The checksum shows that the download is complete, not who made it. Its <code>data/</code> folder holds the files in <a href="#install-files">What gets installed</a>, written for <code>/usr/bin</code>; change that path if <code>raf</code> lives elsewhere. <code>raf update</code> keeps it current; see <a href="#updates">Updates</a>. On Ubuntu, Debian and Fedora the <code>.deb</code> or <code>.rpm</code> in the <b>Ubuntu, Fedora</b> tab is simpler.</p></div>
       </div>
       <div data-panel="run" hidden>
         <div class="code"><pre>nix run github:erencanucarr/raf</pre></div>
@@ -280,7 +290,7 @@ install -Dm755 target/release/raf ~/.local/bin/raf</pre></div>
       <tr><td><code>bin/raf</code></td><td>the service and the launcher, in one binary</td></tr>
       <tr><td><code>share/applications/dev.erencan.Raf.desktop</code></td><td>launcher entry and default file manager</td></tr>
       <tr><td><code>share/dbus-1/services/dev.erencan.Raf.service</code></td><td>lets the session bus start Raf on demand</td></tr>
-      <tr><td><code>share/dbus-1/services/org.freedesktop.FileManager1.service</code></td><td>"Show in folder" from other apps; the Arch package names it <code>dev.erencan.Raf.FileManager1.service</code> so it does not clash with the file Nautilus installs</td></tr>
+      <tr><td><code>share/dbus-1/services/org.freedesktop.FileManager1.service</code></td><td>"Show in folder" from other apps; the Arch, <code>.deb</code> and <code>.rpm</code> packages and the release archive name it <code>dev.erencan.Raf.FileManager1.service</code> so it does not clash with the file Nautilus installs</td></tr>
       <tr><td><code>share/xdg-desktop-portal/portals/raf.portal</code>, <code>share/dbus-1/services/org.freedesktop.impl.portal.desktop.raf.service</code></td><td>offer Raf as the <a href="#file-picker">file picker of other apps</a></td></tr>
       <tr><td><code>lib/systemd/user/raf.service</code></td><td>starts the service with your session</td></tr>
       <tr><td><code>share/icons/hicolor/scalable/apps/dev.erencan.Raf.svg</code></td><td>the application icon</td></tr>
@@ -447,9 +457,12 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
   <section id="compress" data-related="drag install">
     <h2>Compress, extract and convert</h2>
     <p class="sub">Right-click files to pack them into an archive, unpack one, or turn them into another format. The result lands next to them and is selected.</p>
+    <h3 id="compressing">Compressing</h3>
     <p><b>Compress</b> opens a list of formats: <code>.zip</code>, <code>.tar</code>, <code>.tar.gz</code>, <code>.tar.bz2</code>, <code>.tar.xz</code>, <code>.tar.zst</code> and <code>.7z</code>. The name field at the top of the list holds the archive name: type your own, or keep the one Raf offers. One file or folder gives an archive with its name; several are named after the folder they are in, or <code>Archive</code> with <a href="#cfg-compress-name_after_folder"><code>compress.name_after_folder</code></a> off. <kbd>Enter</kbd> in the name field makes the first format in the list. <b>With a password…</b> makes an encrypted <code>.7z</code>, file names included, or an AES-256 <code>.zip</code>. The password goes to 7-Zip through a pipe, never on a command line other programs could read.</p>
-    <p><b>Extract here</b> and <b>Extract to…</b> show when every selected file is an archive: <code>.zip</code>, <code>.7z</code>, <code>.rar</code>, <code>.tar</code> with or without gzip, bzip2, xz or zstd (<code>.tar.gz</code>, <code>.tgz</code> and the like), or a single compressed file such as <code>notes.txt.gz</code>, which becomes <code>notes.txt</code>. When everything in an archive sits in one folder or is one file, that folder or file lands as it is; otherwise Raf makes a folder named after the archive, <code>photos</code> for <code>photos.tar.gz</code>, and puts everything in it. A name that is taken gets a free one, such as <code>photos (1)</code>; nothing is overwritten. <b>Extract to…</b> asks for the folder first. Several archives selected are extracted one after another in one operation.</p>
-    <p>Raf unpacks into a hidden folder first and moves the result into place only when everything is out. It refuses an archive with entries that would land outside it, or with links that point outside it, and extracts nothing from it. When an archive has a password, Raf asks for it and starts again; the password goes to 7-Zip through a pipe. The menu entries are greyed out when no program for the format is installed.</p>
+    <h3 id="extracting">Extracting</h3>
+    <p><b>Extract here</b> and <b>Extract to…</b> show when every selected file is an archive: <code>.zip</code>, <code>.7z</code>, <code>.rar</code>, <code>.tar</code> with or without gzip, bzip2, xz or zstd (<code>.tar.gz</code>, <code>.tgz</code> and the like), or a single compressed file such as <code>notes.txt.gz</code>, which becomes <code>notes.txt</code>. When everything in an archive sits in one folder or is one file, that folder or file lands as it is, unless its name starts with a dot: a lone hidden item, such as a <code>.bashrc</code>, always goes into a folder, so it cannot slip in unseen. Otherwise Raf makes a folder named after the archive, <code>photos</code> for <code>photos.tar.gz</code>, and puts everything in it. A name that is taken gets a free one, such as <code>photos (1)</code>; nothing is overwritten. <b>Extract to…</b> asks for the folder first. Several archives selected are extracted one after another in one operation.</p>
+    <p>Raf unpacks into a hidden folder first and moves the result into place only when everything is out. It refuses an archive with entries that would land outside it, links that point outside it, hard links to files outside it, or device files, pipes and sockets, and extracts nothing from it; setuid and setgid bits are dropped. It also refuses to extract into a folder it is still filling, one of its hidden <code>.raf-partial</code> folders. When an archive has a password, Raf asks for it and starts again; the password goes to 7-Zip through a pipe, and without 7-Zip Raf says that opening it needs 7-Zip. The menu entries are greyed out when no program for the format is installed.</p>
+    <h3 id="converting">Converting</h3>
     <p><b>Convert…</b> shows for images, PDFs and office documents:</p>
     <div class="card"><table>
       <tr><th>Selected</th><th>Becomes</th></tr>
@@ -458,6 +471,7 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
       <tr><td>an office document</td><td>a PDF, through LibreOffice</td></tr>
     </table></div>
     <p><b>Remove metadata</b> drops camera details, location, comments and colour profiles, and turns the picture upright first so it does not end up rotated. Converting to the same format with it ticked is a metadata cleaner: <code>photo (stripped).jpg</code>.</p>
+    <h3 id="compress-tools">Progress and tools</h3>
     <p>All three run as file operations: progress and a stop button in the status bar, nothing half-written when stopped, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash. They use bsdtar or tar, 7-Zip, gzip, bzip2, xz and zstd, ImageMagick, pdftoppm and LibreOffice. The Nix package brings all but LibreOffice; elsewhere, install the ones you want and the menu offers what is there.</p>
   </section>
 
@@ -465,6 +479,7 @@ pinned = ["~/Projects", "/srv/media"]</pre></div></div>
     <h2>Custom actions</h2>
     <p class="sub">Add your own commands to the right-click menu: one small TOML file each in <code>~/.config/raf/actions</code>.</p>
     <p>The actions that fit what you right-clicked are under <b>Actions</b>, sorted by name, just above Properties; right-click empty space for the ones that work on the folder you are in. A file you save, change or delete shows in the menu at once. <b>Open actions folder</b> in Preferences under Advanced creates the folder and opens it.</p>
+    <h3 id="actions-file">The action file</h3>
     <div class="card"><div class="code"><pre># ~/.config/raf/actions/resize.toml
 name = "Resize to half"
 command = "magick {path} -resize 50% {stem}-half.{ext}"
@@ -473,11 +488,16 @@ types = ["image/*"]</pre></div></div>
       <tr><th>Key</th><th>What it does</th></tr>
       <tr><td><code>name</code></td><td>the label in the menu; required</td></tr>
       <tr><td><code>command</code></td><td>the program and its arguments; required</td></tr>
-      <tr><td><code>types</code></td><td>content types it takes, such as <code>["image/*", "application/pdf"]</code>; <code>"inode/directory"</code> is a folder; left out, anything</td></tr>
+      <tr><td><code>types</code></td><td>content types it takes, such as <code>["image/*", "application/pdf"]</code>; <code>"inode/directory"</code> is a folder; a type without <code>*</code> also takes its subtypes, so <code>"text/plain"</code> takes a shell script; left out, anything</td></tr>
       <tr><td><code>count</code></td><td><code>"one"</code>, <code>"many"</code> (two or more) or <code>"any"</code>, the default</td></tr>
       <tr><td><code>where</code></td><td><code>"items"</code> (the default) for selected items, <code>"folder"</code> for empty space, where the folder you are in is the item, or <code>"both"</code></td></tr>
       <tr><td><code>terminal</code></td><td><code>true</code> runs it in your <a href="#cfg-terminal-command">terminal</a>, which stays open until you press <kbd>Enter</kbd></td></tr>
     </table></div>
+    <div class="card"><div class="code"><pre># ~/.config/raf/actions/code.toml
+name = "Open in VS Code"
+command = "code {paths}"
+where = "both"</pre></div></div>
+    <h3 id="actions-placeholders">The command and its placeholders</h3>
     <p>The command is split into words with the same quoting as <a href="#cfg-terminal-command"><code>terminal.command</code></a> and run directly, without a shell. The placeholders are filled in after splitting, so a file name with spaces, quotes or <code>$(…)</code> always stays one argument and is never read as a command:</p>
     <div class="card"><table>
       <tr><td><code>{path}</code></td><td>the full path</td></tr>
@@ -487,12 +507,9 @@ types = ["image/*"]</pre></div></div>
       <tr><td><code>{folder}</code></td><td>the folder the items are in</td></tr>
       <tr><td><code>{paths}</code></td><td>every selected path, each its own argument; only as a whole word</td></tr>
     </table></div>
-    <p>With <code>{path}</code>, <code>{name}</code>, <code>{stem}</code> or <code>{ext}</code> the command runs once for each item, otherwise once for all of them. It runs in the items' folder. Prefer <code>{path}</code> for the item itself: a word that starts with <code>{name}</code>, <code>{stem}</code> or <code>{ext}</code> and would begin with <code>-</code> gets <code>./</code> in front, so a file called <code>-rf</code> is never an option. Write <code>{{</code> and <code>}}</code> for a brace. When you need a shell, pass the names as arguments: <code>sh -c 'convert "$1" out.png' sh {path}</code>. A placeholder inside the code of <code>sh -c</code>, another shell, <code>python -c</code>, <code>perl -e</code>, <code>ruby -e</code> or <code>node -e</code> is an error, and the action is not loaded. Actions show only for local files. In a terminal, the commands go into a private script that deletes itself, so no file name reaches the terminal's command line.</p>
+    <p>With <code>{path}</code>, <code>{name}</code>, <code>{stem}</code> or <code>{ext}</code> the command runs once for each item, otherwise once for all of them. It runs in the items' folder. Prefer <code>{path}</code> for the item itself: a word that starts with <code>{name}</code>, <code>{stem}</code> or <code>{ext}</code> and would begin with <code>-</code> gets <code>./</code> in front, so a file called <code>-rf</code> is never an option. Write <code>{{</code> and <code>}}</code> for a brace. When you need a shell, pass the names as arguments: <code>sh -c 'magick "$1" "$1.png"' sh {path}</code>. A placeholder inside the code of <code>sh -c</code>, another shell, <code>python -c</code>, <code>perl -e</code>, <code>ruby -e</code> or <code>node -e</code>, also behind <code>env</code>, <code>nice</code>, <code>nohup</code>, <code>sudo</code>, <code>doas</code> and the like, is an error, and the action is not loaded. Actions show only for local files. In a terminal, the commands go into a private script that deletes itself, so no file name reaches the terminal's command line.</p>
+    <h3 id="actions-safety">Which files Raf trusts</h3>
     <p>An action runs commands as you, so, as ssh does with its keys, Raf reads only action files you own that others cannot write, up to 64 KiB, in an actions folder that is the same. Group write is fine when the group is your own primary group, as a umask of 002 leaves it; <code>chmod go-w</code> fixes a file it refuses. When a command fails, the status bar shows its last error line; <code>raf actions</code> lists your actions and <code>raf actions check</code> what is wrong with a file.</p>
-    <div class="card"><div class="code"><pre># ~/.config/raf/actions/code.toml
-name = "Open in VS Code"
-command = "code {paths}"
-where = "both"</pre></div></div>
   </section>
 
   <section id="show-in-folder" data-related="service install">
@@ -525,7 +542,7 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
     <h3 id="speed-numbers">Measured</h3>
     <div class="card"><table>
       <tr><th>What</th><th>Time</th></tr>
-      <tr><td>Window with the service running</td><td>about 24 ms</td></tr>
+      <tr><td>Window with the service running</td><td>about 25 ms</td></tr>
       <tr><td>First window with no service</td><td>about 75 ms</td></tr>
       <tr><td>First rows of a 10 000-entry folder</td><td>78 ms</td></tr>
       <tr><td>A 100 000-entry folder</td><td>first rows in about 100 ms, complete in about 425 ms</td></tr>
@@ -578,6 +595,7 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
       <tr><td><code>raf service enable</code></td><td>start the service with your session (also <code>disable</code>, <code>status</code>); see <a href="#service">Start with your session</a></td></tr>
       <tr><td><code>raf update</code></td><td>install the latest release, or print the command that does for a package; <code>--check</code> only says whether one is out, <code>--yes</code> (<code>-y</code>) does not ask, and is needed without a terminal. See <a href="#updates">Updates</a></td></tr>
       <tr><td><code>raf --version</code></td><td>print the version</td></tr>
+      <tr><td><code>raf --help</code></td><td>print every command; also <code>raf help</code> and <code>-h</code></td></tr>
     </table></div>
     <p class="note">A folder named like a command, such as <code>daemon</code>, opens with <code>raf ./daemon</code>. The old flags <code>--gapplication-service</code> and <code>--quit</code> still work.</p>
     <h3 id="updates">Updates</h3>
@@ -605,6 +623,7 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
       <tr><td><code>raf config check [FILE]</code></td><td>list problems; exits 1 if there is an error</td></tr>
       <tr><td><code>raf config get KEY</code></td><td>print a value; for <code>theme.dark.*</code> and <code>theme.light.*</code>, the colour in use, palette included</td></tr>
       <tr><td><code>raf config set KEY VALUE</code></td><td>change a value and keep comments and layout</td></tr>
+      <tr><td><code>raf config unset KEY</code></td><td>remove a key so its default applies again</td></tr>
       <tr><td><code>raf palette list</code></td><td>list the built-in palettes and your own; <code>*</code> marks the one in use</td></tr>
       <tr><td><code>raf palette template [NAME]</code></td><td>print a palette to start your own from</td></tr>
       <tr><td><code>raf palette check [FILE]</code></td><td>check your palette files; <code>raf config check</code> checks them too</td></tr>
@@ -621,15 +640,15 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
 
   <section id="shortcuts" data-related="config tabs first-window">
     <h2>Keyboard shortcuts</h2>
-    <p class="sub">The defaults. Every one of them can be changed under <a href="#cfg-keys"><code>[keys]</code></a>.</p>
+    <p class="sub">The defaults. Every one outside <b>In the list</b> can be changed under <a href="#cfg-keys"><code>[keys]</code></a>.</p>
     <div class="cols">
       <div class="card"><div class="title"><h4>Windows and tabs</h4></div><table>
         <tr><td><kbd>Ctrl</kbd> <kbd>N</kbd></td><td>new window</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>Q</kbd></td><td>close window</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd></td><td>new tab</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>W</kbd></td><td>close tab</td></tr>
-        <tr><td><kbd>Ctrl</kbd> <kbd>Tab</kbd></td><td>next tab</td></tr>
-        <tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Tab</kbd></td><td>previous tab</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>Tab</kbd> or <kbd>Ctrl</kbd> <kbd>Page Down</kbd></td><td>next tab</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Tab</kbd> or <kbd>Ctrl</kbd> <kbd>Page Up</kbd></td><td>previous tab</td></tr>
         <tr><td><kbd>Alt</kbd> <kbd>1</kbd>…<kbd>9</kbd></td><td>go to tab</td></tr>
       </table></div>
       <div class="card"><div class="title"><h4>Folders</h4></div><table>
@@ -637,17 +656,28 @@ org.freedesktop.impl.portal.FileChooser=raf</pre></div></div>
         <tr><td><kbd>Alt</kbd> <kbd>→</kbd></td><td>forward</td></tr>
         <tr><td><kbd>Alt</kbd> <kbd>↑</kbd></td><td>parent folder</td></tr>
         <tr><td><kbd>Alt</kbd> <kbd>Home</kbd></td><td>home folder</td></tr>
-        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>undo the last file operation</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>Z</kbd></td><td>undo the last file operation</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Z</kbd></td><td>history of file operations</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd></td><td>new folder</td></tr>
-        <tr><td><kbd>F5</kbd></td><td>reload</td></tr>
+        <tr><td><kbd>F5</kbd> or <kbd>Ctrl</kbd> <kbd>R</kbd></td><td>reload</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>L</kbd></td><td>edit the location</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>F</kbd></td><td>search here and in every folder below</td></tr>
+        <tr><td><kbd>F3</kbd></td><td>split view, or close the other pane</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>H</kbd></td><td>show or hide hidden files</td></tr>
         <tr><td><kbd>F9</kbd></td><td>show or hide the sidebar</td></tr>
         <tr><td><kbd>F4</kbd></td><td>open a terminal in the folder</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>,</kbd></td><td>preferences</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>1</kbd></td><td>list view</td></tr>
         <tr><td><kbd>Ctrl</kbd> <kbd>2</kbd></td><td>grid view</td></tr>
+      </table></div>
+      <div class="card"><div class="title"><h4>Files</h4></div><table>
+        <tr><td><kbd>Ctrl</kbd> <kbd>C</kbd></td><td>copy</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>X</kbd></td><td>cut</td></tr>
+        <tr><td><kbd>Ctrl</kbd> <kbd>V</kbd></td><td>paste</td></tr>
+        <tr><td><kbd>F2</kbd></td><td>rename, one or many at once</td></tr>
+        <tr><td><kbd>Delete</kbd></td><td>move to the trash</td></tr>
+        <tr><td><kbd>Shift</kbd> <kbd>Delete</kbd></td><td>delete permanently, after asking</td></tr>
+        <tr><td><kbd>Space</kbd></td><td>quick preview</td></tr>
       </table></div>
       <div class="card"><div class="title"><h4>In the list</h4></div><table>
         <tr><td><kbd>Enter</kbd></td><td>open</td></tr>
@@ -693,17 +723,19 @@ accent = "#88c0c8"</pre></div>
     <p class="cfg-also">Colours, fonts and sizes have their own page, <a href="#theme">Theme</a>. With Nix, set the same keys through <a href="#nix">Home Manager</a>.</p>
 
     <nav class="cfg-toc" aria-label="Settings groups"><div class="seg boot" role="group" aria-label="Settings groups"><span class="seg-pill" aria-hidden="true"></span>
-      <button type="button" data-group="cfg-general">General</button><button type="button" data-group="cfg-view">View</button><button type="button" data-group="cfg-sort">Sort</button><button type="button" data-group="cfg-cache">Cache</button><button type="button" data-group="cfg-window">Window</button><button type="button" data-group="cfg-motion">Motion</button><button type="button" data-group="cfg-sidebar">Sidebar</button><button type="button" data-group="cfg-service">Service</button><button type="button" data-group="cfg-keys">Keys</button>
+      <button type="button" data-group="cfg-general">General</button><button type="button" data-group="cfg-view">View</button><button type="button" data-group="cfg-sort">Sort</button><button type="button" data-group="cfg-cache">Cache</button><button type="button" data-group="cfg-window">Window</button><button type="button" data-group="cfg-motion">Motion</button><button type="button" data-group="cfg-history">History</button><button type="button" data-group="cfg-terminal">Terminal</button><button type="button" data-group="cfg-network">Network</button><button type="button" data-group="cfg-compress">Compress</button><button type="button" data-group="cfg-service">Service</button><button type="button" data-group="cfg-update">Update</button><button type="button" data-group="cfg-sidebar">Sidebar</button><button type="button" data-group="cfg-keys">Keys</button>
     </div></nav>
 
     <div class="cfg-group" id="cfg-general">
       <div class="cfg-head"><h3>General</h3><span>top of the file, outside any table</span></div>
       <div class="setting" id="cfg-appearance"><div class="k"><code>appearance</code><span class="def">default <code>"auto"</code></span><span class="vals"><code>"auto"</code> <code>"light"</code> <code>"dark"</code></span></div><div class="d"><p>Light or dark colours. <code>auto</code> follows the desktop: the colour scheme of the XDG desktop portal, then GNOME's <code>color-scheme</code>, then a GTK theme whose name ends in <code>-dark</code> or <code>-light</code>, and is dark when none of them says. It changes as soon as the desktop does.</p></div></div>
+      <div class="setting" id="cfg-language"><div class="k"><code>language</code><span class="def">default <code>"auto"</code></span><span class="vals"><code>"auto"</code> <code>"en"</code> <code>"tr"</code></span></div><div class="d"><p>Language of the windows. <code>auto</code> follows the system. The command line and the log stay in English. Also in Preferences under Appearance. See <a href="#translating">Translating Raf</a>.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-view">
       <div class="cfg-head"><h3>View</h3><span><code>[view]</code></span></div>
       <div class="setting" id="cfg-view-default"><div class="k"><code>view.default</code><span class="def">default <code>"list"</code></span><span class="vals"><code>"list"</code> <code>"grid"</code></span></div><div class="d"><p>The view of every folder you have not chosen one for. With <a href="#cfg-view-remember_folders"><code>view.remember_folders</code></a> off, the view new tabs start in.</p></div></div>
       <div class="setting" id="cfg-view-remember_folders"><div class="k"><code>view.remember_folders</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Open each folder with the view and sorting last chosen in it; the others follow <code>view.default</code>, <code>sort.by</code> and <code>sort.order</code>. The choices are kept in <code>~/.local/state/raf/folders</code>. When off, nothing is saved, that file is deleted, and a tab keeps its view and sorting from folder to folder. See <a href="#views-sort">Sorting</a>. Also in Preferences under View.</p></div></div>
+      <div class="setting" id="cfg-view-density"><div class="k"><code>view.density</code><span class="def">default <code>"modern"</code></span><span class="vals"><code>"modern"</code> <code>"compact"</code></span></div><div class="d"><p>How roomy the windows look. <code>modern</code> is airy, with rounded selections; <code>compact</code> is the denser look Raf had before. It also picks the defaults of <code>view.list_icon_size</code>, <code>view.grid_icon_size</code>, <code>theme.radius</code> and <code>theme.row_spacing</code>. Also in Preferences under Appearance. See <a href="#views-density">Modern and compact</a>.</p></div></div>
       <div class="setting" id="cfg-view-typing"><div class="k"><code>view.typing</code><span class="def">default <code>"select"</code></span><span class="vals"><code>"select"</code> <code>"filter"</code></span></div><div class="d"><p>What typing in a folder does. <code>select</code> jumps to the first name that starts with what you typed; <code>filter</code> shows only the names that contain it. See <a href="#filtering">Filtering by name</a>.</p></div></div>
       <div class="setting" id="cfg-view-show_hidden"><div class="k"><code>view.show_hidden</code><span class="def">default <code>false</code></span><span class="vals">boolean</span></div><div class="d"><p>Show names that start with a dot.</p></div></div>
       <div class="setting" id="cfg-view-folders_first"><div class="k"><code>view.folders_first</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>List folders before files.</p></div></div>
@@ -958,15 +990,6 @@ raf config set language de</pre></div></div>
     <p class="sub">What changed, newest first.</p>
     <ol class="timeline">
       <li>
-        <span class="dot"></span>
-        <div class="card">
-          <div class="title"><h4>Next</h4><span class="meta">planned</span></div>
-          <div class="body"><ul>
-          <li>Remote mounts.</li>
-        </ul></div>
-        </div>
-      </li>
-      <li>
         <span class="dot ok"></span>
         <div class="card">
           <div class="title"><h4>0.4.3</h4><span class="meta">2026-12-31</span></div>
@@ -981,7 +1004,8 @@ raf config set language de</pre></div></div>
           <div class="title"><h4>0.4.2</h4><span class="meta">2026-12-31</span></div>
           <div class="body"><ul>
             <li><a href="#compress">Extract here and Extract to…</a> in the right-click menu of archives: zip, 7z, rar, tar in all its forms and single compressed files. One top-level item lands as it is, several go into a folder named after the archive, and <kbd>Ctrl</kbd> <kbd>Z</kbd> sends the result to the trash.</li>
-            <li>Archives with a password ask for it, and archives with entries or links that would end up outside are refused.</li>
+            <li>Archives with a password ask for it, also a 7z whose file contents alone are encrypted, and archives with entries or links that would end up outside are refused.</li>
+            <li>A lone hidden item in an archive, such as a <code>.bashrc</code>, goes into a folder named after the archive instead of landing unseen, and extracting into a folder Raf is still filling is refused.</li>
             <li><a href="#actions">Custom actions</a>: a small TOML file in <code>~/.config/raf/actions</code> adds your own command to the right-click menu, for some file types, one or many items, or the folder you are in, optionally in a terminal. File names always reach the command as single arguments, never as shell code. <code>raf actions</code> lists them and <code>raf actions check</code> checks them.</li>
           </ul></div>
         </div>
