@@ -75,7 +75,7 @@ pub const TAR: &[&str] = &["tar"];
 // bsdtar asks for a passphrase on the terminal when an archive is encrypted
 // and it has none. Giving it this one keeps it from asking: an encrypted
 // archive then fails with "Incorrect passphrase" and Raf asks the user.
-const NO_PASSWORD: &str = "raf-no-password";
+pub(super) const NO_PASSWORD: &str = "raf-no-password";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Packed {
@@ -485,6 +485,25 @@ fn seven_zip_extract(
     command(program, arguments, password.map(|text| format!("{text}\n")))
 }
 
+// The arguments that make 7-Zip list an archive's entries with their details,
+// including whether each one is encrypted. The bare -p keeps it from waiting
+// for a password on an archive whose names are encrypted too.
+pub fn seven_zip_listing(archive: &Path) -> Vec<OsString> {
+    ["l", "-slt", "-p", "-bd", "--"]
+        .into_iter()
+        .map(OsString::from)
+        .chain(std::iter::once(archive.as_os_str().to_owned()))
+        .collect()
+}
+
+// Whether a 7-Zip listing (`7z l -slt`) shows an encrypted entry.
+pub fn lists_encrypted(listing: &str) -> bool {
+    listing.lines().any(|line| {
+        line.split_once('=')
+            .is_some_and(|(key, value)| key.trim() == "Encrypted" && value.trim() == "+")
+    })
+}
+
 pub fn extract_command(
     format: Packed,
     archive: &Path,
@@ -633,6 +652,15 @@ mod tests {
             .iter()
             .map(|word| word.to_string_lossy().into_owned())
             .collect()
+    }
+
+    #[test]
+    fn a_listing_tells_whether_an_entry_is_encrypted() {
+        let locked = "Path = a.zip\nType = zip\n\nPath = hidden.txt\nEncrypted = +\nSize = 1\n";
+        let open = "Path = a.zip\nType = zip\n\nPath = plain.txt\nEncrypted = -\nSize = 1\n";
+        assert!(lists_encrypted(locked));
+        assert!(!lists_encrypted(open));
+        assert!(!lists_encrypted(""));
     }
 
     #[test]

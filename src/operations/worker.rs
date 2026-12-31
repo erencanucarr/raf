@@ -1707,7 +1707,9 @@ impl Run<'_> {
             // Encryption shows only in what the tool says; such an archive is
             // handed back to the window, which asks for the password and
             // starts again, instead of being reported as broken.
-            Err((_, said)) if tools::asks_password(&said) => {
+            Err((_, said))
+                if tools::asks_password(&said) || self.lists_encrypted(format, &archive) =>
+            {
                 if format.takes_password() && tools::program(tools::SEVEN_ZIP).is_some() {
                     self.report.locked.push(file.clone());
                 } else {
@@ -1732,6 +1734,31 @@ impl Run<'_> {
             }
         }
         extract::clear(&partial);
+    }
+
+    // A zip encrypted the old way (ZipCrypto) checks a password against one
+    // byte, so bsdtar's stand-in password passes that check once in 256 tries
+    // and the failure then reads "bad CRC" instead of "passphrase required".
+    // When a tool fails on an archive that can hold a password, 7-Zip's
+    // listing settles whether it is encrypted, so the window asks for the
+    // password instead of calling the archive broken.
+    fn lists_encrypted(&self, format: tools::Packed, archive: &Path) -> bool {
+        if !format.takes_password() {
+            return false;
+        }
+        let Some(program) = tools::program(tools::SEVEN_ZIP) else {
+            return false;
+        };
+        let mut process = std::process::Command::new(program);
+        process
+            .args(tools::seven_zip_listing(archive))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        crate::service::renderer::restore_child_environment(&mut process);
+        process
+            .output()
+            .is_ok_and(|done| tools::lists_encrypted(&String::from_utf8_lossy(&done.stdout)))
     }
 
     // Moves what an archive held out of its partial folder: one top-level item
@@ -2549,6 +2576,54 @@ mod tests {
         assert!(report.created.is_empty());
         assert!(report.failures.is_empty(), "{:?}", report.failures);
         assert!(names(&out).is_empty(), "{:?}", names(&out));
+    }
+
+    // ZipCrypto checks the password against one byte, so bsdtar's stand-in
+    // password gets through once in 256 archives and the failure reads "bad
+    // CRC". Make archives until one does that, then check it still asks.
+    #[test]
+    fn a_zip_that_takes_the_stand_in_password_still_asks_for_one() {
+        let (Some(seven), Some(bsdtar)) = (
+            tools::program(tools::SEVEN_ZIP),
+            tools::program(tools::BSDTAR),
+        ) else {
+            return;
+        };
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("hidden.txt"), "h");
+        let archive = root.path().join("lucky.zip");
+        let scratch = root.path().join("scratch");
+        let lucky = (0..5000).any(|_| {
+            let _ = fs::remove_file(&archive);
+            let made = std::process::Command::new(&seven)
+                .current_dir(root.path())
+                .args(["a", "-tzip", "-pw", "-y", "-bd", "-bso0", "-bsp0", "--"])
+                .args([&archive, &root.path().join("hidden.txt")])
+                .status()
+                .unwrap();
+            assert!(made.success());
+            let _ = fs::remove_dir_all(&scratch);
+            fs::create_dir(&scratch).unwrap();
+            let said = std::process::Command::new(&bsdtar)
+                .args(["-x", "-f"])
+                .arg(&archive)
+                .arg("-C")
+                .arg(&scratch)
+                .args(["--passphrase", tools::NO_PASSWORD])
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&said.stderr).to_string();
+            !tools::asks_password(&said) && said.contains("CRC")
+        });
+        assert!(lucky, "no archive took the stand-in password in 5000 tries");
+        let out = root.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let report = extract_into(&[&archive], &out, None);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(paths(&report.locked), std::slice::from_ref(&archive));
+        let report = extract_into(&[&archive], &out, Some("w"));
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(names(&out), ["hidden.txt"]);
     }
 
     #[test]
