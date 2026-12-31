@@ -1761,3 +1761,13 @@ msgstr "{name}, {folder} içine çıkarıldı"
 msgid "Extracted {count} archive into {folder}"
 msgid_plural "Extracted {count} archives into {folder}"
 msgstr[0] "{count} arşiv {folder} içine çıkarıldı"
+
+#: src/operations/worker.rs
+#, python-brace-format
+msgid "{name}: refused, because {entry} would land outside the folder"
+msgstr "{name}: reddedildi, çünkü {entry} klasörün dışına çıkacaktı"
+
+#: src/operations/worker.rs
+#, python-brace-format
+msgid "{name}: refused, because an entry would land outside the folder"
+msgstr "{name}: reddedildi, çünkü içindeki bir öğe klasörün dışına çıkacaktı"

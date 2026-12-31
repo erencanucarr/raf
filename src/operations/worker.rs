@@ -13,6 +13,7 @@ use super::extract;
 use super::plan::{self, Kind};
 use super::rename;
 use super::tools::{self, Archive, Placement, Source};
+use crate::locale::{fill, tr};
 
 const ATTRIBUTES: &str = "standard::name,standard::type,standard::size,time::modified";
 const REPORT_EVERY: Duration = Duration::from_millis(100);
@@ -1412,6 +1413,7 @@ impl Run<'_> {
             .filter(|line| !line.is_empty())
             .find(|line| line.to_ascii_lowercase().contains("error"))
             .or_else(|| said.lines().map(str::trim).rfind(|line| !line.is_empty()))
+            .map(tools::plain_message)
             .unwrap_or("it stopped with an error")
             .to_string();
         Err((line, said))
@@ -1700,7 +1702,20 @@ impl Run<'_> {
                     ));
                 }
             }
-            Err((line, _)) => self.report.failures.push(format!("{name}: {line}")),
+            Err((line, said)) => {
+                let problem = match tools::refused_entry(&said) {
+                    Some(Some(entry)) => fill(
+                        tr("{name}: refused, because {entry} would land outside the folder"),
+                        &[("name", &name), ("entry", &entry)],
+                    ),
+                    Some(None) => fill(
+                        tr("{name}: refused, because an entry would land outside the folder"),
+                        &[("name", &name)],
+                    ),
+                    None => format!("{name}: {line}"),
+                };
+                self.report.failures.push(problem);
+            }
         }
         extract::clear(&partial);
     }
@@ -2400,7 +2415,10 @@ mod tests {
         )
         .unwrap();
         let report = extract_into(&[&archive], &out, None);
-        assert!(!report.failures.is_empty());
+        assert_eq!(
+            report.failures,
+            ["evil.tar: refused, because ../evil would land outside the folder"]
+        );
         assert!(report.created.is_empty());
         assert!(!root.path().join("a/evil").exists());
         assert!(names(&out).is_empty(), "{:?}", names(&out));
