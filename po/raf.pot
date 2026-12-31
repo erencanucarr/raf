@@ -36,6 +36,11 @@ msgstr ""
 
 #: src/operations/worker.rs
 #, python-brace-format
+msgid "{name}: cannot extract into a folder Raf is still filling"
+msgstr ""
+
+#: src/operations/worker.rs
+#, python-brace-format
 msgid "{name}: refused, because {entry} would land outside the folder"
 msgstr ""
 
