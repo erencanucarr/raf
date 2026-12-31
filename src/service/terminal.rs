@@ -169,7 +169,8 @@ fn run_flag(command: &[OsString]) -> Option<&'static str> {
 }
 
 /// The terminal `command` running `inner` in `folder`. Tilix reads its command as one
-/// string, so the words are quoted for it to split again.
+/// string, so the words are quoted for it to split again. Actions only ever pass `sh` and a
+/// script path here, never file names, since some terminals hand these words to a shell.
 pub fn running(command: &[OsString], folder: &Path, inner: &[OsString]) -> Vec<OsString> {
     let mut all = arguments(command, folder);
     let Some(program) = command.first() else {
@@ -182,11 +183,14 @@ pub fn running(command: &[OsString], folder: &Path, inner: &[OsString]) -> Vec<O
         all.push(flag.into());
     }
     if is_tilix {
-        let quoted: Vec<String> = inner
-            .iter()
-            .map(|word| glib::shell_quote(word).to_string_lossy().into_owned())
-            .collect();
-        all.push(quoted.join(" ").into());
+        let mut joined = OsString::new();
+        for (index, word) in inner.iter().enumerate() {
+            if index > 0 {
+                joined.push(" ");
+            }
+            joined.push(glib::shell_quote(word));
+        }
+        all.push(joined);
     } else {
         all.extend(inner.iter().cloned());
     }

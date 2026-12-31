@@ -244,6 +244,17 @@ mod tests {
         );
     }
 
+    fn chmod(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// Action files must not be writable by others, whatever the umask.
+    fn write_action(path: &Path, text: &str) {
+        fs::write(path, text).unwrap();
+        chmod(path, 0o644);
+    }
+
     #[test]
     fn adding_editing_and_breaking_an_action_is_picked_up() {
         let directory = tempfile::tempdir().unwrap();
@@ -265,7 +276,8 @@ mod tests {
             &changes,
             || {
                 fs::create_dir_all(&folder).unwrap();
-                fs::write(&mine, "name = \"Mine\"\ncommand = \"ls {path}\"\n").unwrap();
+                chmod(&folder, 0o755);
+                write_action(&mine, "name = \"Mine\"\ncommand = \"ls {path}\"\n");
             },
             |found| named(found) == ["Mine"],
         );
@@ -273,14 +285,14 @@ mod tests {
 
         let edited = next_snapshot(
             &changes,
-            || fs::write(&mine, "name = \"Yours\"\ncommand = \"ls {path}\"\n").unwrap(),
+            || write_action(&mine, "name = \"Yours\"\ncommand = \"ls {path}\"\n"),
             |found| named(found) == ["Yours"],
         );
         assert!(edited.is_some());
 
         let broken = next_snapshot(
             &changes,
-            || fs::write(&mine, "name = \"Yours\"\ncommand = \"ls {nope}\"\n").unwrap(),
+            || write_action(&mine, "name = \"Yours\"\ncommand = \"ls {nope}\"\n"),
             |found| found.actions.files().len() == 1 && named(found).is_empty(),
         );
         assert!(broken.is_some());

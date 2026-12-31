@@ -183,19 +183,35 @@ always one argument, never read as part of a command.
 
 With `{path}`, `{name}`, `{stem}` or `{ext}` the command runs once for each item, one
 after the other; otherwise it runs once for the whole selection. It runs in the items'
-folder, so a relative name like `{stem}-half.{ext}` lands next to the item. Write `{{`
+folder, so a relative name like `{stem}-half.{ext}` lands next to the item. Prefer
+`{path}` for the item itself: it always starts with `/`, so no program can take it for an
+option. A word that starts with `{name}`, `{stem}` or `{ext}` and would begin with `-`
+gets `./` in front, so a file called `-rf` reaches the program as `./-rf`. Write `{{`
 and `}}` for a literal brace. An unknown placeholder, or `{paths}` inside a longer word,
 is an error.
 
-A command that wants a shell can run one, but should hand it the names as arguments:
-`sh -c 'magick "$1" "${1%.*}.png"' sh {path}`. A placeholder inside the script itself
-would be read as shell code, so `raf actions check` warns about it.
+A command that wants a shell can run one, but must hand it the names as arguments:
+`sh -c 'magick "$1" "$1.png"' sh {path}` (a brace in the script is written `{{` or `}}`). A placeholder inside the script itself
+would be read as code, so it is an error and the action is not loaded. The same goes for
+the code given to `bash -c`, `zsh -c` and the other shells, `python -c`, `perl -e`,
+`ruby -e` and `node -e`, also behind `env`, `nice`, `nohup`, `setsid`, `sudo`, `doas`,
+`busybox` or `flatpak-spawn`.
+
+An action runs commands as you, so, as ssh does with its keys, Raf reads only action
+files that you own and that others cannot write, in an actions folder that is the same.
+Group write is fine when the group is your own primary group, the private group most
+distributions give each user, which is what a umask of 002 leaves on new files; any
+other group with write access gets the file refused. A refused file stays out of the
+menu with an error until you run `chmod go-w` on it. A file larger than 64 KiB is refused too.
 
 Actions run in the background with nothing to read on standard input. When one ends
 with an error, the status bar says `Resize to half failed:` and the last line it wrote
 to standard error; on success it says nothing. With `terminal = true` the command runs
 in the terminal [`terminal.command`](#terminal) picks, so its output stays visible.
-For a terminal Raf knows, Raf adds the flag that terminal uses before a command to run;
+The file names never go on the terminal's command line, which some terminals hand to a
+shell: Raf writes the commands, every word quoted, into a private script in
+`$XDG_RUNTIME_DIR` that deletes itself when it starts, and the terminal runs `sh` with
+that script. For a terminal Raf knows, Raf adds the flag that terminal uses before a command to run;
 another terminal gets `-e` after a bare name, and a command with arguments should end
 with its own flag, such as `"myterm -x"`.
 

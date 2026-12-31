@@ -1,17 +1,20 @@
 //! The Actions page of the right-click menus, and starting an action.
 
-use std::io::{BufRead, BufReader};
+use std::ffi::OsString;
+use std::fs::{DirBuilder, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::actions::{Action, Actions, Menu, Run, in_one_shell};
+use crate::config::actions::{Action, Actions, Menu, Run, terminal_script};
 use crate::diagnostics::log;
 use crate::locale::{fill, tr};
 use crate::service::terminal;
@@ -20,6 +23,8 @@ use crate::ui::menus;
 /// How long to keep reading a failed command's errors once it has ended, for a program that
 /// left a child holding them open.
 const ERRORS_GRACE: Duration = Duration::from_millis(300);
+/// The most of a failed command's last error line that is kept.
+const LONGEST_LINE: usize = 4096;
 
 pub type Notice = Rc<dyn Fn(String)>;
 
@@ -191,11 +196,27 @@ fn in_terminal(
             return;
         }
     };
-    // The terminal stays open after the commands end, or their output would vanish with it.
-    let inner = in_one_shell(runs, tr("Press Enter to close"));
+    // File names go into a script the terminal is told to run, never onto its command line;
+    // see terminal_script. The script stays open on "Press Enter" so the output is readable.
+    let script = match script_folder()
+        .and_then(|place| write_script(&place, &terminal_script(runs, tr("Press Enter to close"))))
+    {
+        Ok(script) => script,
+        Err(error) => {
+            log::warn(
+                "action",
+                "cannot write the terminal script",
+                &[("reason", &error)],
+            );
+            notice(failed_to_start(&command, &error));
+            return;
+        }
+    };
+    let inner = [OsString::from("sh"), script.clone().into_os_string()];
     let all = terminal::running(&command, folder, &inner);
     let token = terminal::activation_token(widget);
     if let Err(error) = terminal::start(&all, folder, token.as_deref()) {
+        let _ = std::fs::remove_file(&script);
         log::warn(
             "action",
             "the terminal did not start",
@@ -204,14 +225,80 @@ fn in_terminal(
                 ("reason", &error),
             ],
         );
-        notice(fill(
-            tr("Could not start {program}: {reason}"),
-            &[
-                ("program", &command[0].to_string_lossy()),
-                ("reason", &error),
-            ],
-        ));
+        notice(failed_to_start(&command, &error));
     }
+}
+
+fn failed_to_start(command: &[OsString], error: &io::Error) -> String {
+    fill(
+        tr("Could not start {program}: {reason}"),
+        &[
+            ("program", &command[0].to_string_lossy()),
+            ("reason", error),
+        ],
+    )
+}
+
+/// Where terminal scripts go: the runtime folder, which only you can enter, or else a folder
+/// of Raf's own in the cache, made private.
+fn script_folder() -> io::Result<PathBuf> {
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)
+        && runtime.is_absolute()
+        && runtime.is_dir()
+    {
+        return Ok(runtime);
+    }
+    let folder = glib::user_cache_dir().join("raf").join("actions");
+    if let Some(parent) = folder.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match DirBuilder::new().mode(0o700).create(&folder) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+        _ => {}
+    }
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
+    Ok(folder)
+}
+
+fn random_hex() -> String {
+    let mut bytes = [0u8; 8];
+    if std::fs::File::open("/dev/urandom")
+        .and_then(|mut random| random.read_exact(&mut bytes))
+        .is_err()
+    {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        bytes =
+            (now.as_nanos() as u64 ^ u64::from(std::process::id()).rotate_left(32)).to_le_bytes();
+    }
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Writes `content` to a new file only you can read, under a name nobody can guess; an
+/// existing file or link of that name is never opened.
+fn write_script(folder: &Path, content: &[u8]) -> io::Result<PathBuf> {
+    let mut last = io::Error::from(io::ErrorKind::AlreadyExists);
+    for _ in 0..8 {
+        let path = folder.join(format!("raf-action-{}", random_hex()));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(content) {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(error);
+                }
+                return Ok(path);
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => last = error,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last)
 }
 
 /// Runs one command to its end, and on failure gives its last line of errors. Actions are
@@ -226,40 +313,58 @@ fn run_quietly(run: &Run) -> Result<(), String> {
     let mut child = process
         .spawn()
         .map_err(|error| format!("{}: {error}", program.to_string_lossy()))?;
-    let (lines, said) = mpsc::channel();
-    if let Some(errors) = child.stderr.take() {
+    let kept: Arc<Mutex<LastLine>> = Arc::default();
+    let (finished, done) = mpsc::sync_channel(1);
+    if let Some(mut errors) = child.stderr.take() {
+        let kept = Arc::clone(&kept);
         std::thread::spawn(move || {
-            let mut reader = BufReader::new(errors);
-            let mut line = Vec::new();
-            while reader
-                .read_until(b'\n', &mut line)
-                .is_ok_and(|read| read > 0)
-            {
-                if lines
-                    .send(String::from_utf8_lossy(&line).into_owned())
-                    .is_err()
-                {
-                    break;
+            let mut chunk = [0u8; 4096];
+            while let Ok(read @ 1..) = errors.read(&mut chunk) {
+                if let Ok(mut kept) = kept.lock() {
+                    kept.add(&chunk[..read]);
                 }
-                line.clear();
             }
+            let _ = finished.send(());
         });
     }
     let status = child.wait().map_err(|error| error.to_string())?;
     if status.success() {
         return Ok(());
     }
-    let mut last = None;
-    let deadline = Instant::now() + ERRORS_GRACE * 4;
-    while let Ok(line) = said.recv_timeout(ERRORS_GRACE) {
-        if !line.trim().is_empty() {
-            last = Some(line.trim().to_string());
-        }
-        if Instant::now() > deadline {
-            break;
+    let _ = done.recv_timeout(ERRORS_GRACE);
+    let last = kept.lock().ok().and_then(|kept| kept.last());
+    Err(last.unwrap_or_else(|| ended(status)))
+}
+
+/// The last line with something on it, of at most LONGEST_LINE bytes, kept while the rest
+/// of what a command says is thrown away, so a chatty command cannot fill the memory.
+#[derive(Default)]
+struct LastLine {
+    line: Vec<u8>,
+    last: Vec<u8>,
+}
+
+impl LastLine {
+    fn add(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            if byte == b'\n' {
+                if !self.line.trim_ascii().is_empty() {
+                    std::mem::swap(&mut self.last, &mut self.line);
+                }
+                self.line.clear();
+            } else if self.line.len() < LONGEST_LINE {
+                self.line.push(byte);
+            }
         }
     }
-    Err(last.unwrap_or_else(|| ended(status)))
+
+    fn last(&self) -> Option<String> {
+        [&self.line, &self.last]
+            .into_iter()
+            .map(|line| line.trim_ascii())
+            .find(|line| !line.is_empty())
+            .map(|line| String::from_utf8_lossy(line).into_owned())
+    }
 }
 
 fn ended(status: ExitStatus) -> String {
@@ -272,7 +377,6 @@ fn ended(status: ExitStatus) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsString;
 
     fn run_of(folder: &Path, words: &[&str]) -> Run {
         Run {
@@ -343,5 +447,36 @@ mod tests {
         assert!(copy.exists());
         assert!(!folder.path().join("pwned").exists());
         assert!(!folder.path().join("pwned2").exists());
+    }
+
+    #[test]
+    fn only_the_last_line_is_kept_and_cut_short() {
+        let mut kept = LastLine::default();
+        kept.add(b"first\nsecond line\n  \n");
+        assert_eq!(kept.last().as_deref(), Some("second line"));
+        kept.add(b"third, not yet end");
+        kept.add(b"ed");
+        assert_eq!(kept.last().as_deref(), Some("third, not yet ended"));
+        kept.add(&[b'x'; 10_000]);
+        kept.add(b"\n\n");
+        assert_eq!(kept.last().map(|line| line.len()), Some(LONGEST_LINE));
+        assert!(LastLine::default().last().is_none());
+    }
+
+    #[test]
+    fn scripts_are_new_private_files() {
+        use std::os::unix::fs::MetadataExt;
+        let folder = tempfile::tempdir().unwrap();
+        let one = write_script(folder.path(), b"echo one\n").unwrap();
+        let two = write_script(folder.path(), b"echo two\n").unwrap();
+        assert_ne!(one, two);
+        assert!(
+            one.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("raf-action-")
+        );
+        assert_eq!(std::fs::metadata(&one).unwrap().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read(&two).unwrap(), b"echo two\n");
     }
 }

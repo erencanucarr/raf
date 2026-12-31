@@ -150,11 +150,18 @@ fn actions_are_listed_and_checked() {
     assert!(empty.status.success());
     assert!(stdout(&empty).ends_with("actions: no action files\n"));
     std::fs::create_dir_all(&folder).unwrap();
+    // Modes set outright: an action folder or file others can write is refused.
+    let chmod = |path: &Path, mode| {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    chmod(&folder, 0o755);
     std::fs::write(
         folder.join("code.toml"),
         "name = \"Open in VS Code\"\ncommand = \"code {paths}\"\nwhere = \"both\"\n",
     )
     .unwrap();
+    chmod(&folder.join("code.toml"), 0o644);
     let checked = raf(home.path(), &["actions", "check"]);
     assert!(checked.status.success());
     assert_eq!(
@@ -168,6 +175,7 @@ fn actions_are_listed_and_checked() {
         "name = \"Bad\"\ncommand = \"x {paths}s\"\n",
     )
     .unwrap();
+    chmod(&folder.join("bad.toml"), 0o644);
     let broken = raf(home.path(), &["actions", "check"]);
     assert_eq!(broken.status.code(), Some(1));
     assert!(stdout(&broken).contains("bad.toml: line 2: error: {paths} must be a whole argument"));
