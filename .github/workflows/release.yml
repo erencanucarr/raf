@@ -7,6 +7,13 @@ on:
     # catching packaging problems early, this keeps the build caches warm: a tag's run can only
     # restore caches saved on main, never those of an earlier tag.
     branches: [main]
+    # The guide, the docs and the logo do not go into the packages, so changing only them builds
+    # nothing here. GitHub does not apply path filters to tags, so a release always builds.
+    paths-ignore:
+      - "site/**"
+      - "docs/**"
+      - "**.md"
+      - "assets/logo/**"
   workflow_dispatch:
 
 concurrency:
