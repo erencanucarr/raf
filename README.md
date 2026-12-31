@@ -59,12 +59,13 @@ With `service.stay_running = false` it quits when its last window closes instead
 | **Nix flake** | `inputs.raf.url = "github:erencanucarr/raf";`, then add `inputs.raf.packages.${system}.default` to your packages, or try it with `nix run github:erencanucarr/raf` |
 | **Home Manager** | import `inputs.raf.homeManagerModules.default` and set `programs.raf.enable = true;` |
 | **Arch, CachyOS, EndeavourOS, Manjaro** | `git clone https://github.com/erencanucarr/raf && cd raf/packaging/arch-bin && makepkg -si` installs the release binary as `raf-bin`; `packaging/arch` builds `main` as `raf-git` |
-| **Release archive** | download `raf-vVERSION-ARCH-linux.tar.gz` from the [latest release](https://github.com/erencanucarr/raf/releases/latest), check it against its `.sha256` file and put its `raf` in `~/.local/bin`; the release also has a `.deb` and an `.rpm` |
+| **Ubuntu 26.04+, Debian testing, Fedora** | `sudo apt install ./raf_VERSION-1_amd64.deb` or `sudo dnf install raf-VERSION-1.x86_64.rpm` with the package for your machine (`arm64`, `aarch64` on ARM) from the [latest release](https://github.com/erencanucarr/raf/releases/latest) |
+| **Release archive** | download `raf-vVERSION-ARCH-linux.tar.gz` from the [latest release](https://github.com/erencanucarr/raf/releases/latest), check it against its `.sha256` file and put its `raf` in `~/.local/bin` |
 | **From source** | `cargo build --release` in a checkout, with Rust stable and the GTK 4.20 development files; the binary is `target/release/raf` |
 
 `raf update` installs a new release over a release archive and pulls and builds again a checkout it runs from, and prints the command to run for a package. A `raf` you built and copied into `~/.local/bin` is left alone: pull and build in your checkout again. See [Updates](docs/CONFIG.md#updates).
 
-The Home Manager module and the Arch package also install the systemd user unit and
+The Home Manager module, the Arch package and the `.deb` and `.rpm` also install the systemd user unit and
 the D-Bus service files, so Raf starts with your session and answers "Show in folder". Its options are
 in [docs/CONFIG.md](docs/CONFIG.md#home-manager).
 
@@ -81,7 +82,7 @@ The first `raf` becomes the service and stays after its last window closes; `raf
 tells you whether it runs and `raf log` shows what it reported. Enter
 opens, Backspace goes up, Ctrl+L edits the location, Ctrl+T opens a tab, and typing
 letters jumps to a name, or with `view.typing = "filter"` leaves only the names that
-contain them. Every key can be changed.
+contain them. Every key except Enter, Backspace, Esc and the arrows can be changed.
 
 ## Developing
 
