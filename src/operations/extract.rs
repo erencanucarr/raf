@@ -409,11 +409,16 @@ mod tests {
         let top = root.path().join("top");
         fs::create_dir_all(top.join("shut")).unwrap();
         fs::write(top.join("run"), "#!/bin/sh").unwrap();
-        fs::set_permissions(top.join("run"), fs::Permissions::from_mode(0o4755)).unwrap();
+        // The Nix build sandbox refuses to set setuid bits at all, so there the test can only
+        // check the locked folder.
+        let setuid =
+            fs::set_permissions(top.join("run"), fs::Permissions::from_mode(0o4755)).is_ok();
         fs::set_permissions(top.join("shut"), fs::Permissions::from_mode(0o000)).unwrap();
         assert!(inspect(&top).is_ok());
-        let mode = fs::metadata(top.join("run")).unwrap().permissions().mode();
-        assert_eq!(mode & 0o7777, 0o755);
+        if setuid {
+            let mode = fs::metadata(top.join("run")).unwrap().permissions().mode();
+            assert_eq!(mode & 0o7777, 0o755);
+        }
         fs::set_permissions(top.join("shut"), fs::Permissions::from_mode(0o000)).unwrap();
         clear(&top);
         assert!(!top.exists());
