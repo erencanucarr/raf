@@ -192,10 +192,13 @@ pub enum Placement {
     Folder(String),
 }
 
+// A lone hidden item still goes into a folder: placed directly, an archive
+// could drop a .bashrc, .profile or .git into the folder without the user
+// seeing it arrive.
 pub fn placement(names: &[String], base: &str) -> Placement {
     match names {
         [] => Placement::Empty,
-        [one] => Placement::Item(one.clone()),
+        [one] if !one.starts_with('.') => Placement::Item(one.clone()),
         _ => Placement::Folder(base.to_string()),
     }
 }
@@ -465,6 +468,7 @@ pub fn extract_command(
             "-C".into(),
             into.into(),
             "--no-same-owner".into(),
+            "--no-same-permissions".into(),
         ];
         arguments.extend(extra.iter().map(OsString::from));
         command(program, arguments, None)
@@ -743,6 +747,10 @@ mod tests {
             placement(&names(&["a.jpg", "b.jpg"]), "archive"),
             Placement::Folder("archive".to_string())
         );
+        assert_eq!(
+            placement(&names(&[".bashrc"]), "archive"),
+            Placement::Folder("archive".to_string())
+        );
         assert_eq!(placement(&[], "archive"), Placement::Empty);
     }
 
@@ -767,6 +775,7 @@ mod tests {
                 "-C",
                 "/p/.a.zip.raf-partial",
                 "--no-same-owner",
+                "--no-same-permissions",
                 "--passphrase",
                 NO_PASSWORD
             ]
@@ -808,6 +817,7 @@ mod tests {
         assert_eq!(gnu.program, PathBuf::from("/bin/tar"));
         assert!(words(&gnu).contains(&"-J".to_string()));
         assert!(words(&gnu).contains(&"--no-same-owner".to_string()));
+        assert!(words(&gnu).contains(&"--no-same-permissions".to_string()));
         assert!(
             extract_command(
                 Packed::SevenZip,

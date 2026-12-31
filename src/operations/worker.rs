@@ -1272,6 +1272,29 @@ impl Run<'_> {
 }
 
 const POLL: Duration = Duration::from_millis(50);
+const ERRORS_KEPT: usize = 64 * 1024;
+
+// Keeps only the end of what a program writes to standard error, so a tool
+// that complains about every entry of a huge archive cannot fill memory, and
+// reads it as lossy UTF-8 so one odd file name does not blank the rest.
+fn last_words(mut stderr: impl Read) -> String {
+    let mut kept: Vec<u8> = Vec::new();
+    let mut chunk = [0u8; 8192];
+    loop {
+        match stderr.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => {
+                kept.extend_from_slice(&chunk[..count]);
+                if kept.len() > ERRORS_KEPT {
+                    kept.drain(..kept.len() - ERRORS_KEPT);
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    String::from_utf8_lossy(&kept).into_owned()
+}
 
 impl Run<'_> {
     fn external(&mut self, task: &Task, sources: &[gio::File], folder: &gio::File) {
@@ -1357,13 +1380,10 @@ impl Run<'_> {
         if let (Some(input), Some(mut stdin)) = (&command.input, child.stdin.take()) {
             let _ = stdin.write_all(input.as_bytes());
         }
-        let errors = child.stderr.take().map(|mut stderr| {
-            std::thread::spawn(move || {
-                let mut text = String::new();
-                let _ = stderr.read_to_string(&mut text);
-                text
-            })
-        });
+        let errors = child
+            .stderr
+            .take()
+            .map(|stderr| std::thread::spawn(move || last_words(stderr)));
         let status = loop {
             match child.try_wait() {
                 Ok(Some(status)) => break Ok(status),
@@ -1613,7 +1633,7 @@ impl Run<'_> {
         folder: &gio::File,
         password: Option<&str>,
     ) {
-        let (Some(archive), Some(_)) = (file.path(), folder.path()) else {
+        let (Some(archive), Some(into)) = (file.path(), folder.path()) else {
             self.report
                 .failures
                 .push(format!("{name}: only local archives can be extracted"));
@@ -1636,19 +1656,17 @@ impl Run<'_> {
             return;
         };
         let base = tools::extracted_name(name);
-        let Some(partial) = Self::partial_for(&folder.child(name)).and_then(|file| file.path())
-        else {
-            return;
-        };
         // The tool writes into a hidden folder of its own, never straight into
         // the destination: a failed, stopped or refused archive then leaves
         // nothing behind, nothing that was already there can be overwritten,
         // and the safety checks see exactly what the archive held.
-        extract::clear(&partial);
-        if let Err(error) = std::fs::create_dir(&partial) {
-            self.report.failures.push(format!("{name}: {error}"));
-            return;
-        }
+        let partial = match extract::make_partial(&into, name) {
+            Ok(partial) => partial,
+            Err(error) => {
+                self.report.failures.push(format!("{name}: {error}"));
+                return;
+            }
+        };
         let Some(command) =
             tools::extract_command(format, &archive, &partial, &base, password, tools::program)
         else {
@@ -1669,7 +1687,7 @@ impl Run<'_> {
             return;
         }
         match made {
-            Ok(()) => self.place_extracted(&partial, name, &base, folder),
+            Ok(()) => self.place_extracted(&partial, name, &base, &into),
             // Encryption shows only in what the tool says; such an archive is
             // handed back to the window, which asks for the password and
             // starts again, instead of being reported as broken.
@@ -1690,7 +1708,7 @@ impl Run<'_> {
     // Moves what an archive held out of its partial folder: one top-level item
     // goes straight into the folder, several go inside a new folder named
     // after the archive. Nothing moves unless every link stays inside.
-    fn place_extracted(&mut self, partial: &Path, name: &str, base: &str, folder: &gio::File) {
+    fn place_extracted(&mut self, partial: &Path, name: &str, base: &str, folder: &Path) {
         let names: Vec<String> = match std::fs::read_dir(partial) {
             Ok(entries) => entries
                 .filter_map(Result::ok)
@@ -1717,24 +1735,9 @@ impl Run<'_> {
                 .push(format!("{name}: {problem}, so Raf extracted nothing"));
             return;
         }
-        let is_directory = std::fs::symlink_metadata(&kept).is_ok_and(|meta| meta.is_dir());
-        let target = if folder.child(&wanted).query_exists(Some(&self.cancellable)) {
-            self.free_target(folder, &wanted, is_directory)
-        } else {
-            folder.child(&wanted)
-        };
-        let moved = gio::File::for_path(&kept).move_(
-            &target,
-            gio::FileCopyFlags::NOFOLLOW_SYMLINKS | gio::FileCopyFlags::NO_FALLBACK_FOR_MOVE,
-            None::<&gio::Cancellable>,
-            None,
-        );
-        match moved {
-            Ok(()) => self.report.created.push(target),
-            Err(error) => self
-                .report
-                .failures
-                .push(format!("{name}: {}", error.message())),
+        match extract::place(&kept, folder, &wanted) {
+            Ok(target) => self.report.created.push(gio::File::for_path(target)),
+            Err(error) => self.report.failures.push(format!("{name}: {error}")),
         }
     }
 }
@@ -2293,6 +2296,75 @@ mod tests {
     }
 
     #[test]
+    fn a_lone_hidden_item_goes_into_a_folder() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("dotfiles.tar");
+        fs::write(&archive, tar_of(&[(".bashrc", b'0', "evil")])).unwrap();
+        let out = root.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let report = extract_into(&[&archive], &out, None);
+        assert!(report.failures.is_empty(), "{:?}", report.failures);
+        assert_eq!(paths(&report.created), [out.join("dotfiles")]);
+        assert_eq!(names(&out), ["dotfiles"]);
+        assert_eq!(names(&out.join("dotfiles")), [".bashrc"]);
+    }
+
+    #[test]
+    fn same_named_archives_extracted_at_once_keep_apart() {
+        if !can_untar() {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let out = root.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let mut archives = Vec::new();
+        for side in ["one", "two"] {
+            let archive = root.path().join(side).join("a.tar");
+            fs::create_dir(archive.parent().unwrap()).unwrap();
+            let first = format!("{side}-x.txt");
+            let second = format!("{side}-y.txt");
+            fs::write(
+                &archive,
+                tar_of(&[(&first, b'0', side), (&second, b'0', side)]),
+            )
+            .unwrap();
+            archives.push(archive);
+        }
+        let rounds = 4;
+        let workers: Vec<_> = archives
+            .into_iter()
+            .map(|archive| {
+                let out = out.clone();
+                std::thread::spawn(move || {
+                    (0..rounds)
+                        .map(|_| extract_into(&[&archive], &out, None))
+                        .map(|report| (report.failures, paths(&report.created)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let mut placed = Vec::new();
+        for worker in workers {
+            for (failures, created) in worker.join().unwrap() {
+                assert!(failures.is_empty(), "{failures:?}");
+                placed.extend(created);
+            }
+        }
+        assert_eq!(placed.len(), 2 * rounds);
+        for folder in &placed {
+            let inside = names(folder);
+            assert!(
+                inside == ["one-x.txt", "one-y.txt"] || inside == ["two-x.txt", "two-y.txt"],
+                "{folder:?}: {inside:?}"
+            );
+        }
+        assert!(!names(&out).iter().any(|name| plan::is_partial(name)));
+    }
+
+    #[test]
     fn a_single_compressed_file_loses_its_suffix() {
         if !has(&["gzip"]) {
             return;
@@ -2387,6 +2459,15 @@ mod tests {
                 for_all: true,
             }
         }
+    }
+
+    #[test]
+    fn only_the_end_of_a_long_complaint_is_kept() {
+        let mut said = vec![b'x'; 200 * 1024];
+        said.extend_from_slice(b"\n\xffname: Wrong password\n");
+        let kept = last_words(&said[..]);
+        assert!(kept.len() <= ERRORS_KEPT + 8);
+        assert!(tools::asks_password(&kept));
     }
 
     #[test]
