@@ -783,11 +783,11 @@ pub struct ActionFile {
 
 impl ActionFile {
     pub fn read(path: &Path) -> Self {
-        Self::read_as(path, own_uid())
+        Self::read_as(path, own_ids())
     }
 
-    fn read_as(path: &Path, uid: Option<u32>) -> Self {
-        let (action, diagnostics) = match read_safely(path, uid) {
+    fn read_as(path: &Path, ids: Option<(u32, u32)>) -> Self {
+        let (action, diagnostics) = match read_safely(path, ids) {
             Ok(text) => parse(&text),
             Err(problem) => return Self::refused(path, problem),
         };
@@ -816,18 +816,20 @@ impl ActionFile {
     }
 }
 
-/// The user this process runs as, without a crate for `geteuid`: `/proc/self` belongs to it.
-fn own_uid() -> Option<u32> {
+/// The user and group this process runs as, without a crate for `geteuid` and `getegid`:
+/// `/proc/self` belongs to them.
+fn own_ids() -> Option<(u32, u32)> {
     std::fs::metadata("/proc/self")
         .ok()
-        .map(|found| found.uid())
+        .map(|found| (found.uid(), found.gid()))
 }
 
 /// Why a file or folder cannot be trusted with actions. An action runs commands as you, so
-/// like ssh's StrictModes Raf reads only files that nobody else could have written or
-/// changed: your own, not writable by the group or others.
-fn untrusted(found: &Metadata, uid: Option<u32>, what: &str) -> Option<String> {
-    if let Some(uid) = uid
+/// like ssh's StrictModes Raf reads only what nobody else could have written or changed:
+/// yours, not writable by others, and writable by its group only when that group is your
+/// own primary group, as the private group most distributions give each user with umask 002.
+fn untrusted(found: &Metadata, ids: Option<(u32, u32)>, what: &str) -> Option<String> {
+    if let Some((uid, _)) = ids
         && found.uid() != uid
     {
         return Some(format!(
@@ -835,14 +837,16 @@ fn untrusted(found: &Metadata, uid: Option<u32>, what: &str) -> Option<String> {
         ));
     }
     let mode = found.mode() & 0o7777;
-    (mode & 0o022 != 0).then(|| {
+    let own_group = ids.is_some_and(|(_, gid)| found.gid() == gid);
+    let open = mode & 0o002 != 0 || (mode & 0o020 != 0 && !own_group);
+    open.then(|| {
         format!(
             "{what} can be changed by other users (mode {mode:o}); actions run commands, so make it yours alone with chmod go-w"
         )
     })
 }
 
-fn read_safely(path: &Path, uid: Option<u32>) -> Result<String, String> {
+fn read_safely(path: &Path, ids: Option<(u32, u32)>) -> Result<String, String> {
     let cannot = |error: std::io::Error| format!("cannot read the file: {error}");
     let found = std::fs::metadata(path).map_err(cannot)?;
     if found.len() > LARGEST {
@@ -851,7 +855,7 @@ fn read_safely(path: &Path, uid: Option<u32>) -> Result<String, String> {
             found.len()
         ));
     }
-    if let Some(problem) = untrusted(&found, uid, "the file") {
+    if let Some(problem) = untrusted(&found, ids, "the file") {
         return Err(problem);
     }
     let mut text = String::new();
@@ -877,19 +881,19 @@ pub struct Actions {
 
 impl Actions {
     pub fn load(directory: &Path) -> Self {
-        Self::load_as(directory, own_uid())
+        Self::load_as(directory, own_ids())
     }
 
-    fn load_as(directory: &Path, uid: Option<u32>) -> Self {
+    fn load_as(directory: &Path, ids: Option<(u32, u32)>) -> Self {
         let shared = std::fs::metadata(directory)
             .ok()
-            .and_then(|found| untrusted(&found, uid, "the actions folder"));
+            .and_then(|found| untrusted(&found, ids, "the actions folder"));
         Self {
             files: palettes::files_in(directory)
                 .into_iter()
                 .map(|(_, path)| match &shared {
                     Some(problem) => ActionFile::refused(&path, problem.clone()),
-                    None => ActionFile::read_as(&path, uid),
+                    None => ActionFile::read_as(&path, ids),
                 })
                 .collect(),
         }
@@ -921,6 +925,17 @@ impl Actions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    pub(crate) fn chmod(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// Writes an action file with a mode that does not depend on the umask.
+    pub(crate) fn write_action(path: &Path, text: &str) {
+        std::fs::write(path, text).unwrap();
+        chmod(path, 0o644);
+    }
 
     fn action(text: &str) -> Action {
         let (action, diagnostics) = parse(text);
@@ -1263,8 +1278,7 @@ mod tests {
     #[test]
     fn the_folder_is_loaded_sorted_by_name_and_broken_files_are_kept_apart() {
         let directory = tempfile::tempdir().unwrap();
-        let write =
-            |name: &str, text: &str| std::fs::write(directory.path().join(name), text).unwrap();
+        let write = |name: &str, text: &str| write_action(&directory.path().join(name), text);
         write("b.toml", "name = \"alpha\"\ncommand = \"a {path}\"\n");
         write(
             "a.toml",
@@ -1362,46 +1376,49 @@ mod tests {
 
     #[test]
     fn files_others_could_change_are_refused() {
-        use std::os::unix::fs::PermissionsExt;
         let directory = tempfile::tempdir().unwrap();
         let folder = directory.path().join("actions");
         std::fs::create_dir(&folder).unwrap();
-        let chmod = |path: &Path, mode| {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
-        };
         chmod(&folder, 0o700);
         let file = folder.join("a.toml");
-        std::fs::write(&file, "name = \"A\"\ncommand = \"ls {path}\"\n").unwrap();
+        write_action(&file, "name = \"A\"\ncommand = \"ls {path}\"\n");
         let message = |actions: &Actions| actions.files()[0].diagnostics[0].message.clone();
-        let uid = own_uid();
-        chmod(&file, 0o600);
-        assert!(Actions::load_as(&folder, uid).files()[0].action.is_some());
+        let ids = own_ids();
+        let loads = |ids| Actions::load_as(&folder, ids).files()[0].action.is_some();
+        assert!(loads(ids));
 
-        chmod(&file, 0o666);
-        let loaded = Actions::load_as(&folder, uid);
-        assert!(loaded.files()[0].action.is_none());
+        // Writable by your own private group, as umask 002 leaves it: fine.
+        chmod(&file, 0o664);
+        assert!(loads(ids));
+        let other_group = ids.map(|(uid, gid)| (uid, gid + 1));
+        assert!(!loads(other_group));
         assert!(
-            message(&loaded).starts_with("the file can be changed by other users (mode 666)"),
-            "{}",
-            message(&loaded)
+            message(&Actions::load_as(&folder, other_group))
+                .starts_with("the file can be changed by other users (mode 664)")
         );
 
+        chmod(&file, 0o666);
+        assert!(!loads(ids));
+
         chmod(&file, 0o644);
+        chmod(&folder, 0o775);
+        assert!(loads(ids));
+        assert!(!loads(other_group));
         chmod(&folder, 0o777);
-        let loaded = Actions::load_as(&folder, uid);
+        let loaded = Actions::load_as(&folder, ids);
         assert!(loaded.files()[0].action.is_none());
         assert!(message(&loaded).starts_with("the actions folder can be changed by other users"));
         chmod(&folder, 0o755);
 
-        let someone_else = uid.map(|uid| uid + 1);
+        let someone_else = ids.map(|(uid, gid)| (uid + 1, gid));
         let loaded = Actions::load_as(&folder, someone_else);
         assert!(loaded.files()[0].action.is_none());
         assert!(message(&loaded).contains("belongs to another user"));
 
         let mut big = String::from("name = \"A\"\ncommand = \"ls {path}\"\n");
         big.push_str(&"# padding\n".repeat(7000));
-        std::fs::write(&file, big).unwrap();
-        let loaded = Actions::load_as(&folder, uid);
+        write_action(&file, &big);
+        let loaded = Actions::load_as(&folder, ids);
         assert!(loaded.files()[0].action.is_none());
         assert!(message(&loaded).contains("at most 64 KiB"));
     }

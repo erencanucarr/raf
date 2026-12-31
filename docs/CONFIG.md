@@ -198,9 +198,11 @@ the code given to `bash -c`, `zsh -c` and the other shells, `python -c`, `perl -
 `busybox` or `flatpak-spawn`.
 
 An action runs commands as you, so, as ssh does with its keys, Raf reads only action
-files that you own and that neither your group nor others can write, in an actions folder
-that is the same; anything else is refused with an error until you run `chmod go-w` on
-it. A file larger than 64 KiB is refused too.
+files that you own and that others cannot write, in an actions folder that is the same.
+Group write is fine when the group is your own primary group, the private group most
+distributions give each user, which is what a umask of 002 leaves on new files; any
+other group with write access gets the file refused. A refused file stays out of the
+menu with an error until you run `chmod go-w` on it. A file larger than 64 KiB is refused too.
 
 Actions run in the background with nothing to read on standard input. When one ends
 with an error, the status bar says `Resize to half failed:` and the last line it wrote

@@ -130,13 +130,20 @@ pub fn run(arguments: &[OsString]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// Action files must not be writable by others, whatever the umask.
+    fn write_action(path: &Path, text: &str) {
+        std::fs::write(path, text).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
 
     #[test]
     fn file_report_lists_problems_with_the_path() {
         let directory = tempfile::tempdir().unwrap();
         let report = |name: &str, text: &str| {
             let path = directory.path().join(name);
-            std::fs::write(&path, text).unwrap();
+            write_action(&path, text);
             file_report(name, &ActionFile::read(&path))
         };
         let (lines, passed) = report("a.toml", "name = \"A\"\ncommand = \"x {nonsense}\"\n");
@@ -163,8 +170,7 @@ mod tests {
     #[test]
     fn listing_shows_each_file_and_its_problems() {
         let directory = tempfile::tempdir().unwrap();
-        let write =
-            |name: &str, text: &str| std::fs::write(directory.path().join(name), text).unwrap();
+        let write = |name: &str, text: &str| write_action(&directory.path().join(name), text);
         write(
             "code.toml",
             "name = \"Open in VS Code\"\ncommand = \"code {paths}\"\nwhere = \"both\"\n",
