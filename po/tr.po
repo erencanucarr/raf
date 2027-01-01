@@ -1882,7 +1882,7 @@ msgstr "{name}: Raf'ın hâlâ doldurduğu bir klasöre çıkarılamaz"
 
 #: src/ui/sidebar.rs
 msgid "Hide from sidebar"
-msgstr "Kenar çubuğunda gizle"
+msgstr "Kenar çubuğundan gizle"
 
 #: src/ui/sidebar.rs
 msgid "Remove bookmark"
@@ -1906,7 +1906,7 @@ msgstr "Çıkar"
 
 #: src/ui/sidebar.rs
 msgid "Safely remove"
-msgstr "Güvenle kaldır"
+msgstr "Güvenli kaldır"
 
 #: src/ui/window.rs
 #, python-brace-format

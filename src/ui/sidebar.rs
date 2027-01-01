@@ -12,6 +12,7 @@ use crate::ui::blur;
 use crate::ui::dnd::{self, Edge};
 use crate::ui::location::display_location;
 use crate::ui::menus;
+use crate::ui::picker;
 use crate::ui::reorder::{self, Moved};
 use crate::ui::smooth;
 
@@ -184,28 +185,45 @@ fn connect_button(connect: &ConnectServer) -> gtk::MenuButton {
     button
 }
 
+async fn trash_item_count() -> u32 {
+    gio::File::for_uri("trash:///")
+        .query_info_future(
+            gio::FILE_ATTRIBUTE_TRASH_ITEM_COUNT,
+            gio::FileQueryInfoFlags::NONE,
+            gtk::glib::Priority::DEFAULT,
+        )
+        .await
+        .map_or(0, |info| {
+            info.attribute_uint32(gio::FILE_ATTRIBUTE_TRASH_ITEM_COUNT)
+        })
+}
+
 fn disable_while_trash_is_empty(button: &gtk::Button) {
     button.set_sensitive(false);
     let button = button.downgrade();
     gtk::glib::spawn_future_local(async move {
-        let count = gio::File::for_uri("trash:///")
-            .query_info_future(
-                gio::FILE_ATTRIBUTE_TRASH_ITEM_COUNT,
-                gio::FileQueryInfoFlags::NONE,
-                gtk::glib::Priority::DEFAULT,
-            )
-            .await
-            .map_or(0, |info| {
-                info.attribute_uint32(gio::FILE_ATTRIBUTE_TRASH_ITEM_COUNT)
-            });
+        let count = trash_item_count().await;
         if let Some(button) = button.upgrade() {
             button.set_sensitive(count > 0);
         }
     });
 }
 
-fn commands(section: &str, place: &Place) -> Vec<(&'static str, Command)> {
+/// Logs that Empty the trash was chosen in the sidebar, with how much the trash holds.
+pub fn log_emptying_trash() {
+    gtk::glib::spawn_future_local(async {
+        let items = trash_item_count().await;
+        crate::diagnostics::log::info("sidebar", "asked to empty the trash", &[("items", &items)]);
+    });
+}
+
+/// What the menu of a place offers besides opening it. A file picker only chooses files, so
+/// it changes nothing: no emptying, hiding, unbookmarking or unmounting from a dialog.
+fn commands(picker: bool, section: &str, place: &Place) -> Vec<(&'static str, Command)> {
     const HIDE: &str = noop("Hide from sidebar");
+    if picker {
+        return Vec::new();
+    }
     match (&place.slot, &place.target) {
         (Some(Slot::Entry("trash")), _) => vec![
             (noop("Empty the trash…"), Command::EmptyTrash),
@@ -291,7 +309,8 @@ fn row_menu(
                 open(target.clone(), open_in);
             }));
         }
-        let commands = commands(section, &place);
+        let in_picker = picker::is_picker(Some(list.clone().upcast()));
+        let commands = commands(in_picker, section, &place);
         if !commands.is_empty() {
             column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
@@ -317,6 +336,10 @@ fn section_menu(section: &'static str, run: &Rc<dyn Fn(Command)>) -> gtk::Gestur
         let Some(heading) = gesture.widget() else {
             return;
         };
+        // The only item hides the section, which a file picker must not change.
+        if picker::is_picker(Some(heading.clone())) {
+            return;
+        }
         gesture.set_state(gtk::EventSequenceState::Claimed);
         let (popover, column) = menu_at(&heading, x, y);
         let run = Rc::clone(&run);
@@ -542,7 +565,7 @@ mod tests {
                 mounted: Mounted::Always,
                 slot,
             };
-            commands(section, &place)
+            commands(false, section, &place)
                 .into_iter()
                 .map(|(title, _)| title)
                 .collect()
@@ -560,6 +583,30 @@ mod tests {
             ["Remove bookmark"]
         );
         assert_eq!(titles("pinned", None), ["Remove from sidebar"]);
+    }
+
+    #[test]
+    fn a_file_picker_only_opens_places() {
+        let place = |slot: Option<Slot>, target: Target| Place {
+            label: "x".to_string(),
+            icon: gio::ThemedIcon::new("folder-symbolic").upcast(),
+            target,
+            mounted: Mounted::Always,
+            slot,
+        };
+        let folder = || Target::File(gio::File::for_path("/home/u/x"));
+        for (section, shown) in [
+            ("places", place(Some(Slot::Entry("trash")), folder())),
+            ("places", place(Some(Slot::Entry("music")), folder())),
+            (
+                "places",
+                place(Some(Slot::Bookmark("~/x".to_string())), folder()),
+            ),
+            ("pinned", place(None, folder())),
+        ] {
+            assert!(!commands(false, section, &shown).is_empty());
+            assert!(commands(true, section, &shown).is_empty());
+        }
     }
 
     #[test]

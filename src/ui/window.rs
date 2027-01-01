@@ -1470,13 +1470,33 @@ impl Window {
     }
 
     fn run_sidebar_command(self: &Rc<Self>, command: Command) {
+        // The sidebar of a file picker offers only opening; this keeps it so if a command
+        // still arrives.
+        if self.is_picker() {
+            return;
+        }
         let outcome = match command {
-            Command::Hide(entry) => pins::hide(entry),
-            Command::RemoveBookmark(folder) => pins::remove_bookmark(&folder),
+            Command::Hide(entry) => pins::hide(entry).inspect(|()| {
+                crate::diagnostics::log::info(
+                    "sidebar",
+                    "hid from the sidebar",
+                    &[("entry", &entry)],
+                );
+            }),
+            Command::RemoveBookmark(folder) => pins::remove_bookmark(&self.runtime, &folder)
+                .inspect(|()| {
+                    let target = folder.uri();
+                    crate::diagnostics::log::info(
+                        "sidebar",
+                        "removed a bookmark",
+                        &[("target", &target)],
+                    );
+                }),
             Command::Unpin(folder) => pins::unpin(&self.runtime, &[folder]),
             Command::EmptyTrash => {
                 if let Some(tab) = self.current_tab() {
                     tab.ask_empty_trash();
+                    crate::ui::sidebar::log_emptying_trash();
                 }
                 Ok(())
             }
@@ -1495,26 +1515,30 @@ impl Window {
     }
 
     fn remove_device(self: &Rc<Self>, name: String, removal: &Removal) {
-        let (working, done, failed) = match removal {
+        let (working, done, failed, action) = match removal {
             Removal::Unmount(_) => (
                 tr("Unmounting {name}…"),
                 noop("{name} is unmounted"),
                 noop("Could not unmount {name}"),
+                "unmounted",
             ),
             Removal::Disconnect(_) => (
                 tr("Disconnecting {name}…"),
                 noop("{name} is disconnected"),
                 noop("Could not disconnect {name}"),
+                "disconnected",
             ),
             Removal::Eject(_) => (
                 tr("Ejecting {name}…"),
                 noop("{name} is ejected"),
                 noop("Could not eject {name}"),
+                "ejected",
             ),
             Removal::PowerOff(_) => (
                 tr("Unmounting {name}…"),
                 noop("{name} can be unplugged now"),
                 noop("Could not safely remove {name}"),
+                "safely removed",
             ),
         };
         self.status.set_text(&fill(working, &[("name", &name)]));
@@ -1528,7 +1552,10 @@ impl Window {
             };
             window.refresh();
             match result {
-                Ok(()) => window.status.set_text(&fill(tr(done), &[("name", &name)])),
+                Ok(()) => {
+                    crate::diagnostics::log::info("sidebar", action, &[("target", &name)]);
+                    window.status.set_text(&fill(tr(done), &[("name", &name)]));
+                }
                 Err(error) => window.report(failed, &name, &error, false),
             }
         });
