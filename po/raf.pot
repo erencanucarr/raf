@@ -1039,6 +1039,22 @@ msgstr ""
 msgid "Look for new releases"
 msgstr ""
 
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "What the back button at the side of the mouse does. Choose Nothing to ignore it."
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "What the forward button at the side of the mouse does. Choose Nothing to ignore it."
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Where a middle click on a folder or a place in the sidebar opens it."
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "What a middle click on a tab does. Duplicate opens its folder in another new tab."
+msgstr ""
+
 #: src/ui/preferences.rs
 #, python-brace-format
 msgid "Tab {number}"
@@ -1868,10 +1884,6 @@ msgid "Icon size in the grid view, in pixels. Its default depends on the density
 msgstr ""
 
 #: src/config/settings.rs
-msgid "What mouse button 4, the back button at the side, does: \"nothing\" or an action from [keys]."
-msgstr ""
-
-#: src/config/settings.rs
 msgid "Nothing"
 msgstr ""
 
@@ -1921,18 +1933,6 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Preview"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "What mouse button 5, the forward button at the side, does: \"nothing\" or an action from [keys]."
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Where a middle click on a folder or a place in the sidebar opens it: \"new_tab\" or \"new_window\"."
-msgstr ""
-
-#: src/config/settings.rs
-msgid "What a middle click on a tab does: \"close\" closes it; \"duplicate\" opens its folder in another new tab."
 msgstr ""
 
 #: src/config/settings.rs

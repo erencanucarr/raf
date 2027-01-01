@@ -613,20 +613,20 @@ msgid "Duplicate"
 msgstr "Çoğalt"
 
 #: src/config/settings.rs
-msgid "What mouse button 4, the back button at the side, does: \"nothing\" or an action from [keys]."
-msgstr "4. fare düğmesinin, yani yandaki geri düğmesinin ne yapacağı: \"nothing\" (hiçbir şey) ya da [keys] altındaki bir eylem."
+msgid "What the back button at the side of the mouse does. Choose Nothing to ignore it."
+msgstr "Farenin yanındaki geri düğmesinin ne yapacağı. Yok saymak için Hiçbir şey'i seçin."
 
 #: src/config/settings.rs
-msgid "What mouse button 5, the forward button at the side, does: \"nothing\" or an action from [keys]."
-msgstr "5. fare düğmesinin, yani yandaki ileri düğmesinin ne yapacağı: \"nothing\" (hiçbir şey) ya da [keys] altındaki bir eylem."
+msgid "What the forward button at the side of the mouse does. Choose Nothing to ignore it."
+msgstr "Farenin yanındaki ileri düğmesinin ne yapacağı. Yok saymak için Hiçbir şey'i seçin."
 
 #: src/config/settings.rs
-msgid "Where a middle click on a folder or a place in the sidebar opens it: \"new_tab\" or \"new_window\"."
-msgstr "Bir klasöre ya da kenar çubuğundaki bir yere orta tıklayınca nerede açılacağı: \"new_tab\" yeni sekmede, \"new_window\" yeni pencerede açar."
+msgid "Where a middle click on a folder or a place in the sidebar opens it."
+msgstr "Bir klasöre ya da kenar çubuğundaki bir yere orta tıklayınca nerede açılacağı."
 
 #: src/config/settings.rs
-msgid "What a middle click on a tab does: \"close\" closes it; \"duplicate\" opens its folder in another new tab."
-msgstr "Bir sekmeye orta tıklayınca ne olacağı: \"close\" sekmeyi kapatır; \"duplicate\" klasörünü yeni bir sekmede de açar."
+msgid "What a middle click on a tab does. Duplicate opens its folder in another new tab."
+msgstr "Bir sekmeye orta tıklayınca ne olacağı. Çoğalt, klasörünü yeni bir sekmede de açar."
 
 #: src/config/settings.rs
 msgid "Typing"

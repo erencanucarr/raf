@@ -324,6 +324,34 @@ const TITLES: &[(&str, &str)] = &[
     ("update.check", noop("Look for new releases")),
 ];
 
+/// Preferences wording for settings whose summary in the registry speaks in config.toml
+/// words, such as "nothing" or [keys]; `raf config` and CONFIG.md keep those.
+const SUMMARIES: &[(&str, &str)] = &[
+    (
+        "mouse.button_4",
+        noop("What the back button at the side of the mouse does. Choose Nothing to ignore it."),
+    ),
+    (
+        "mouse.button_5",
+        noop("What the forward button at the side of the mouse does. Choose Nothing to ignore it."),
+    ),
+    (
+        "mouse.middle_click_folder",
+        noop("Where a middle click on a folder or a place in the sidebar opens it."),
+    ),
+    (
+        "mouse.middle_click_tab",
+        noop("What a middle click on a tab does. Duplicate opens its folder in another new tab."),
+    ),
+];
+
+fn english_summary(setting: &Setting) -> &str {
+    SUMMARIES
+        .iter()
+        .find(|(key, _)| *key == setting.key)
+        .map_or(setting.summary.as_str(), |(_, summary)| summary)
+}
+
 const ICONS: &[(&str, &str)] = &[
     ("sidebar.home", "user-home-symbolic"),
     ("sidebar.desktop", "user-desktop-symbolic"),
@@ -1466,7 +1494,7 @@ impl Preferences {
                         "This desktop does not currently offer background blur. Transparent colours still work.",
                     )
                 } else {
-                    tr(&setting.summary)
+                    tr(english_summary(setting))
                 },
                 "raf-pref-summary",
             );
@@ -2129,7 +2157,7 @@ pub fn registry_texts() -> Vec<String> {
             .iter()
             .any(|group| !group.compact && group.keys.contains(&setting.key.as_str()));
         if shows_summary {
-            texts.push(setting.summary.clone());
+            texts.push(english_summary(setting).to_string());
         }
         if let Kind::Choice(choices) | Kind::Several(choices) = setting.kind {
             texts.extend(choices.iter().filter_map(|choice| english_choice(choice)));
@@ -2152,6 +2180,22 @@ mod tests {
         assert_eq!(page_of("theme.accent"), None);
         assert_eq!(page_of("sidebar.trash"), Some("sidebar"));
         assert_eq!(page_of("theme.dark.accent"), Some("colours"));
+    }
+
+    #[test]
+    fn preferences_describe_settings_without_config_words() {
+        for (key, _) in SUMMARIES {
+            assert!(settings::find(key).is_some(), "{key}");
+        }
+        for setting in settings::all() {
+            let shown = english_summary(setting);
+            if !setting.key.starts_with("mouse.") {
+                assert_eq!(shown, setting.summary, "{}", setting.key);
+                continue;
+            }
+            assert!(!shown.contains("[keys]") && !shown.contains('"'), "{shown}");
+            assert!(!shown.contains('_'), "{shown}");
+        }
     }
 
     #[test]
