@@ -316,7 +316,7 @@ raf quit            # stop the service</pre></div></div>
     </table></div>
     <p>Every key except Enter, Backspace, Esc, the arrows and type-to-jump can be changed; see <a href="#shortcuts">Keyboard shortcuts</a>.</p>
     <h3 id="open-with">Opening with another app</h3>
-    <p>Right-click a file or folder and choose <b>Open with</b>. The apps that can open it come first, with its default app at the top; with several items selected, only the apps that can open all of them are listed. <b>Other app…</b> lists every installed app, with a search field. Raf does not change the default app, and says in the status bar when an app could not be started. Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right.</p>
+    <p>Right-click a file or folder and choose <b>Open with</b>. The apps that can open it come first, with its default app at the top; with several items selected, only the apps that can open all of them are listed. <b>Other app…</b> lists every installed app that can open a file, with a search field. Raf does not change the default app, and says in the status bar when an app could not be started or closed with an error right after it started. Right-click menus open with their top left corner at the pointer, or their top right corner when there is no room on the right.</p>
     <h3 id="context-menu">The right-click menu</h3>
     <p>Right-click a file or folder for Open and Open with; Open in new tab, Open in terminal and Pin to sidebar for folders; Cut, Copy, Paste, Copy path, Rename, Move to the trash and Delete permanently; <a href="#compress">Compress, Extract and Convert</a> in local folders; your own <a href="#actions">Actions</a>; and Properties.</p>
     <p><b>Copy path</b> copies the paths of the selected items, one per line, or their addresses when they are on a server. <b>Properties</b> shows the type, location, size, modified time, permissions, owner and group of one item. For a folder or several items it counts the total size while the window stays free to use, and stops counting when you close it.</p>
@@ -999,6 +999,7 @@ raf config set language de</pre></div></div>
           <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
           <div class="body"><ul>
             <li>Gives memory back: when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes after the last window closed, Raf drops the folders and pictures it keeps in memory and returns the memory to the system. The next window still opens at once. Also in Preferences under Advanced.</li>
+            <li>Fixed <a href="#open-with">Open with</a> leaving out apps that open a file but hide from the applications menu, such as Wine, Okular for PDFs and Krita for pictures. Other app… lists only apps that take a file, and Raf says so when an app closes with an error right after it starts.</li>
           </ul></div>
         </div>
       </li>

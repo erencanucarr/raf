@@ -455,6 +455,11 @@ msgstr "{name} açılamadı: {reason}"
 
 #: src/ui/open_with.rs
 #, python-brace-format
+msgid "{app} closed with an error"
+msgstr "{app} bir hatayla kapandı"
+
+#: src/ui/open_with.rs
+#, python-brace-format
 msgid "Could not open {name} with {app}: {reason}"
 msgstr "{name}, {app} ile açılamadı: {reason}"
 

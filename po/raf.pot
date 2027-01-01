@@ -709,6 +709,11 @@ msgstr ""
 msgid "Please confirm"
 msgstr ""
 
+#: src/ui/open_with.rs
+#, python-brace-format
+msgid "{app} closed with an error"
+msgstr ""
+
 #: src/ui/open_with.rs src/ui/preview.rs src/ui/properties.rs src/ui/tab.rs
 #, python-brace-format
 msgid "{count} item"
