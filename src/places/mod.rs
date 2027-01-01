@@ -780,4 +780,59 @@ mod tests {
         assert!(parse_bookmarks("").is_empty());
         assert!(parse_bookmarks("\n  \n").is_empty());
     }
+
+    #[test]
+    fn the_sidebar_lists_folders_and_follows_bookmarks_and_pins() {
+        use crate::config::Config;
+        use crate::testing::{isolated, wait, with_default_loop};
+        let Some(home) = isolated(
+            module_path!(),
+            "the_sidebar_lists_folders_and_follows_bookmarks_and_pins",
+            |root, _| {
+                for folder in ["Downloads", "marked", "pin", "config/gtk-3.0"] {
+                    std::fs::create_dir_all(root.join(folder)).unwrap();
+                }
+                std::fs::write(
+                    root.join("config/user-dirs.dirs"),
+                    "XDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\n",
+                )
+                .unwrap();
+            },
+        ) else {
+            return;
+        };
+        let uri = |name: &str| gio::File::for_path(home.join(name)).uri();
+        let marked = format!("{} Mine\n{}\n", uri("marked"), uri("Downloads"));
+        std::fs::write(bookmarks_file(), &marked).unwrap();
+        let sidebar = |text: &str| Config::read(&format!("[sidebar]\n{text}")).0.sidebar;
+        let labels = |store: &gio::ListStore| -> Vec<String> {
+            store
+                .iter::<glib::Object>()
+                .map(|item| place_of(&item.unwrap()).unwrap().label.clone())
+                .collect()
+        };
+        with_default_loop(|context| {
+            let places = Places::new(
+                &gio::File::for_path(&home),
+                &sidebar(
+                    "trash = false\norder = [\"downloads\", \"home\"]\n\
+                     pinned = [\"~/pin\", \"~/gone\", \"~/pin\"]\n",
+                ),
+            );
+            assert_eq!(labels(&places.places), ["Downloads", "Home", "Mine"]);
+            wait(context, || labels(&places.pinned) == ["pin"]);
+            assert!(places.is_unreachable(&gio::File::for_path(home.join("gone"))));
+
+            std::fs::create_dir(home.join("gone")).unwrap();
+            std::fs::write(bookmarks_file(), format!("{marked}{} Second\n", uri("pin"))).unwrap();
+            wait(context, || {
+                labels(&places.places) == ["Downloads", "Home", "Mine", "Second"]
+                    && labels(&places.pinned) == ["pin", "gone"]
+            });
+
+            places.set_sidebar(&sidebar("home = false\nbookmarks = false\n"));
+            assert_eq!(labels(&places.places), ["Downloads", "Trash"]);
+            assert!(labels(&places.pinned).is_empty());
+        });
+    }
 }

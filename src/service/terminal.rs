@@ -440,4 +440,20 @@ mod tests {
         assert_eq!(names.len(), CANDIDATES.len());
         assert!(!CANDIDATES.contains(&LAUNCHER));
     }
+
+    #[test]
+    fn a_detached_program_runs_in_the_folder_without_a_stale_token() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut process = detached(OsStr::new("/bin/sh"), folder.path());
+        for name in ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"] {
+            assert!(
+                process
+                    .get_envs()
+                    .any(|(key, value)| key == name && value.is_none())
+            );
+        }
+        let status = process.args(["-c", "echo ran > here"]).status().unwrap();
+        assert!(status.success());
+        assert!(folder.path().join("here").exists());
+    }
 }

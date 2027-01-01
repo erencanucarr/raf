@@ -164,4 +164,29 @@ mod tests {
         assert_eq!(quote("a=b"), "\"a=b\"");
         assert_eq!(quote("two\nlines"), "\"two\\nlines\"");
     }
+
+    #[test]
+    fn a_full_log_is_rotated_and_new_lines_start_a_fresh_one() {
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "a_full_log_is_rotated_and_new_lines_start_a_fresh_one",
+            |_, _| {},
+        ) else {
+            return;
+        };
+        let path = file_path();
+        assert_eq!(path, root.join("state/raf/raf.log"));
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let full = "x".repeat(ROTATE_AT as usize);
+        std::fs::write(&path, &full).unwrap();
+        write_to_file();
+        warn("test", "first", &[("count", &2)]);
+        let rotated = std::fs::read_to_string(path.with_extension("log.1")).unwrap();
+        assert!(rotated == full);
+        let fresh = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            fresh.ends_with(" level=warn domain=test count=2 msg=first\n"),
+            "{fresh}"
+        );
+    }
 }

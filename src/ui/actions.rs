@@ -481,4 +481,25 @@ mod tests {
         assert_eq!(std::fs::metadata(&one).unwrap().mode() & 0o777, 0o600);
         assert_eq!(std::fs::read(&two).unwrap(), b"echo two\n");
     }
+
+    #[test]
+    fn without_a_runtime_folder_scripts_go_to_a_private_one() {
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "without_a_runtime_folder_scripts_go_to_a_private_one",
+            |_, command| {
+                command.env_remove("XDG_RUNTIME_DIR");
+            },
+        ) else {
+            return;
+        };
+        let folder = root.join("cache/raf/actions");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert_eq!(script_folder().unwrap(), folder);
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&folder), 0o700);
+        let script = write_script(&folder, b"echo").unwrap();
+        assert_eq!(mode(&script), 0o600);
+    }
 }

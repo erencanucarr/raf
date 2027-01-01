@@ -2893,6 +2893,7 @@ fn offer_if(column: &gtk::Box, available: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{act, on_screen, wait};
 
     #[test]
     fn zooming_steps_the_icon_size_of_the_view() {
@@ -2966,5 +2967,55 @@ mod tests {
         assert_eq!(zoomed_icon_size(ViewMode::Grid, 24, -1).1, 24);
         assert_eq!(zoomed_icon_size(ViewMode::Grid, 250, 1).1, 256);
         assert_eq!(zoomed_icon_size(ViewMode::Grid, 64, i32::MAX).1, 256);
+    }
+
+    #[test]
+    fn searching_and_hidden_files_change_what_is_shown() {
+        on_screen(
+            module_path!(),
+            "searching_and_hidden_files_change_what_is_shown",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+                for name in ["report", "other", ".hidden", "inner/report 2"] {
+                    std::fs::write(files.join(name), "").unwrap();
+                }
+            },
+            |context, window, files| {
+                let _ = files;
+                let tab = window.current_tab().unwrap();
+                let shown = || -> Vec<String> {
+                    let mut names: Vec<String> = (0..tab.model.n_items())
+                        .filter_map(|position| tab.model.item(position))
+                        .filter_map(|item| item.downcast::<EntryObject>().ok())
+                        .map(|object| object.entry().file_name().to_string_lossy().into_owned())
+                        .collect();
+                    names.sort();
+                    names
+                };
+                assert_eq!(shown(), ["inner", "other", "report"]);
+                act(window, "toggle-hidden");
+                assert_eq!(shown(), [".hidden", "inner", "other", "report"]);
+                act(window, "toggle-hidden");
+
+                act(window, "search");
+                tab.search_entry.set_text("report");
+                wait(context, || {
+                    shown() == ["report", "report 2"] && !tab.is_busy()
+                });
+                assert!(tab.is_searching());
+                tab.close_search();
+                assert!(!tab.is_searching());
+                assert_eq!(shown(), ["inner", "other", "report"]);
+
+                tab.open_find('o');
+                assert_eq!(tab.chosen_name(), Some(OsString::from("other")));
+                tab.close_find();
+                tab.filter.replace("oth".to_string());
+                tab.apply_filter();
+                assert_eq!(shown(), ["other"]);
+                tab.clear_filter();
+                assert_eq!(shown(), ["inner", "other", "report"]);
+            },
+        );
     }
 }

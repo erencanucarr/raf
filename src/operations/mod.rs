@@ -651,6 +651,7 @@ impl Operations {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{isolated, wait, with_loop};
 
     #[test]
     fn each_kind_keeps_what_undoes_it() {
@@ -847,5 +848,192 @@ mod tests {
         assert_eq!(history::load(&path, 0).len(), UNDO_DEPTH);
         operations.keep_history(false, 7, path.clone());
         assert!(!path.exists());
+    }
+
+    fn answering(choice: Choice) -> Asker {
+        Rc::new(move |_, _, reply| {
+            reply(Answer {
+                choice,
+                for_all: false,
+            })
+        })
+    }
+
+    struct Outcome {
+        failures: Vec<String>,
+        cancelled: bool,
+    }
+
+    type Finished = Rc<RefCell<Option<Outcome>>>;
+
+    fn keep(finished: &Finished) -> impl FnOnce(&Report) + 'static {
+        let finished = Rc::clone(finished);
+        move |report| {
+            finished.replace(Some(Outcome {
+                failures: report.failures.clone(),
+                cancelled: report.cancelled,
+            }));
+        }
+    }
+
+    fn finish(context: &glib::MainContext, finished: &Finished) -> Outcome {
+        wait(context, || finished.borrow().is_some());
+        finished.take().unwrap()
+    }
+
+    /// A folder with `a.txt` and an empty folder `into`, and the request that moves one into
+    /// the other. Moves are undone by moving back, which never reaches the real trash.
+    fn a_move() -> (tempfile::TempDir, Request) {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("a.txt"), "a").unwrap();
+        std::fs::create_dir(root.path().join("into")).unwrap();
+        let request = Request::new(
+            Kind::Move,
+            vec![gio::File::for_path(root.path().join("a.txt"))],
+            &gio::File::for_path(root.path().join("into")),
+        );
+        (root, request)
+    }
+
+    #[test]
+    fn a_move_runs_as_a_job_and_is_undone_once() {
+        with_loop(|context| {
+            let (root, request) = a_move();
+            let operations: Rc<Operations> = Rc::default();
+            let told = Rc::new(Cell::new(0));
+            let counting = Rc::clone(&told);
+            let watcher: Rc<dyn Fn()> = Rc::new(move || counting.set(counting.get() + 1));
+            operations.watch(&watcher);
+            let finished = Finished::default();
+            operations.start(request, answering(Choice::Cancel), keep(&finished));
+            assert_eq!(operations.jobs.borrow().len(), 1);
+            finish(context, &finished);
+            assert!(operations.jobs.borrow().is_empty());
+            assert!(told.get() >= 2);
+            assert!(root.path().join("into/a.txt").exists());
+            assert!(operations.can_undo());
+
+            assert!(operations.undo(answering(Choice::Cancel), keep(&finished)));
+            assert!(!operations.can_undo());
+            assert!(!operations.undo(answering(Choice::Cancel), |_| {}));
+            finish(context, &finished);
+            assert!(root.path().join("a.txt").exists());
+            assert!(!root.path().join("into/a.txt").exists());
+            assert!(!operations.can_undo());
+            assert!(operations.entries.borrow()[0].undone);
+        });
+    }
+
+    #[test]
+    fn an_undo_that_would_overwrite_is_refused_and_can_be_tried_again() {
+        with_loop(|context| {
+            let (root, request) = a_move();
+            let operations: Rc<Operations> = Rc::default();
+            let finished = Finished::default();
+            operations.start(request, answering(Choice::Cancel), keep(&finished));
+            finish(context, &finished);
+            std::fs::write(root.path().join("a.txt"), "newer").unwrap();
+
+            let verified = Rc::new(RefCell::new(None));
+            let found = Rc::clone(&verified);
+            operations.verify(move |checked| {
+                found.replace(Some(checked));
+            });
+            wait(context, || verified.borrow().is_some());
+            assert!(matches!(
+                verified.take().unwrap()[..],
+                [(_, Err(Problem::Occupied(_)))]
+            ));
+
+            assert!(operations.undo(answering(Choice::Cancel), keep(&finished)));
+            let refused = finish(context, &finished);
+            assert_eq!(refused.failures.len(), 1);
+            let text = std::fs::read_to_string(root.path().join("a.txt")).unwrap();
+            assert_eq!(text, "newer");
+            assert!(root.path().join("into/a.txt").exists());
+            assert!(operations.can_undo());
+        });
+    }
+
+    #[test]
+    fn a_conflict_is_asked_about_and_cancelling_changes_nothing() {
+        with_loop(|context| {
+            let (root, request) = a_move();
+            std::fs::write(root.path().join("into/a.txt"), "there").unwrap();
+            let operations: Rc<Operations> = Rc::default();
+            let finished = Finished::default();
+            operations.start(request, answering(Choice::Cancel), keep(&finished));
+            assert!(finish(context, &finished).cancelled);
+            assert!(root.path().join("a.txt").exists());
+            let kept = std::fs::read_to_string(root.path().join("into/a.txt")).unwrap();
+            assert_eq!(kept, "there");
+            assert!(!operations.can_undo());
+        });
+    }
+
+    #[test]
+    fn kept_history_is_undone_after_a_restart_and_forgotten_when_turned_off() {
+        with_loop(|context| {
+            let (root, request) = a_move();
+            let path = root.path().join("state/history");
+            let finished = Finished::default();
+            let before: Rc<Operations> = Rc::default();
+            before.keep_history(true, 30, path.clone());
+            before.start(request, answering(Choice::Cancel), keep(&finished));
+            finish(context, &finished);
+            drop(before);
+            assert!(path.exists());
+
+            let after: Rc<Operations> = Rc::default();
+            after.keep_history(true, 30, path.clone());
+            assert!(after.undo(answering(Choice::Cancel), keep(&finished)));
+            finish(context, &finished);
+            assert!(root.path().join("a.txt").exists());
+
+            after.keep_history(false, 30, path.clone());
+            assert!(!path.exists());
+        });
+    }
+
+    /// In a process of its own, where the trash is a temporary folder.
+    #[test]
+    fn undoing_a_copy_puts_only_the_copy_in_the_trash() {
+        let Some(home) = isolated(
+            module_path!(),
+            "undoing_a_copy_puts_only_the_copy_in_the_trash",
+            |_, _| {},
+        ) else {
+            return;
+        };
+        with_loop(|context| {
+            let source = home.join("a.txt");
+            let copy = home.join("into/a.txt");
+            std::fs::write(&source, "a").unwrap();
+            std::fs::create_dir(home.join("into")).unwrap();
+            let request = || {
+                Request::new(
+                    Kind::Copy,
+                    vec![gio::File::for_path(&source)],
+                    &gio::File::for_path(home.join("into")),
+                )
+            };
+            let operations: Rc<Operations> = Rc::default();
+            let finished = Finished::default();
+            operations.start(request(), answering(Choice::Cancel), keep(&finished));
+            finish(context, &finished);
+            std::fs::write(&copy, "edited since").unwrap();
+            assert!(operations.undo(answering(Choice::Cancel), keep(&finished)));
+            assert_eq!(finish(context, &finished).failures.len(), 1);
+            assert!(copy.exists());
+
+            std::fs::remove_file(&copy).unwrap();
+            operations.start(request(), answering(Choice::Cancel), keep(&finished));
+            finish(context, &finished);
+            assert!(operations.undo(answering(Choice::Cancel), keep(&finished)));
+            assert!(finish(context, &finished).failures.is_empty());
+            assert!(source.exists());
+            assert!(!copy.exists());
+            assert!(home.join("data/Trash/files/a.txt").exists());
+        });
     }
 }

@@ -1566,6 +1566,28 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{act, dialog, find, on_screen, press, wait};
+    use std::path::Path;
+
+    /// Selects `names` in the folder the window shows.
+    fn select(context: &glib::MainContext, window: &Window, names: &[&str]) {
+        let tab = window.current_tab().unwrap();
+        tab.select_arrivals(names.iter().map(OsString::from).collect());
+        wait(context, || tab.selected_entries().len() == names.len());
+        tab.focus_view();
+        assert!(window.editing().is_none());
+    }
+
+    fn show(context: &glib::MainContext, window: &Window, folder: &Path) {
+        let tab = window.current_tab().unwrap();
+        tab.navigate(&gio::File::for_path(folder));
+        wait(context, || !tab.is_loading());
+        tab.focus_view();
+    }
+
+    fn text(path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
 
     #[test]
     fn progress_reads_like_a_sentence() {
@@ -1585,6 +1607,169 @@ mod tests {
         assert_eq!(
             progress_text(Kind::Trash, &Default::default(), 0, 0),
             "Moving to the trash 1 of 1"
+        );
+    }
+
+    #[test]
+    fn going_around_keeps_the_way_back() {
+        on_screen(
+            module_path!(),
+            "going_around_keeps_the_way_back",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+            },
+            |context, window, files| {
+                let tab = window.current_tab().unwrap();
+                let at = |path: &Path| tab.location().equal(&gio::File::for_path(path));
+                assert!(!tab.can_go_back());
+                window.open_typed_location("inner");
+                wait(context, || !tab.is_loading());
+                assert!(at(&files.join("inner")));
+                act(window, "go-up");
+                assert!(at(files));
+                act(window, "go-back");
+                assert!(at(&files.join("inner")));
+                act(window, "go-back");
+                assert!(at(files) && !tab.can_go_back());
+                act(window, "go-forward");
+                assert!(at(&files.join("inner")));
+                act(window, "go-home");
+                assert!(at(files.parent().unwrap()));
+                assert!(!tab.can_go_forward());
+                window.open_typed_location("absent");
+                wait(context, || tab.has_failed());
+            },
+        );
+    }
+
+    #[test]
+    fn tabs_open_split_and_close() {
+        on_screen(
+            module_path!(),
+            "tabs_open_split_and_close",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+            },
+            |context, window, files| {
+                let uri = |path: &Path| gio::File::for_path(path).uri().to_string();
+                let (outer, inner) = (uri(files), uri(&files.join("inner")));
+                act(window, "new-tab");
+                show(context, window, &files.join("inner"));
+                assert_eq!(window.locations(), [outer.clone(), inner.clone()]);
+                act(window, "next-tab");
+                assert_eq!(window.current_tab().unwrap().location().uri(), outer);
+                act(window, "toggle-split");
+                assert_eq!(window.locations()[0], format!("{outer}|{outer}"));
+                act(window, "toggle-split");
+                assert_eq!(window.locations(), [outer, inner.clone()]);
+                act(window, "close-tab");
+                assert_eq!(window.locations(), [inner]);
+                act(window, "close-tab");
+                assert!(window.locations().is_empty());
+                assert!(!window.widget().is_visible());
+            },
+        );
+    }
+
+    #[test]
+    fn copied_and_cut_files_are_pasted_and_undone() {
+        on_screen(
+            module_path!(),
+            "copied_and_cut_files_are_pasted_and_undone",
+            |files| {
+                std::fs::create_dir(files.join("into")).unwrap();
+                std::fs::write(files.join("a"), "a").unwrap();
+                std::fs::write(files.join("b"), "b").unwrap();
+            },
+            |context, window, files| {
+                let into = files.join("into");
+                select(context, window, &["a"]);
+                act(window, "copy");
+                show(context, window, &into);
+                act(window, "paste");
+                wait(context, || text(&into.join("a")) == "a");
+                assert!(files.join("a").exists());
+
+                show(context, window, files);
+                select(context, window, &["b"]);
+                act(window, "cut");
+                show(context, window, &into);
+                act(window, "paste");
+                wait(context, || {
+                    text(&into.join("b")) == "b" && window.runtime.operations.can_undo()
+                });
+                wait(context, || window.runtime.operations.jobs().is_empty());
+                assert!(!files.join("b").exists());
+                act(window, "undo");
+                wait(context, || text(&files.join("b")) == "b");
+                assert!(!into.join("b").exists());
+            },
+        );
+    }
+
+    #[test]
+    fn trashed_files_go_to_the_trash() {
+        on_screen(
+            module_path!(),
+            "trashed_files_go_to_the_trash",
+            |files| {
+                std::fs::write(files.join("a"), "a").unwrap();
+                std::fs::write(files.join("b"), "b").unwrap();
+            },
+            |context, window, files| {
+                let trash = files.parent().unwrap().join("data/Trash/files");
+                select(context, window, &["a"]);
+                act(window, "trash");
+                wait(context, || text(&trash.join("a")) == "a");
+                assert!(!files.join("a").exists());
+                assert!(files.join("b").exists());
+            },
+        );
+    }
+
+    #[test]
+    fn renaming_refuses_bad_names_and_keeps_the_content() {
+        on_screen(
+            module_path!(),
+            "renaming_refuses_bad_names_and_keeps_the_content",
+            |files| {
+                std::fs::write(files.join("a.txt"), "a").unwrap();
+            },
+            |context, window, files| {
+                select(context, window, &["a.txt"]);
+                act(window, "rename");
+                let asked = dialog(context, "Rename");
+                let entry = find::<gtk::Entry>(asked.upcast_ref(), &|_| true).unwrap();
+                assert_eq!(entry.text(), "a.txt");
+                entry.set_text("in/valid");
+                press(&asked, "Rename");
+                assert!(asked.is_visible());
+                entry.set_text("b.txt");
+                press(&asked, "Rename");
+                wait(context, || text(&files.join("b.txt")) == "a");
+                assert!(!files.join("a.txt").exists());
+            },
+        );
+    }
+
+    #[test]
+    fn a_new_folder_is_made_and_its_name_asked() {
+        on_screen(
+            module_path!(),
+            "a_new_folder_is_made_and_its_name_asked",
+            |files| {
+                let _ = files;
+            },
+            |context, window, files| {
+                act(window, "new-folder");
+                let asked = dialog(context, "Rename");
+                assert!(files.join("New folder").is_dir());
+                let entry = find::<gtk::Entry>(asked.upcast_ref(), &|_| true).unwrap();
+                entry.set_text("mine");
+                press(&asked, "Rename");
+                wait(context, || files.join("mine").is_dir());
+                assert_eq!(std::fs::read_dir(files).unwrap().count(), 1);
+            },
         );
     }
 }

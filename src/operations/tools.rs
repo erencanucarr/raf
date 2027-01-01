@@ -1048,4 +1048,40 @@ mod tests {
         assert_eq!(source_of("text/plain"), None);
         assert_eq!(targets(Source::Pdf), ["png", "jpg", "tiff"]);
     }
+
+    #[test]
+    fn office_files_convert_with_a_profile_of_their_own() {
+        let make = |find: &dyn Fn(&[&str]) -> Option<PathBuf>| {
+            office_command(
+                Path::new("/in/my file.odt"),
+                Path::new("/out"),
+                Path::new("/tmp/a profile"),
+                find,
+            )
+        };
+        let made = make(&found).unwrap();
+        assert_eq!(
+            words(&made),
+            [
+                "-env:UserInstallation=file:///tmp/a%20profile",
+                "--headless",
+                "--convert-to",
+                "pdf",
+                "--outdir",
+                "/out",
+                "/in/my file.odt"
+            ]
+        );
+        assert!(make(&|_| None).is_none());
+    }
+
+    #[test]
+    fn every_target_has_a_label() {
+        for source in [Source::Image, Source::Pdf, Source::Office] {
+            assert!(!targets(source).is_empty());
+            for target in targets(source) {
+                assert_ne!(format_label(target), "", "{target}");
+            }
+        }
+    }
 }

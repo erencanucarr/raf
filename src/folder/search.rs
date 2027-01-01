@@ -299,4 +299,21 @@ mod tests {
         );
         assert_eq!(joined("/", "etc"), "/etc");
     }
+
+    #[test]
+    fn a_found_file_is_looked_up_until_it_is_gone() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("a");
+        std::fs::write(&path, "abc").unwrap();
+        let file = gio::File::for_path(&path);
+        let context = glib::MainContext::new();
+        let look = || {
+            context
+                .with_thread_default(|| context.block_on(look_up(&file)))
+                .unwrap()
+        };
+        assert!(look().is_some());
+        std::fs::remove_file(&path).unwrap();
+        assert!(look().is_none());
+    }
 }

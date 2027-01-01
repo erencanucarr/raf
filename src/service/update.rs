@@ -686,4 +686,100 @@ mod tests {
         assert!(checked.due(1_000 + CHECK_EVERY.as_secs()));
         assert!(checked.due(10));
     }
+
+    /// A `curl` that copies from `$RAF_TEST_ROOT/served` instead of the network.
+    const FAKE_CURL: &str = r#"#!/bin/sh
+while [ $# -gt 1 ]; do
+    [ "$1" != --output ] || to=$2
+    shift
+done
+cp "$RAF_TEST_ROOT/served/${1##*/}" "$to"
+"#;
+
+    /// Runs in a child process, so that `PATH` and the cache folder can be temporary ones.
+    #[test]
+    fn a_release_replaces_the_program_only_when_its_checksum_matches() {
+        use std::os::unix::fs::PermissionsExt;
+        let fake_curl = |root: &Path, command: &mut Command| {
+            let bin = root.join("bin");
+            std::fs::create_dir(&bin).unwrap();
+            std::fs::write(bin.join("curl"), FAKE_CURL).unwrap();
+            std::fs::set_permissions(bin.join("curl"), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+            let mut path = bin.into_os_string();
+            path.push(":");
+            path.push(std::env::var_os("PATH").unwrap());
+            command.env("PATH", path);
+        };
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "a_release_replaces_the_program_only_when_its_checksum_matches",
+            fake_curl,
+        ) else {
+            return;
+        };
+        let served = root.join("served");
+        let name = archive_name(v("9.0.0"), "x86_64");
+        let folder = name.trim_end_matches(".tar.gz");
+        std::fs::create_dir_all(served.join(folder)).unwrap();
+        std::fs::write(served.join(folder).join("raf"), "new").unwrap();
+        let archive = served.join(&name);
+        run(
+            Command::new("tar")
+                .arg("-czf")
+                .arg(&archive)
+                .arg("-C")
+                .arg(&served)
+                .arg(folder),
+            "tar",
+        )
+        .unwrap();
+        let apps = root.join("apps");
+        std::fs::create_dir(&apps).unwrap();
+        let program = apps.join("raf");
+        std::fs::write(&program, "old").unwrap();
+        let install = || install_archive(&program, v("9.0.0"), "x86_64");
+        let sums = served.join(format!("{name}.sha256"));
+
+        assert!(install().unwrap_err().contains("cannot download"));
+        std::fs::write(&sums, format!("{}  {name}\n", "0".repeat(64))).unwrap();
+        assert!(install().unwrap_err().contains("does not match"));
+        assert_eq!(std::fs::read_to_string(&program).unwrap(), "old");
+
+        let sum = sha256_of(&archive).unwrap();
+        std::fs::write(&sums, format!("{sum}  {name}\n")).unwrap();
+        install().unwrap();
+        assert_eq!(std::fs::read_to_string(&program).unwrap(), "new");
+        let mode = std::fs::metadata(&program).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o755);
+        assert_eq!(std::fs::read_dir(&apps).unwrap().count(), 1);
+        assert!(!root.join("cache/raf/update").exists());
+    }
+
+    #[test]
+    fn probing_a_folder_leaves_nothing_behind() {
+        let folder = tempfile::tempdir().unwrap();
+        assert!(can_write_in(folder.path()));
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
+        assert!(!can_write_in(&folder.path().join("absent")));
+    }
+
+    #[test]
+    fn the_check_state_is_saved_and_loaded() {
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "the_check_state_is_saved_and_loaded",
+            |_, _| {},
+        ) else {
+            return;
+        };
+        assert_eq!(Checked::load(), Checked::default());
+        let checked = Checked {
+            at: 42,
+            told: Some(v("0.5.0")),
+        };
+        checked.save();
+        assert_eq!(Checked::load(), checked);
+        assert!(root.join("state/raf/update").exists());
+    }
 }
