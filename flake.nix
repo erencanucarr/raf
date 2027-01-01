@@ -38,7 +38,12 @@
             pkgs.gst_all_1.gst-plugins-base
             pkgs.gst_all_1.gst-plugins-good
           ];
-          nativeCheckInputs = tools;
+          # GTK brings gtk4-broadwayd, the off-screen display the window tests run on; they fail
+          # rather than skip without it, so a check cannot pass with them unseen.
+          nativeCheckInputs = tools ++ [ pkgs.gtk4 ];
+          preCheck = ''
+            export RAF_REQUIRE_DISPLAY=1
+          '';
 
           preFixup = ''
             gappsWrapperArgs+=(--suffix PATH : ${pkgs.lib.makeBinPath tools})

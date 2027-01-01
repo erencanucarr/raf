@@ -900,16 +900,24 @@ mod tests {
         with_loop(|context| {
             let (root, request) = a_move();
             let operations: Rc<Operations> = Rc::default();
-            let told = Rc::new(Cell::new(0));
-            let counting = Rc::clone(&told);
-            let watcher: Rc<dyn Fn()> = Rc::new(move || counting.set(counting.get() + 1));
+            // How many jobs each notice saw. Progress notices come as often as the worker
+            // sends them, so repeats are folded: what is exact is one start and one end.
+            let seen = Rc::new(RefCell::new(Vec::new()));
+            let (seeing, watched) = (Rc::clone(&seen), Rc::downgrade(&operations));
+            let watcher: Rc<dyn Fn()> = Rc::new(move || {
+                let jobs = watched
+                    .upgrade()
+                    .map_or(0, |operations| operations.jobs.borrow().len());
+                seeing.borrow_mut().push(jobs);
+            });
             operations.watch(&watcher);
             let finished = Finished::default();
             operations.start(request, answering(Choice::Cancel), keep(&finished));
             assert_eq!(operations.jobs.borrow().len(), 1);
             finish(context, &finished);
             assert!(operations.jobs.borrow().is_empty());
-            assert!(told.get() >= 2);
+            seen.borrow_mut().dedup();
+            assert_eq!(*seen.borrow(), [1, 0]);
             assert!(root.path().join("into/a.txt").exists());
             assert!(operations.can_undo());
 
