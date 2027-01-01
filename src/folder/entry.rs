@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt;
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,10 +18,17 @@ pub struct ContentType {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
+    /// The child's real name, then, when it shows under another name, a NUL and that name, as
+    /// in the trash, where gvfs names an item from another drive after its place in that
+    /// drive's .Trash folder. A file name never holds a NUL, and one buffer keeps Entry as
+    /// small as before: folders move many of them while sorting and merging.
     file_name: OsString,
     folded_name: Option<Box<str>>,
     kind: EntryKind,
     hidden: bool,
+    /// Where the shown name starts in `file_name`, or 0 when there is none. It sits in what was
+    /// padding.
+    shown_from: u32,
     size: u64,
     modified: i64,
     content_type: Arc<ContentType>,
@@ -41,6 +49,7 @@ impl Entry {
         Self {
             file_name,
             folded_name,
+            shown_from: 0,
             kind,
             hidden,
             size,
@@ -49,12 +58,37 @@ impl Entry {
         }
     }
 
+    /// Shows the entry as `name`, while `file_name` stays the child's real name for opening,
+    /// renaming and its URI. Sorting and finding by typing follow the shown name.
+    pub fn shown_as(mut self, name: &str) -> Self {
+        let real = self.file_name();
+        let Ok(shown_from) = u32::try_from(real.len() + 1) else {
+            return self;
+        };
+        if self.shown_from != 0 || real.to_str() == Some(name) {
+            return self;
+        }
+        self.file_name.push("\0");
+        self.file_name.push(name);
+        self.shown_from = shown_from;
+        // Always set, so `sort_key` stays one branch for every entry.
+        self.folded_name = Some(name.to_lowercase().into_boxed_str());
+        self
+    }
+
+    /// The real name of the child in its folder.
     pub fn file_name(&self) -> &OsStr {
-        &self.file_name
+        match self.shown_from {
+            0 => &self.file_name,
+            from => OsStr::from_bytes(&self.file_name.as_bytes()[..from as usize - 1]),
+        }
     }
 
     pub fn display_name(&self) -> Cow<'_, str> {
-        self.file_name.to_string_lossy()
+        match self.shown_from {
+            0 => self.file_name.to_string_lossy(),
+            from => String::from_utf8_lossy(&self.file_name.as_bytes()[from as usize..]),
+        }
     }
 
     pub fn sort_key(&self) -> &str {
@@ -110,6 +144,30 @@ pub fn sample(name: &str, kind: EntryKind, size: u64, modified: i64) -> Entry {
 mod tests {
     use super::*;
     use std::os::unix::ffi::OsStringExt;
+
+    #[test]
+    fn a_shown_name_is_displayed_sorted_and_found_but_the_file_name_stays() {
+        let trashed = "\\run\\media\\u\\USB\\.Trash-1000\\files\\Drv1.txt";
+        let entry = sample(trashed, EntryKind::File, 1, 0).shown_as("Drv1.txt");
+        assert_eq!(entry.file_name(), trashed);
+        assert_eq!(entry.display_name(), "Drv1.txt");
+        assert_eq!(entry.sort_key(), "drv1.txt");
+        let lower = sample("x", EntryKind::File, 1, 0).shown_as("notes");
+        assert_eq!(
+            (lower.display_name().as_ref(), lower.sort_key()),
+            ("notes", "notes")
+        );
+        let same = sample("Same", EntryKind::File, 1, 0);
+        assert_eq!(same.clone().shown_as("Same"), same);
+    }
+
+    /// Folders sort and merge thousands of entries by moving them; a bigger one measurably
+    /// slows that down.
+    #[cfg(target_pointer_width = "64")]
+    #[test]
+    fn an_entry_stays_small() {
+        assert_eq!(std::mem::size_of::<Entry>(), 72);
+    }
 
     #[test]
     fn sort_key_is_the_lowercased_display_name() {

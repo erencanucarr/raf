@@ -11,6 +11,23 @@ use crate::folder::entry::{ContentType, Entry, EntryKind};
 use crate::folder::messages::DirectoryStamp;
 
 const ENTRY_ATTRIBUTES: &str = "standard::name,standard::type,standard::is-hidden,standard::size,standard::fast-content-type,time::modified";
+/// For places whose children have names of their own to show: gvfs's trash names an item from
+/// another drive after its path there, and recent:// after its URI. Only these ask for it, so
+/// listing an ordinary folder costs no more.
+const SHOWN_ENTRY_ATTRIBUTES: &str = "standard::name,standard::display-name,standard::type,standard::is-hidden,standard::size,standard::fast-content-type,time::modified";
+const SHOWN_NAME_SCHEMES: &[&str] = &["trash", "recent"];
+
+fn attributes_for(location: &gio::File) -> &'static str {
+    if SHOWN_NAME_SCHEMES
+        .iter()
+        .any(|scheme| location.has_uri_scheme(scheme))
+    {
+        SHOWN_ENTRY_ATTRIBUTES
+    } else {
+        ENTRY_ATTRIBUTES
+    }
+}
+
 const STAMP_ATTRIBUTES: &str = "time::modified,time::modified-usec";
 const UNKNOWN_CONTENT_TYPE: &str = "application/octet-stream";
 
@@ -53,14 +70,18 @@ pub fn entry_from_info(info: &gio::FileInfo) -> Entry {
             |content_type| interned_content_type(&content_type),
         );
     let modified = info.attribute_uint64(gio::FILE_ATTRIBUTE_TIME_MODIFIED);
-    Entry::new(
+    let entry = Entry::new(
         info.name().into_os_string(),
         kind,
         info.is_hidden(),
         u64::try_from(info.size()).unwrap_or(0),
         i64::try_from(modified).unwrap_or(i64::MAX),
         content_type,
-    )
+    );
+    if !info.has_attribute(gio::FILE_ATTRIBUTE_STANDARD_DISPLAY_NAME) {
+        return entry;
+    }
+    entry.shown_as(&info.display_name())
 }
 
 pub fn read_directory(
@@ -70,7 +91,7 @@ pub fn read_directory(
     mut deliver: impl FnMut(Vec<Entry>),
 ) -> Result<(), glib::Error> {
     let enumerator = directory.enumerate_children(
-        ENTRY_ATTRIBUTES,
+        attributes_for(directory),
         gio::FileQueryInfoFlags::NONE,
         Some(cancellable),
     )?;
@@ -88,7 +109,7 @@ pub fn read_directory(
 
 pub fn query_entry(file: &gio::File) -> Result<Entry, glib::Error> {
     file.query_info(
-        ENTRY_ATTRIBUTES,
+        attributes_for(file),
         gio::FileQueryInfoFlags::NONE,
         gio::Cancellable::NONE,
     )
@@ -124,6 +145,33 @@ mod tests {
         )
         .unwrap();
         batches
+    }
+
+    #[test]
+    fn only_places_with_names_of_their_own_ask_for_display_names() {
+        assert_eq!(
+            attributes_for(&gio::File::for_uri("trash:///")),
+            SHOWN_ENTRY_ATTRIBUTES
+        );
+        assert_eq!(
+            attributes_for(&gio::File::for_path("/tmp")),
+            ENTRY_ATTRIBUTES
+        );
+
+        // What gvfs's trash gives for an item from another drive.
+        let info = gio::FileInfo::new();
+        info.set_name("\\mnt\\usb\\.Trash-1000\\files\\drv1.txt");
+        info.set_display_name("drv1.txt");
+        info.set_file_type(gio::FileType::Regular);
+        let entry = entry_from_info(&info);
+        assert_eq!(entry.display_name(), "drv1.txt");
+        assert_eq!(
+            entry.file_name(),
+            "\\mnt\\usb\\.Trash-1000\\files\\drv1.txt"
+        );
+        let plain = gio::FileInfo::new();
+        plain.set_name("Notes.txt");
+        assert_eq!(entry_from_info(&plain).display_name(), "Notes.txt");
     }
 
     #[test]
