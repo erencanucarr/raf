@@ -137,7 +137,7 @@ pub fn set(text: &str, key: &str, input: &str) -> Result<Edited, String> {
 }
 
 pub fn unset(text: &str, key: &str) -> Result<String, String> {
-    // A retired key can still be removed, which is how the move of pinned folders drops it.
+    // A retired key can still be removed, so `raf config unset` clears its warning.
     let (section, name) = match (settings::retired(key), key.rsplit_once('.')) {
         (Some(_), Some(parts)) => parts,
         _ => {

@@ -118,8 +118,7 @@ impl Service {
         timing::mark("service-startup");
         log::write_to_file();
         let home = gio::File::for_path(glib::home_dir());
-        // Before the config is read, so a moved sidebar.pinned is gone from it and from the
-        // warnings, and the sidebar starts with the bookmarks it became.
+        // Before the sidebar is built, so it starts with the bookmarks the pins became.
         crate::ui::bookmarks::migrate_pins(&home);
         let directory = config::config_directory();
         let snapshot = reload::snapshot(&directory);

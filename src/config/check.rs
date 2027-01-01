@@ -392,8 +392,8 @@ mod tests {
         assert_eq!(
             messages(text),
             [
-                "line 2: warning: sidebar.pinned is no longer read: pinned folders are GTK bookmarks now, and Raf moves them there when it starts",
-                "line 3: warning: sidebar.drag_to_pin is no longer read: dragging a folder into the sidebar always bookmarks it",
+                "line 2: warning: sidebar.pinned is no longer read: its folders were moved to the GTK bookmarks, so the line can be deleted",
+                "line 3: warning: sidebar.drag_to_pin is no longer read: dragging a folder into the sidebar always bookmarks it now, so the line can be deleted",
                 "line 4: warning: sidebar.order: \"pinned\" is \"bookmarks\" now; using that",
             ]
         );

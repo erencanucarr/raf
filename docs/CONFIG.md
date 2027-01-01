@@ -126,16 +126,16 @@ restart for it.
 | `service.idle_release` | 0 to 1440 | `30` | Minutes without an open window after which Raf lets go of the folders and small pictures it keeps in memory; the hidden window that opens the next one at once stays. `0` keeps them. See [Memory](#memory) |
 | `update.check` | boolean | `false` | Look for a new release once a day and show a notification when one is out, with an Update button for a release archive; see [Updates](#updates) |
 
-`sidebar.pinned` and `sidebar.drag_to_pin` are gone: pinned folders are now GTK bookmarks,
-and dragging folders into the sidebar is always on. On the first start after the update,
-the service appends the folders from `sidebar.pinned` to the bookmarks file in their order,
-skipping ones already bookmarked, then removes both keys from config.toml, so it happens
-once. If the bookmarks file cannot be written, the setting stays and the move is tried
-again on the next start; nothing is lost. A file that still has the keys, such as one
-Home Manager writes from `programs.raf.settings`, which Raf cannot change, only gets a
-warning, not an error: remove them from `programs.raf.settings` yourself.
-`raf config unset sidebar.pinned` and `raf config unset sidebar.drag_to_pin` remove them
-from a file Raf can change.
+`sidebar.pinned` and `sidebar.drag_to_pin` are no longer read: pinned folders are now GTK
+bookmarks, and dragging folders into the sidebar is always on. On the first start after the
+update, the service appends the folders from `sidebar.pinned` to the bookmarks file in their
+order, skipping ones already bookmarked, and notes that it did so in
+`~/.local/state/raf/pins-migrated`, so it happens once and a bookmark you remove later stays
+removed. If the bookmarks file cannot be written, nothing is noted and the move is tried
+again on the next start. Raf never edits config.toml for this, so a file written by Home
+Manager or linked from a dotfiles folder stays as it is; the old keys only give a warning
+until you delete them, from `programs.raf.settings` if Home Manager writes the file, or with
+`raf config unset sidebar.pinned` and `raf config unset sidebar.drag_to_pin`.
 
 ## Terminal
 

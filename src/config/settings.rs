@@ -66,11 +66,11 @@ const OLD_BLUR_AREAS: &[(&str, &[&str])] = &[
 pub const RETIRED: &[(&str, &str)] = &[
     (
         "sidebar.pinned",
-        "pinned folders are GTK bookmarks now, and Raf moves them there when it starts",
+        "its folders were moved to the GTK bookmarks, so the line can be deleted",
     ),
     (
         "sidebar.drag_to_pin",
-        "dragging a folder into the sidebar always bookmarks it",
+        "dragging a folder into the sidebar always bookmarks it now, so the line can be deleted",
     ),
 ];
 

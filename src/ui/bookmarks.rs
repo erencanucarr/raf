@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gtk::gio;
 use gtk::prelude::*;
@@ -150,16 +150,28 @@ pub struct Moved {
     pub skipped: usize,
 }
 
+/// Where Raf notes that the pins were moved: its state folder, beside the history.
+pub fn marker_file() -> PathBuf {
+    log::file_path().with_file_name("pins-migrated")
+}
+
 /// Moves the folders of the retired `sidebar.pinned` in `config` to the bookmarks file at
-/// `bookmarks`, in order and skipping ones already there, then removes that key and
-/// `sidebar.drag_to_pin`, so it runs once. `None` when there was nothing to move. The keys
-/// stay when the bookmarks cannot be written, so no folder is lost and the next start tries
-/// again.
+/// `bookmarks`, in order and skipping ones already there, then writes `marker` so it runs
+/// once. `None` when the marker is there or there is nothing to move.
+///
+/// config.toml is only read: it may be written by Home Manager, which Raf cannot change, or be
+/// a symbolic link into a dotfiles repository that a rewrite would turn into a plain file. The
+/// old keys stay with a warning until the user deletes them. Without the marker, a bookmark
+/// removed since would come back on every start.
 pub fn move_pins(
     config: &Path,
     bookmarks: &Path,
+    marker: &Path,
     home: &gio::File,
 ) -> Result<Option<Moved>, String> {
+    if marker.exists() {
+        return Ok(None);
+    }
     let Some(pins) = old_pins(&store::read(config)?) else {
         return Ok(None);
     };
@@ -174,19 +186,13 @@ pub fn move_pins(
         add_to(bookmarks, &folders, None)
             .map_err(|error| format!("cannot change {}: {error}", bookmarks.display()))?
     };
-    // The same path as `raf config unset`, so comments and other settings stay as they are.
-    let kept =
-        |error: String| format!("the folders are bookmarks now, but the old keys stay: {error}");
-    for key in ["sidebar.pinned", "sidebar.drag_to_pin"] {
-        store::unset(config, key).map_err(kept)?;
-    }
-    // A shape the editor leaves alone would otherwise repeat the move, and bring back a
-    // bookmark removed since, on every start.
-    if old_pins(&store::read(config)?).is_some() {
-        return Err(kept(
-            "they are written in a way Raf cannot edit".to_string(),
-        ));
-    }
+    // No marker when the bookmarks could not be written, so the next start tries again.
+    let note = format!(
+        "The folders of sidebar.pinned were moved to {}.\n",
+        bookmarks.display()
+    );
+    store::write(marker, &note)
+        .map_err(|error| format!("the folders are bookmarks now, but {error}"))?;
     Ok(Some(Moved {
         added,
         skipped: pins.skipped,
@@ -196,7 +202,7 @@ pub fn move_pins(
 /// Runs `move_pins` on the user's files once the service starts, and logs what it did.
 pub fn migrate_pins(home: &gio::File) {
     let bookmarks = bookmarks_file();
-    match move_pins(&config_file(), &bookmarks, home) {
+    match move_pins(&config_file(), &bookmarks, &marker_file(), home) {
         Ok(None) => {}
         Ok(Some(moved)) => log::info(
             "sidebar",
@@ -500,84 +506,88 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    const OLD_CONFIG: &str = "# my settings\n[view]\ndefault = \"grid\"\n\n[sidebar]\nwidth = 200\npinned = [\"~/p\", \"/srv/a b\", \"~/dup\", \"~/p\"]\ndrag_to_pin = false\n";
+    const OLD_CONFIG: &str = "# my settings\n[view]\ndefault = \"grid\"\n\n[sidebar]\nwidth = 200\npinned = [\"~/p\", \"/srv/a b\", \"~/dup\", \"~/p\", 1]\ndrag_to_pin = false\n";
 
     #[test]
-    fn pins_move_to_the_bookmarks_once() {
+    fn pins_move_to_the_bookmarks_once_and_the_config_is_left_alone() {
         let (dir, file) = scratch("move", "");
         let bookmarks = file.path().unwrap();
         let home = gio::File::for_path(dir.join("home"));
         let dup = home.child("dup").uri();
         std::fs::write(&bookmarks, format!("{dup} Dup\n")).unwrap();
+        // A config kept in a dotfiles folder and linked into place must stay a link.
+        let kept = dir.join("dotfiles.toml");
+        std::fs::write(&kept, OLD_CONFIG).unwrap();
         let config = dir.join("config.toml");
-        std::fs::write(&config, OLD_CONFIG).unwrap();
+        std::os::unix::fs::symlink(&kept, &config).unwrap();
+        let marker = dir.join("state").join("pins-migrated");
 
         assert_eq!(
-            move_pins(&config, &bookmarks, &home),
+            move_pins(&config, &bookmarks, &marker, &home),
             Ok(Some(Moved {
                 added: 2,
-                skipped: 0
+                skipped: 1
             }))
         );
         let moved = format!("{dup} Dup\n{}\nfile:///srv/a%20b\n", home.child("p").uri());
         assert_eq!(std::fs::read_to_string(&bookmarks).unwrap(), moved);
-        let left = std::fs::read_to_string(&config).unwrap();
-        assert_eq!(
-            left,
-            "# my settings\n[view]\ndefault = \"grid\"\n\n[sidebar]\nwidth = 200\n"
-        );
+        assert!(marker.exists());
+        assert!(config.symlink_metadata().unwrap().is_symlink());
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), OLD_CONFIG);
 
-        assert_eq!(move_pins(&config, &bookmarks, &home), Ok(None));
-        assert_eq!(std::fs::read_to_string(&bookmarks).unwrap(), moved);
-        assert_eq!(std::fs::read_to_string(&config).unwrap(), left);
+        // A bookmark removed since stays removed.
+        std::fs::write(&bookmarks, format!("{dup} Dup\n")).unwrap();
+        assert_eq!(move_pins(&config, &bookmarks, &marker, &home), Ok(None));
+        assert_eq!(
+            std::fs::read_to_string(&bookmarks).unwrap(),
+            format!("{dup} Dup\n")
+        );
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), OLD_CONFIG);
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn pins_stay_in_the_config_when_the_bookmarks_cannot_be_written() {
+    fn a_failed_move_leaves_no_marker_and_tries_again() {
         let (dir, _) = scratch("move-fails", "");
         // A folder where the bookmarks file should be cannot be read or replaced.
-        let bookmarks = dir.join("blocked");
-        std::fs::create_dir(&bookmarks).unwrap();
+        let blocked = dir.join("blocked");
+        std::fs::create_dir(&blocked).unwrap();
         let config = dir.join("config.toml");
         std::fs::write(&config, OLD_CONFIG).unwrap();
+        let marker = dir.join("pins-migrated");
         let home = gio::File::for_path(dir.join("home"));
-        assert!(move_pins(&config, &bookmarks, &home).is_err());
+        assert!(move_pins(&config, &blocked, &marker, &home).is_err());
+        assert!(!marker.exists());
         assert_eq!(std::fs::read_to_string(&config).unwrap(), OLD_CONFIG);
+
+        let bookmarks = dir.join("bookmarks");
+        let moved = move_pins(&config, &bookmarks, &marker, &home).unwrap();
+        assert_eq!(moved.map(|moved| moved.added), Some(3));
+        assert!(marker.exists());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
-    fn a_lone_drag_to_pin_is_removed_and_a_clean_config_is_left_alone() {
-        let (dir, file) = scratch("move-flag", "");
+    fn a_config_without_pins_moves_nothing_and_leaves_no_marker() {
+        let (dir, file) = scratch("move-none", "");
         let bookmarks = file.path().unwrap();
         let config = dir.join("config.toml");
+        let marker = dir.join("pins-migrated");
         let home = gio::File::for_path("/home/u");
-        std::fs::write(&config, "[sidebar]\ndrag_to_pin = true\n").unwrap();
-        assert_eq!(
-            move_pins(&config, &bookmarks, &home),
-            Ok(Some(Moved {
-                added: 0,
-                skipped: 0
-            }))
-        );
-        assert_eq!(std::fs::read_to_string(&config).unwrap(), "");
-        assert_eq!(std::fs::read_to_string(&bookmarks).unwrap(), "");
-        std::fs::write(&config, "sidebar = { pinned = [\"/a\", 1], width = 200 }\n").unwrap();
-        assert_eq!(
-            move_pins(&config, &bookmarks, &home),
-            Ok(Some(Moved {
-                added: 1,
-                skipped: 1
-            }))
-        );
-        assert_eq!(std::fs::read_to_string(&bookmarks).unwrap(), "file:///a\n");
         std::fs::write(&config, "[sidebar]\nwidth = 200\n").unwrap();
-        assert_eq!(move_pins(&config, &bookmarks, &home), Ok(None));
-        assert_eq!(
-            move_pins(&dir.join("absent.toml"), &bookmarks, &home),
-            Ok(None)
-        );
+        assert_eq!(move_pins(&config, &bookmarks, &marker, &home), Ok(None));
+        let absent = dir.join("absent.toml");
+        assert_eq!(move_pins(&absent, &bookmarks, &marker, &home), Ok(None));
+        assert!(!marker.exists());
+
+        std::fs::write(
+            &config,
+            "sidebar = { drag_to_pin = true, pinned = [\"/a\"] }\n",
+        )
+        .unwrap();
+        let moved = move_pins(&config, &bookmarks, &marker, &home).unwrap();
+        assert_eq!(moved.map(|moved| moved.added), Some(1));
+        assert_eq!(std::fs::read_to_string(&bookmarks).unwrap(), "file:///a\n");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
