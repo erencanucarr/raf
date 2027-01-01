@@ -1130,11 +1130,11 @@ msgstr "Bir klasör kendi içine giremez"
 
 msgid "Copied {count} item"
 msgid_plural "Copied {count} items"
-msgstr[0] "{count} öge kopyalandı"
+msgstr[0] "{count} öğe kopyalandı"
 
 msgid "Cut {count} item"
 msgid_plural "Cut {count} items"
-msgstr[0] "{count} öge kesildi"
+msgstr[0] "{count} öğe kesildi"
 
 msgid "Copy"
 msgstr "Kopyala"
@@ -1171,15 +1171,15 @@ msgstr "Bu ad kullanılamaz."
 
 msgid "{count} item will be deleted."
 msgid_plural "{count} items will be deleted."
-msgstr[0] "{count} öge silinecek."
+msgstr[0] "{count} öğe silinecek."
 
 msgid "{count} item in your home folder"
 msgid_plural "{count} items in your home folder"
-msgstr[0] "Ev klasörünüzde {count} öge"
+msgstr[0] "Ev klasörünüzde {count} öğe"
 
 msgid "{count} item on {drive}"
 msgid_plural "{count} items on {drive}"
-msgstr[0] "{drive} üzerinde {count} öge"
+msgstr[0] "{drive} üzerinde {count} öğe"
 
 msgid "{name} will be deleted."
 msgstr "{name} silinecek."
