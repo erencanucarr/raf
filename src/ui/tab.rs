@@ -48,7 +48,6 @@ const MESSAGE_PAGE: &str = "message";
 const CONNECTING_PAGE: &str = "connecting";
 const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
 const ZOOM_SAVE_DELAY: Duration = Duration::from_millis(1000);
-const FIND_CLOSES_AFTER: Duration = Duration::from_secs(5);
 const LIST_ICON_SIZE: &str = "view.list_icon_size";
 const GRID_ICON_SIZE: &str = "view.grid_icon_size";
 
@@ -111,7 +110,6 @@ pub struct Tab {
     awaits_first_rows: Cell<bool>,
     find_box: gtk::Box,
     find_entry: gtk::Entry,
-    find_timeout: RefCell<Option<glib::SourceId>>,
     filter: RefCell<String>,
     picker: OnceCell<Rc<Picker>>,
     asked_for: RefCell<Vec<OsString>>,
@@ -220,7 +218,6 @@ impl Tab {
         let find_entry = gtk::Entry::new();
         find_entry.set_width_chars(16);
         find_entry.set_max_width_chars(16);
-        find_entry.update_property(&[gtk::accessible::Property::Label(tr("Search"))]);
         let find_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         find_box.add_css_class("raf-find");
         find_box.set_halign(gtk::Align::End);
@@ -264,7 +261,6 @@ impl Tab {
             awaits_first_rows: Cell::new(false),
             find_box,
             find_entry,
-            find_timeout: RefCell::default(),
             filter: RefCell::default(),
             picker: OnceCell::new(),
             asked_for: RefCell::default(),
@@ -2001,6 +1997,7 @@ impl Tab {
         self.search_entry
             .set_placeholder_text(Some(tr("Search here and in every folder below")));
         self.empty_trash.set_label(tr("Empty the trash…"));
+        self.label_find();
         views::retranslate(&self.column_view);
     }
 
@@ -2072,23 +2069,12 @@ impl Tab {
                 } else {
                     tab.find(&entry.text());
                 }
-                tab.keep_find_open();
+                // An empty box would eat the next Backspace, which should go up a folder.
+                if entry.text().is_empty() {
+                    tab.close_find();
+                }
             }
         ));
-        for property in ["cursor-position", "selection-bound"] {
-            self.find_entry.connect_notify_local(
-                Some(property),
-                glib::clone!(
-                    #[weak(rename_to = tab)]
-                    self,
-                    move |_, _| {
-                        if tab.find_box.is_visible() {
-                            tab.keep_find_open();
-                        }
-                    }
-                ),
-            );
-        }
         self.find_entry.connect_activate(glib::clone!(
             #[weak(rename_to = tab)]
             self,
@@ -2144,7 +2130,7 @@ impl Tab {
     fn open_find(self: &Rc<Self>, character: char) {
         self.wants_focus.set(false);
         self.find_entry.set_text(&character.to_string());
-        self.find_box.set_visible(true);
+        self.show_find_box();
         self.find_entry.grab_focus_without_selecting();
         self.find_entry.set_position(-1);
         self.step_find(typeahead::Step::Next);
@@ -2152,10 +2138,31 @@ impl Tab {
 
     fn open_filter(self: &Rc<Self>, text: &str) {
         self.wants_focus.set(false);
-        self.find_box.set_visible(true);
+        self.show_find_box();
         self.find_entry.grab_focus_without_selecting();
         self.find_entry.set_text(text);
         self.find_entry.set_position(-1);
+    }
+
+    fn show_find_box(&self) {
+        self.label_find();
+        self.find_box.set_visible(true);
+        // The box floats over the files; shrinking them by its height keeps the last row and
+        // the selected match from hiding under it.
+        let (_, height, _, _) = self.find_box.measure(gtk::Orientation::Vertical, -1);
+        self.stack.set_margin_bottom(height);
+    }
+
+    /// Names the box after what typing does, for screen readers and as its placeholder.
+    fn label_find(&self) {
+        let label = if self.filters_typing() {
+            tr("Filter")
+        } else {
+            tr("Find by name")
+        };
+        self.find_entry.set_placeholder_text(Some(label));
+        self.find_entry
+            .update_property(&[gtk::accessible::Property::Label(label)]);
     }
 
     /// Closes the box unless it holds a filter, which stays in force until Esc.
@@ -2166,14 +2173,12 @@ impl Tab {
     }
 
     fn close_find(&self) {
-        if let Some(timeout) = self.find_timeout.take() {
-            timeout.remove();
-        }
         if !self.find_box.is_visible() {
             return;
         }
         let had_focus = self.find_focus().is_some();
         self.find_box.set_visible(false);
+        self.stack.set_margin_bottom(0);
         self.find_entry.set_text("");
         if had_focus {
             self.request_focus();
@@ -2194,30 +2199,6 @@ impl Tab {
     fn find_focus(&self) -> Option<gtk::Widget> {
         let focus = self.find_entry.root()?.focus()?;
         focus.is_ancestor(&self.find_entry).then_some(focus)
-    }
-
-    fn keep_find_open(self: &Rc<Self>) {
-        let timeout = glib::timeout_add_local_once(
-            FIND_CLOSES_AFTER,
-            glib::clone!(
-                #[weak(rename_to = tab)]
-                self,
-                move || {
-                    tab.find_timeout.take();
-                    let in_menu = tab
-                        .find_focus()
-                        .is_some_and(|focus| !focus.is::<gtk::Text>());
-                    if in_menu {
-                        tab.keep_find_open();
-                    } else {
-                        tab.dismiss_find();
-                    }
-                }
-            ),
-        );
-        if let Some(earlier) = self.find_timeout.replace(Some(timeout)) {
-            earlier.remove();
-        }
     }
 
     fn find(&self, typed: &str) {
@@ -2243,7 +2224,6 @@ impl Tab {
                 step,
             )
         });
-        self.keep_find_open();
     }
 
     fn chosen_index(&self) -> Option<usize> {
@@ -3015,6 +2995,72 @@ mod tests {
                 assert_eq!(shown(), ["other"]);
                 tab.clear_filter();
                 assert_eq!(shown(), ["inner", "other", "report"]);
+            },
+        );
+    }
+
+    #[test]
+    fn the_find_box_stays_open_until_the_focus_leaves_it() {
+        on_screen(
+            module_path!(),
+            "the_find_box_stays_open_until_the_focus_leaves_it",
+            |files| {
+                for name in ["apple", "avocado"] {
+                    std::fs::write(files.join(name), "").unwrap();
+                }
+            },
+            |context, window, _| {
+                let tab = window.current_tab().unwrap();
+                tab.open_find('a');
+                assert!(tab.find_focus().is_some());
+                // Longer than the five seconds after which the box used to close by itself.
+                let waited = Rc::new(Cell::new(false));
+                let done = Rc::clone(&waited);
+                glib::timeout_add_local_once(Duration::from_secs(6), move || done.set(true));
+                wait(context, || waited.get());
+                assert!(tab.find_box.is_visible());
+                assert!(tab.find_focus().is_some());
+                tab.request_focus();
+                wait(context, || !tab.find_box.is_visible());
+            },
+        );
+    }
+
+    #[test]
+    fn backspace_after_emptying_the_find_box_goes_up_a_folder() {
+        on_screen(
+            module_path!(),
+            "backspace_after_emptying_the_find_box_goes_up_a_folder",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+                for name in ["one", "other"] {
+                    std::fs::write(files.join("inner").join(name), "").unwrap();
+                }
+            },
+            |context, window, files| {
+                let tab = window.current_tab().unwrap();
+                let top = gio::File::for_path(files);
+                let inner = top.child("inner");
+                for typing in [Typing::Select, Typing::Filter] {
+                    let mut config = (*tab.runtime.config()).clone();
+                    config.view.typing = typing;
+                    tab.runtime.replace_config(config);
+                    tab.navigate(&inner);
+                    wait(context, || {
+                        tab.location().equal(&inner) && !tab.is_loading()
+                    });
+                    tab.request_focus();
+                    tab.handle_key(gdk::Key::o, gdk::ModifierType::empty());
+                    assert!(tab.find_box.is_visible());
+                    assert!(tab.find_focus().is_some());
+                    // What Backspace in the box does to its only letter.
+                    tab.find_entry.set_text("");
+                    assert!(!tab.find_box.is_visible(), "{typing:?}");
+                    assert!(tab.find_focus().is_none(), "{typing:?}");
+                    assert!(tab.filter.borrow().is_empty());
+                    tab.handle_key(gdk::Key::BackSpace, gdk::ModifierType::empty());
+                    wait(context, || tab.location().equal(&top) && !tab.is_loading());
+                }
             },
         );
     }

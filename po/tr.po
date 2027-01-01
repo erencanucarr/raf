@@ -640,9 +640,13 @@ msgstr "Yazınca"
 msgid "What typing in a folder does: \"select\" jumps to the first name that starts with it; \"filter\" shows only the names that contain it."
 msgstr "Klasörde yazınca ne olacağı: \"select\" yazılanla başlayan ilk ada atlar; \"filter\" yalnızca yazılanı içeren adları gösterir."
 
-#: src/config/settings.rs
+#: src/ui/tab.rs src/config/settings.rs
 msgid "Filter"
 msgstr "Filtrele"
+
+#: src/ui/tab.rs
+msgid "Find by name"
+msgstr "Ada göre bul"
 
 #: src/ui/tab.rs
 #, python-brace-format
