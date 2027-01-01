@@ -351,6 +351,7 @@ searchbar.raf-search entry {
   border-color: color-mix(in srgb, var(--raf-edge) 80%, transparent);
 }
 
+.raf-find entry:focus-within,
 searchbar.raf-search entry:focus-within {
   border-color: var(--raf-accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--raf-accent) 22%, transparent);

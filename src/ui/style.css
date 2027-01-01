@@ -1476,6 +1476,16 @@ searchbar.raf-search > revealer > box {
   padding: 6px 10px;
 }
 
+/* In the corner of the files, against the status bar. */
+.raf-find {
+  background-color: var(--raf-panel);
+  border-top: 1px solid var(--raf-rule);
+  border-left: 1px solid var(--raf-rule);
+  border-top-left-radius: var(--raf-radius);
+  padding: 4px;
+}
+
+.raf-find entry,
 searchbar.raf-search entry {
   background-color: var(--raf-raised);
   color: var(--raf-text);
@@ -1488,6 +1498,7 @@ searchbar.raf-search entry {
   padding: 0 8px;
 }
 
+.raf-find entry:focus-within,
 searchbar.raf-search entry:focus-within {
   border-color: var(--raf-accent);
 }
@@ -1496,6 +1507,7 @@ searchbar.raf-search entry image {
   color: var(--raf-dim);
 }
 
+.raf-find entry selection,
 searchbar.raf-search entry selection {
   background-color: var(--raf-select-raised);
   color: var(--raf-bright);

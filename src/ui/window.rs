@@ -915,9 +915,6 @@ impl Window {
             focus.activate();
             return;
         }
-        if tab.continue_typeahead(' ') {
-            return;
-        }
         let keys = self
             .runtime
             .config()
