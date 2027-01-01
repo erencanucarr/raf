@@ -306,7 +306,8 @@ raf quit            # stop the service</pre></div></div>
     <h3 id="first-moves">Getting around</h3>
     <div class="card"><table>
       <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick <a href="#open-with">Open with</a></td></tr>
-      <tr><td>middle click a folder</td><td>open it in a new tab</td></tr>
+      <tr><td>middle click a folder</td><td>open it in a new tab, or in a new window with <a href="#cfg-mouse-middle_click_folder"><code>mouse.middle_click_folder</code></a></td></tr>
+      <tr><td>back and forward buttons of the mouse</td><td>go back and forward; <a href="#cfg-mouse"><code>[mouse]</code></a> gives them another action</td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>close the search or show every name again, then select nothing. A click on empty space in the list or the grid selects nothing too, unless you hold <kbd>Ctrl</kbd> or <kbd>Shift</kbd>; dragging from empty space still selects the items the box covers.</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. What you type goes into a box in the bottom right corner, where you can select, copy, paste and edit it; <kbd>↑</kbd> and <kbd>↓</kbd> step through the matches, <kbd>Enter</kbd> opens the selected one, and <kbd>Esc</kbd>, a click elsewhere or five seconds without typing closes it. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
@@ -377,7 +378,7 @@ raf quit</pre></div></div>
       <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd> / <kbd>Ctrl</kbd> <kbd>W</kbd></td><td>new tab, close tab</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>Tab</kbd> / <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Tab</kbd></td><td>next and previous tab</td></tr>
       <tr><td><kbd>Alt</kbd> <kbd>1</kbd> … <kbd>9</kbd></td><td>go to a tab by its number</td></tr>
-      <tr><td>middle click a tab</td><td>close it</td></tr>
+      <tr><td>middle click a tab</td><td>close it, or open its folder in another tab with <a href="#cfg-mouse-middle_click_tab"><code>mouse.middle_click_tab</code></a></td></tr>
     </table></div>
     <h3 id="tabs-split">Split view</h3>
     <p><kbd>F3</kbd> splits the tab into two panes side by side, both at the same folder. The pane you last clicked has an accent outline, and the location, the toolbar, the status bar and the keys act on it. <kbd>F3</kbd> again closes the other pane. Drag files from one pane to the other to copy or move them.</p>
@@ -406,7 +407,7 @@ raf quit</pre></div></div>
     <h3 id="sidebar-use">Using it</h3>
     <div class="card"><table>
       <tr><td>click</td><td>open in the current tab</td></tr>
-      <tr><td>middle click</td><td>open in a new tab</td></tr>
+      <tr><td>middle click</td><td>open in a new tab, or in a new window with <a href="#cfg-mouse-middle_click_folder"><code>mouse.middle_click_folder</code></a></td></tr>
       <tr><td>right click</td><td>open it, hide or remove it, or mount and unmount a drive</td></tr>
       <tr><td>drop files on it</td><td>copy or move them there; see <a href="#drag">Drag and drop</a></td></tr>
       <tr><td>drag its edge</td><td>change its width for this window; <a href="#cfg-sidebar-width"><code>sidebar.width</code></a> sets it for new windows</td></tr>
@@ -731,7 +732,7 @@ accent = "#88c0c8"</pre></div>
     <p class="cfg-also">Colours, fonts and sizes have their own page, <a href="#theme">Theme</a>. With Nix, set the same keys through <a href="#nix">Home Manager</a>.</p>
 
     <nav class="cfg-toc" aria-label="Settings groups"><div class="seg boot" role="group" aria-label="Settings groups"><span class="seg-pill" aria-hidden="true"></span>
-      <button type="button" data-group="cfg-general">General</button><button type="button" data-group="cfg-view">View</button><button type="button" data-group="cfg-sort">Sort</button><button type="button" data-group="cfg-cache">Cache</button><button type="button" data-group="cfg-window">Window</button><button type="button" data-group="cfg-motion">Motion</button><button type="button" data-group="cfg-history">History</button><button type="button" data-group="cfg-terminal">Terminal</button><button type="button" data-group="cfg-network">Network</button><button type="button" data-group="cfg-compress">Compress</button><button type="button" data-group="cfg-service">Service</button><button type="button" data-group="cfg-update">Update</button><button type="button" data-group="cfg-sidebar">Sidebar</button><button type="button" data-group="cfg-keys">Keys</button>
+      <button type="button" data-group="cfg-general">General</button><button type="button" data-group="cfg-view">View</button><button type="button" data-group="cfg-mouse">Mouse</button><button type="button" data-group="cfg-sort">Sort</button><button type="button" data-group="cfg-cache">Cache</button><button type="button" data-group="cfg-window">Window</button><button type="button" data-group="cfg-motion">Motion</button><button type="button" data-group="cfg-history">History</button><button type="button" data-group="cfg-terminal">Terminal</button><button type="button" data-group="cfg-network">Network</button><button type="button" data-group="cfg-compress">Compress</button><button type="button" data-group="cfg-service">Service</button><button type="button" data-group="cfg-update">Update</button><button type="button" data-group="cfg-sidebar">Sidebar</button><button type="button" data-group="cfg-keys">Keys</button>
     </div></nav>
 
     <div class="cfg-group" id="cfg-general">
@@ -751,6 +752,13 @@ accent = "#88c0c8"</pre></div>
       <div class="setting" id="cfg-view-wheel_zoom"><div class="k"><code>view.wheel_zoom</code><span class="def">default <code>true</code></span><span class="vals">boolean</span></div><div class="d"><p>Change the icon size by holding <kbd>Ctrl</kbd> and turning the mouse wheel over a folder; the new size is saved to <code>view.list_icon_size</code> or <code>view.grid_icon_size</code> once the wheel stops. When off, <kbd>Ctrl</kbd> and the wheel do nothing special. Also in Preferences under View.</p></div></div>
       <div class="setting" id="cfg-view-list_icon_size"><div class="k"><code>view.list_icon_size</code><span class="def">default <code>20</code>, compact <code>16</code></span><span class="vals">12 to 64</span></div><div class="d"><p>Icon size in the list view, in pixels. Its default follows <a href="#cfg-view-density"><code>view.density</code></a>.</p></div></div>
       <div class="setting" id="cfg-view-grid_icon_size"><div class="k"><code>view.grid_icon_size</code><span class="def">default <code>64</code>, compact <code>48</code></span><span class="vals">24 to 256</span></div><div class="d"><p>Icon size in the grid view, in pixels. Its default follows <a href="#cfg-view-density"><code>view.density</code></a>.</p></div></div>
+    </div>
+    <div class="cfg-group" id="cfg-mouse">
+      <div class="cfg-head"><h3>Mouse</h3><span><code>[mouse]</code></span></div>
+      <div class="setting" id="cfg-mouse-button_4"><div class="k"><code>mouse.button_4</code><span class="def">default <code>"back"</code></span><span class="vals"><code>"nothing"</code> or an action from <a href="#cfg-keys"><code>[keys]</code></a></span></div><div class="d"><p>What the back button at the side of a mouse does, such as <code>"up"</code> or <code>"close_tab"</code>.</p></div></div>
+      <div class="setting" id="cfg-mouse-button_5"><div class="k"><code>mouse.button_5</code><span class="def">default <code>"forward"</code></span><span class="vals"><code>"nothing"</code> or an action from <a href="#cfg-keys"><code>[keys]</code></a></span></div><div class="d"><p>What the forward button at the side of a mouse does.</p></div></div>
+      <div class="setting" id="cfg-mouse-middle_click_folder"><div class="k"><code>mouse.middle_click_folder</code><span class="def">default <code>"new_tab"</code></span><span class="vals"><code>"new_tab"</code> <code>"new_window"</code></span></div><div class="d"><p>Where a middle click on a folder or a place in the sidebar opens it. File dialogs always use a new tab.</p></div></div>
+      <div class="setting" id="cfg-mouse-middle_click_tab"><div class="k"><code>mouse.middle_click_tab</code><span class="def">default <code>"close"</code></span><span class="vals"><code>"close"</code> <code>"duplicate"</code></span></div><div class="d"><p>What a middle click on a tab does: <code>close</code> closes it, <code>duplicate</code> opens its folder in another new tab.</p></div></div>
     </div>
     <div class="cfg-group" id="cfg-sort">
       <div class="cfg-head"><h3>Sort</h3><span><code>[sort]</code></span></div>
@@ -1003,7 +1011,8 @@ raf config set language de</pre></div></div>
         <div class="card">
           <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
           <div class="body"><ul>
-            <li>A middle click on a folder opens it in a new tab, and a middle click on a tab closes it.</li>
+            <li>A middle click on a folder opens it in a new tab, and a middle click on a tab closes it. Preferences can make them open a new window and duplicate the tab instead.</li>
+            <li>The back and forward buttons of a mouse go back and forward, and can be given any other action in Preferences under Shortcuts.</li>
             <li>The sidebar can be arranged in place: drag places and bookmarks into any order, and right-click them to hide or remove them. Drives have <b>Mount</b>, <b>Unmount</b>, <b>Eject</b> and <b>Safely remove</b>, and network locations <b>Disconnect</b>. See <a href="#sidebar">The sidebar</a>.</li>
             <li><b>Empty the trash…</b>, above the files in the trash and in the right-click menu of the trash in the sidebar, deletes everything in it, after asking. Deleting a folder that is in the trash works now; it failed when the folder had anything inside.</li>
             <li>Gives memory back: when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes after the last window closed, Raf drops the folders and pictures it keeps in memory and returns the memory to the system. The next window still opens at once. Also in Preferences under Advanced.</li>

@@ -15,7 +15,15 @@ use crate::ui::menus;
 use crate::ui::reorder::{self, Moved};
 use crate::ui::smooth;
 
-pub type OpenPlace = Rc<dyn Fn(Target, bool)>;
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OpenIn {
+    CurrentTab,
+    NewTab,
+    /// Where mouse.middle_click_folder says.
+    MiddleClick,
+}
+
+pub type OpenPlace = Rc<dyn Fn(Target, OpenIn)>;
 pub type ConnectServer = Rc<dyn Fn(String)>;
 pub type DropOnPlace = Rc<dyn Fn(&Target, Option<Edge>) -> gtk::DropTarget>;
 pub type Pin = Rc<dyn Fn(Vec<gio::File>, Option<(gio::File, bool)>)>;
@@ -273,11 +281,14 @@ fn row_menu(
         };
         gesture.set_state(gtk::EventSequenceState::Claimed);
         let (popover, column) = menu_at(&list, x, y);
-        for (title, new_tab) in [(tr("Open"), false), (tr("Open in new tab"), true)] {
+        for (title, open_in) in [
+            (tr("Open"), OpenIn::CurrentTab),
+            (tr("Open in new tab"), OpenIn::NewTab),
+        ] {
             let open = Rc::clone(&open);
             let target = place.target.clone();
             column.append(&menus::item(&popover, title, move || {
-                open(target.clone(), new_tab);
+                open(target.clone(), open_in);
             }));
         }
         let commands = commands(section, &place);
@@ -392,7 +403,7 @@ impl Sidebar {
             let items = store.clone();
             list.connect_row_activated(move |_, row| {
                 if let Some(target) = target_at(&items, row.index()) {
-                    on_open(target, false);
+                    on_open(target, OpenIn::CurrentTab);
                 }
             });
             let middle = gtk::GestureClick::new();
@@ -406,7 +417,7 @@ impl Sidebar {
                 if let Some(row) = list.row_at_y(y as i32)
                     && let Some(target) = target_at(&items, row.index())
                 {
-                    on_open(target, true);
+                    on_open(target, OpenIn::MiddleClick);
                 }
             });
             list.add_controller(middle);

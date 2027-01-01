@@ -217,6 +217,27 @@ pub struct NetworkConfig {
     pub own_dialogs: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderMiddleClick {
+    NewTab,
+    NewWindow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TabMiddleClick {
+    Close,
+    Duplicate,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MouseConfig {
+    /// The detailed action of mouse button 4, or none when it does nothing.
+    pub button_4: Option<&'static str>,
+    pub button_5: Option<&'static str>,
+    pub middle_click_folder: FolderMiddleClick,
+    pub middle_click_tab: TabMiddleClick,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyBinding {
     pub action: &'static str,
@@ -228,6 +249,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub language: String,
     pub view: ViewConfig,
+    pub mouse: MouseConfig,
     pub sort: SortConfig,
     pub cache: CacheConfig,
     pub window: WindowConfig,
@@ -288,6 +310,14 @@ impl Reader<'_> {
         }
     }
 
+    fn action(&self, key: &str) -> Option<&'static str> {
+        let name = self.text(key);
+        keys::ACTIONS
+            .iter()
+            .find(|action| action.name == name)
+            .map(|action| action.action)
+    }
+
     fn own_colours(&self, variant: &str) -> Vec<(&'static str, String)> {
         theme::TOKENS
             .iter()
@@ -341,6 +371,18 @@ impl Config {
                 wheel_zoom: read.flag("view.wheel_zoom"),
                 list_icon_size: read.pixels("view.list_icon_size"),
                 grid_icon_size: read.pixels("view.grid_icon_size"),
+            },
+            mouse: MouseConfig {
+                button_4: read.action("mouse.button_4"),
+                button_5: read.action("mouse.button_5"),
+                middle_click_folder: match read.text("mouse.middle_click_folder") {
+                    "new_window" => FolderMiddleClick::NewWindow,
+                    _ => FolderMiddleClick::NewTab,
+                },
+                middle_click_tab: match read.text("mouse.middle_click_tab") {
+                    "duplicate" => TabMiddleClick::Duplicate,
+                    _ => TabMiddleClick::Close,
+                },
             },
             sort: SortConfig {
                 by: SortKey::from_name(read.text("sort.by")),
@@ -756,6 +798,43 @@ mod tests {
         assert!(check::has_errors(&diagnostics));
         assert_eq!(config.view.default, ViewMode::List);
         assert!(config.view.show_hidden);
+    }
+
+    #[test]
+    fn the_mouse_buttons_go_back_and_forward_unless_told_otherwise() {
+        let (config, _) = Config::read("");
+        assert_eq!(config.mouse.button_4, Some("win.go-back"));
+        assert_eq!(config.mouse.button_5, Some("win.go-forward"));
+        assert_eq!(config.mouse.middle_click_folder, FolderMiddleClick::NewTab);
+        assert_eq!(config.mouse.middle_click_tab, TabMiddleClick::Close);
+
+        let (config, diagnostics) = Config::read(concat!(
+            "[mouse]\nbutton_4 = \"nothing\"\nbutton_5 = \"tab_2\"\n",
+            "middle_click_folder = \"new_window\"\nmiddle_click_tab = \"duplicate\"\n",
+        ));
+        assert!(diagnostics.is_empty());
+        assert_eq!(config.mouse.button_4, None);
+        assert_eq!(config.mouse.button_5, Some("win.select-tab(1)"));
+        assert_eq!(
+            config.mouse.middle_click_folder,
+            FolderMiddleClick::NewWindow
+        );
+        assert_eq!(config.mouse.middle_click_tab, TabMiddleClick::Duplicate);
+
+        let (config, diagnostics) = Config::read("[mouse]\nbutton_4 = \"fly\"\n");
+        assert!(check::has_errors(&diagnostics));
+        assert_eq!(config.mouse.button_4, Some("win.go-back"));
+    }
+
+    #[test]
+    fn every_action_of_a_mouse_button_can_be_run() {
+        for action in keys::ACTIONS {
+            assert!(
+                gtk::gio::Action::parse_detailed_name(action.action).is_ok(),
+                "{}",
+                action.action
+            );
+        }
     }
 
     fn documented_names() -> Vec<String> {

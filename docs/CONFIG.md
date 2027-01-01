@@ -82,6 +82,10 @@ restart for it.
 | `view.wheel_zoom` | boolean | `true` | <kbd>Ctrl</kbd> and the mouse wheel over a folder change the icon size, saved to `view.list_icon_size` or `view.grid_icon_size` once the wheel stops; off, they do nothing special |
 | `view.list_icon_size` | 12 to 64 | `20`, compact `16` | Pixels; the default follows `view.density` |
 | `view.grid_icon_size` | 24 to 256 | `64`, compact `48` | Pixels; the default follows `view.density` |
+| `mouse.button_4` | `"nothing"` or an action from [Keys](#keys) | `"back"` | What the back button at the side of a mouse does |
+| `mouse.button_5` | `"nothing"` or an action from [Keys](#keys) | `"forward"` | What the forward button at the side of a mouse does |
+| `mouse.middle_click_folder` | `"new_tab"`, `"new_window"` | `"new_tab"` | Where a middle click on a folder or a place in the sidebar opens it. File dialogs always use a new tab |
+| `mouse.middle_click_tab` | `"close"`, `"duplicate"` | `"close"` | What a middle click on a tab does; `duplicate` opens its folder in another new tab |
 | `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | Column that entries are sorted by. With `view.remember_folders` on, the default for every folder without a remembered sorting |
 | `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | Sort direction. With `view.remember_folders` on, the default for every folder without a remembered sorting |
 | `sort.keep_scroll` | boolean | `true` | Keep the scroll position when a click on a column header sorts the list; off, the list is sorted without holding its place |

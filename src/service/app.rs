@@ -198,6 +198,18 @@ impl Service {
                 move |_: &gtk::Application, _, _| service.show(Vec::new(), None)
             ))
             .build();
+        let open_in_window = gio::ActionEntry::builder("open-in-window")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(glib::clone!(
+                #[weak(rename_to = service)]
+                self,
+                move |_: &gtk::Application, _, parameter| {
+                    if let Some(uri) = parameter.and_then(|value| value.get::<String>()) {
+                        service.show(vec![(gio::File::for_uri(&uri), Vec::new())], None);
+                    }
+                }
+            ))
+            .build();
         let quit = gio::ActionEntry::builder("quit")
             .activate(|application: &gtk::Application, _, _| application.quit())
             .build();
@@ -266,6 +278,7 @@ impl Service {
             .build();
         self.application.add_action_entries([
             new_window,
+            open_in_window,
             quit,
             open_preferences,
             restart,

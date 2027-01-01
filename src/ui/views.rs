@@ -184,7 +184,7 @@ fn attach_dnd(
         if let Some(folder) = folder {
             gesture.set_state(gtk::EventSequenceState::Claimed);
             let uri = folder.uri().to_string();
-            let _ = widget.activate_action("win.open-in-tab", Some(&uri.to_variant()));
+            let _ = widget.activate_action("win.middle-click-folder", Some(&uri.to_variant()));
         }
     });
     widget.add_controller(middle);

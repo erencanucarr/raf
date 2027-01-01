@@ -62,6 +62,19 @@ const OLD_BLUR_AREAS: &[(&str, &[&str])] = &[
     ("both", &["files", "sidebar"]),
     ("sidebar", &["sidebar"]),
 ];
+pub const FOLDER_MIDDLE_CLICKS: &[&str] = &["new_tab", "new_window"];
+pub const TAB_MIDDLE_CLICKS: &[&str] = &["close", "duplicate"];
+pub const NOTHING: &str = "nothing";
+/// What an extra mouse button can do: nothing, or any action that can have a shortcut.
+pub const BUTTON_ACTIONS: &[&str] = &{
+    let mut names = [NOTHING; keys::ACTIONS.len() + 1];
+    let mut index = 0;
+    while index < keys::ACTIONS.len() {
+        names[index + 1] = keys::ACTIONS[index].name;
+        index += 1;
+    }
+    names
+};
 pub const MODERN: &str = "modern";
 pub const COMPACT: &str = "compact";
 
@@ -155,6 +168,30 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         int(24, 256),
         Preset::Int(64),
         "Icon size in the grid view, in pixels. Its default depends on the density.",
+    ),
+    (
+        "mouse.button_4",
+        Kind::Choice(BUTTON_ACTIONS),
+        Preset::Text("back"),
+        "What mouse button 4, the back button at the side, does: \"nothing\" or an action from [keys].",
+    ),
+    (
+        "mouse.button_5",
+        Kind::Choice(BUTTON_ACTIONS),
+        Preset::Text("forward"),
+        "What mouse button 5, the forward button at the side, does: \"nothing\" or an action from [keys].",
+    ),
+    (
+        "mouse.middle_click_folder",
+        Kind::Choice(FOLDER_MIDDLE_CLICKS),
+        Preset::Text("new_tab"),
+        "Where a middle click on a folder or a place in the sidebar opens it: \"new_tab\" or \"new_window\".",
+    ),
+    (
+        "mouse.middle_click_tab",
+        Kind::Choice(TAB_MIDDLE_CLICKS),
+        Preset::Text("close"),
+        "What a middle click on a tab does: \"close\" closes it; \"duplicate\" opens its folder in another new tab.",
     ),
     (
         "sort.by",

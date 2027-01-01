@@ -856,6 +856,10 @@ msgid "Separate several shortcuts with commas, like F5, <Control>r. Clear one to
 msgstr ""
 
 #: src/ui/preferences.rs
+msgid "Mouse"
+msgstr ""
+
+#: src/ui/preferences.rs
 msgid "Windows and tabs"
 msgstr ""
 
@@ -1009,6 +1013,22 @@ msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
 msgid "Pin by dragging"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Mouse button 4"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Mouse button 5"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Middle click on a folder"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Middle click on a tab"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
@@ -1344,7 +1364,7 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: src/ui/properties.rs
+#: src/ui/properties.rs src/config/settings.rs
 msgid "Close"
 msgstr ""
 
@@ -1868,6 +1888,74 @@ msgid "Icon size in the grid view, in pixels. Its default depends on the density
 msgstr ""
 
 #: src/config/settings.rs
+msgid "What mouse button 4, the back button at the side, does: \"nothing\" or an action from [keys]."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Nothing"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "New window"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Close window"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Next tab"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Previous tab"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Up"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Edit location"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Toggle hidden"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Toggle sidebar"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Split view"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Open terminal"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Preview"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "What mouse button 5, the forward button at the side, does: \"nothing\" or an action from [keys]."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Where a middle click on a folder or a place in the sidebar opens it: \"new_tab\" or \"new_window\"."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "What a middle click on a tab does: \"close\" closes it; \"duplicate\" opens its folder in another new tab."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Duplicate"
+msgstr ""
+
+#: src/config/settings.rs
 msgid "Column that entries are sorted by. With view.remember_folders on, the default for every folder without a remembered sorting."
 msgstr ""
 
@@ -2049,50 +2137,6 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Look for a new release once a day and show a notification when one is out; for a release archive, its Update button installs it. Raf only asks GitHub where its latest release is. raf update installs it either way."
-msgstr ""
-
-#: src/config/settings.rs
-msgid "New window"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Close window"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Next tab"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Previous tab"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Up"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Edit location"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Toggle hidden"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Toggle sidebar"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Split view"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Open terminal"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Preview"
 msgstr ""
 
 #: src/config/settings.rs
