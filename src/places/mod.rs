@@ -13,7 +13,7 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::SidebarConfig;
+use crate::config::{PLACE_ENTRIES, SidebarConfig};
 use crate::locale::tr;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,11 +29,29 @@ pub enum Target {
     Volume(gio::Volume),
 }
 
+/// What a row of the Places section is called in `sidebar.order`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Entry(&'static str),
+    Bookmark(String),
+}
+
+impl Slot {
+    pub fn name(&self) -> &str {
+        match self {
+            Slot::Entry(name) => name,
+            Slot::Bookmark(folder) => folder,
+        }
+    }
+}
+
 pub struct Place {
     pub label: String,
     pub icon: gio::Icon,
     pub target: Target,
     pub mounted: Mounted,
+    /// Set in the Places section only.
+    pub slot: Option<Slot>,
 }
 
 impl Place {
@@ -43,6 +61,14 @@ impl Place {
             icon: icon.clone(),
             target,
             mounted,
+            slot: None,
+        }
+    }
+
+    fn in_slot(self, slot: Slot) -> Self {
+        Self {
+            slot: Some(slot),
+            ..self
         }
     }
 
@@ -242,17 +268,12 @@ pub fn pinned_text(file: &gio::File, home: &gio::File) -> String {
         .unwrap_or_else(|| file.uri().to_string())
 }
 
-fn in_order<T>(mut grouped: Vec<(&str, Vec<T>)>, order: &[&str]) -> Vec<T> {
-    let mut out = Vec::new();
-    for name in order {
-        if let Some(index) = grouped.iter().position(|(entry, _)| entry == name) {
-            out.extend(grouped.remove(index).1);
-        }
-    }
-    for (_, rest) in grouped {
-        out.extend(rest);
-    }
-    out
+/// Where a place stands. A bookmark without a place of its own goes where "bookmarks" is.
+fn rank(name: &str, order: &[String]) -> usize {
+    let position = |name: &str| order.iter().position(|placed| placed == name);
+    position(name)
+        .or_else(|| position("bookmarks"))
+        .unwrap_or(order.len())
 }
 
 pub fn bookmarks_file() -> PathBuf {
@@ -271,6 +292,17 @@ pub fn parse_bookmarks(text: &str) -> Vec<(String, Option<String>)> {
                 None => (line, None),
             };
             Some((uri.to_string(), label.map(str::to_string)))
+        })
+        .collect()
+}
+
+/// The bookmarks file without the lines for `folder`; other lines stay as they are.
+pub fn without_bookmark(text: &str, folder: &gio::File) -> String {
+    text.split_inclusive('\n')
+        .filter(|line| {
+            !parse_bookmarks(line)
+                .iter()
+                .any(|(uri, _)| gio::File::for_uri(uri).equal(folder))
         })
         .collect()
 }
@@ -491,18 +523,40 @@ impl Places {
             .collect()
     }
 
+    /// The configured order, with folders spelled as `pinned_text` spells them.
+    pub fn order(&self) -> Vec<String> {
+        let sidebar = self.sidebar.borrow();
+        sidebar
+            .order
+            .iter()
+            .map(|name| {
+                if PLACE_ENTRIES.contains(&name.as_str()) {
+                    name.clone()
+                } else {
+                    pinned_text(&pinned_file(name, &self.home), &self.home)
+                }
+            })
+            .collect()
+    }
+
+    /// The bookmarked folders, in the order of the bookmarks file.
+    pub fn bookmarks(&self) -> Vec<String> {
+        let text = std::fs::read_to_string(bookmarks_file()).unwrap_or_default();
+        parse_bookmarks(&text)
+            .iter()
+            .map(|(uri, _)| pinned_text(&gio::File::for_uri(uri), &self.home))
+            .collect()
+    }
+
     fn list_places(&self) -> Vec<Place> {
         let sidebar = self.sidebar.borrow();
-        let mut grouped: Vec<(&str, Vec<Place>)> = Vec::new();
         let mut places = Vec::new();
         if sidebar.shows("home") {
-            places.push(Place::folder(
-                tr("Home"),
-                "user-home-symbolic",
-                self.home.clone(),
-            ));
+            places.push(
+                Place::folder(tr("Home"), "user-home-symbolic", self.home.clone())
+                    .in_slot(Slot::Entry("home")),
+            );
         }
-        grouped.push(("home", std::mem::take(&mut places)));
         let mut seen: Vec<PathBuf> = self.home.path().into_iter().collect();
         for (directory, entry, icon) in SPECIAL_FOLDERS {
             let Some(path) = glib::user_special_dir(directory) else {
@@ -513,9 +567,9 @@ impl Places {
             }
             if sidebar.shows(entry) {
                 let file = gio::File::for_path(&path);
-                places.push(Place::folder(&base_name(&file), icon, file));
+                places
+                    .push(Place::folder(&base_name(&file), icon, file).in_slot(Slot::Entry(entry)));
             }
-            grouped.push((entry, std::mem::take(&mut places)));
             seen.push(path);
         }
         if sidebar.shows("bookmarks") {
@@ -532,20 +586,29 @@ impl Places {
                     "folder-remote-symbolic"
                 };
                 let label = label.unwrap_or_else(|| base_name(&file));
-                places.push(Place::folder(&label, icon, file));
+                let slot = Slot::Bookmark(pinned_text(&file, &self.home));
+                places.push(Place::folder(&label, icon, file).in_slot(slot));
                 seen.extend(path);
             }
         }
-        grouped.push(("bookmarks", std::mem::take(&mut places)));
         if sidebar.shows("trash") {
-            places.push(Place::folder(
-                tr("Trash"),
-                "user-trash-symbolic",
-                gio::File::for_uri("trash:///"),
-            ));
+            places.push(
+                Place::folder(
+                    tr("Trash"),
+                    "user-trash-symbolic",
+                    gio::File::for_uri("trash:///"),
+                )
+                .in_slot(Slot::Entry("trash")),
+            );
         }
-        grouped.push(("trash", places));
-        in_order(grouped, &sidebar.order)
+        let order = self.order();
+        places.sort_by_key(|place| {
+            place
+                .slot
+                .as_ref()
+                .map_or(order.len(), |slot| rank(slot.name(), &order))
+        });
+        places
     }
 
     fn list_network(&self) -> Vec<Place> {
@@ -641,16 +704,24 @@ mod tests {
 
     #[test]
     fn places_follow_the_configured_order() {
-        let grouped = vec![
-            ("home", vec![1]),
-            ("desktop", vec![]),
-            ("bookmarks", vec![2, 3]),
-            ("trash", vec![4]),
-        ];
+        let order = ["trash", "~/b", "bookmarks", "home"].map(String::from);
+        let mut places = ["home", "~/a", "~/b", "~/c", "trash"];
+        places.sort_by_key(|name| rank(name, &order));
+        assert_eq!(places, ["trash", "~/b", "~/a", "~/c", "home"]);
+    }
+
+    #[test]
+    fn removing_a_bookmark_keeps_every_other_line() {
+        let text = "# mine\nfile:///srv/a%20b Media\n\nfile:///srv/c\nsftp://h/x X";
         assert_eq!(
-            in_order(grouped, &["trash", "bookmarks", "home"]),
-            [4, 2, 3, 1]
+            without_bookmark(text, &gio::File::for_path("/srv/a b")),
+            "# mine\n\nfile:///srv/c\nsftp://h/x X"
         );
+        assert_eq!(
+            without_bookmark(text, &gio::File::for_uri("sftp://h/x")),
+            "# mine\nfile:///srv/a%20b Media\n\nfile:///srv/c\n"
+        );
+        assert_eq!(without_bookmark(text, &gio::File::for_path("/srv")), text);
     }
 
     #[test]

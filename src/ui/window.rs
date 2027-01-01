@@ -12,7 +12,7 @@ use crate::diagnostics::timing;
 use crate::locale::{fill, noop, tr};
 use crate::operations::{Job, Kind, Report};
 use crate::places::Target;
-use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
+use crate::places::mounting::{self, Attempt, MOUNT_TIMEOUT, Removal};
 use crate::places::network;
 use crate::service::runtime::Runtime;
 use crate::service::terminal;
@@ -21,7 +21,8 @@ use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::picker::Picker;
 use crate::ui::pins;
-use crate::ui::sidebar::{ConnectServer, DropOnPlace, EmptyTrash, OpenPlace, Pin, Sidebar, Unpin};
+use crate::ui::reorder::Moved;
+use crate::ui::sidebar::{Command, ConnectServer, DropOnPlace, Handlers, OpenPlace, Pin, Sidebar};
 use crate::ui::tab::Tab;
 
 struct Page {
@@ -379,14 +380,6 @@ impl Window {
                     },
                 )
             });
-            let unpinner = weak.clone();
-            let unpin: Unpin = Rc::new(move |folder| {
-                if let Some(window) = unpinner.upgrade()
-                    && let Err(problem) = pins::unpin(&window.runtime, &[folder])
-                {
-                    window.status.set_text(&problem);
-                }
-            });
             let pinner = weak.clone();
             let pin: Pin = Rc::new(move |folders, anchor| {
                 let Some(window) = pinner.upgrade() else {
@@ -397,20 +390,30 @@ impl Window {
                     window.status.set_text(&problem);
                 }
             });
-            let emptier = weak.clone();
-            let empty_trash: EmptyTrash = Rc::new(move || {
-                if let Some(tab) = emptier.upgrade().and_then(|window| window.current_tab()) {
-                    tab.ask_empty_trash();
+            let mover = weak.clone();
+            let move_place: Moved = Rc::new(move |from, to, after| {
+                if let Some(window) = mover.upgrade()
+                    && let Err(problem) = pins::move_place(&window.runtime, &from, &to, after)
+                {
+                    window.status.set_text(&problem);
+                }
+            });
+            let runner = weak.clone();
+            let run: Rc<dyn Fn(Command)> = Rc::new(move |command| {
+                if let Some(window) = runner.upgrade() {
+                    window.run_sidebar_command(command);
                 }
             });
             let sidebar = Sidebar::new(
                 &runtime.places,
-                &open,
-                &connect,
-                &drops,
-                &unpin,
-                &pin,
-                &empty_trash,
+                &Handlers {
+                    open,
+                    connect,
+                    drops,
+                    pin,
+                    move_place,
+                    run,
+                },
             );
             sidebar.widget().set_visible(config.sidebar.show);
             sidebar.apply(&config.sidebar);
@@ -1326,6 +1329,14 @@ impl Window {
         if let Some(mount) = volume.get_mount() {
             return self.open_in(&mount.root(), new_tab);
         }
+        self.mount(&volume, move |window, root| window.open_in(root, new_tab));
+    }
+
+    fn mount(
+        self: &Rc<Self>,
+        volume: &gio::Volume,
+        then: impl FnOnce(&Rc<Self>, &gio::File) + 'static,
+    ) {
         let attempt = Attempt::start(
             &self.window,
             MOUNT_TIMEOUT,
@@ -1346,7 +1357,7 @@ impl Window {
                 match result {
                     Ok(()) => {
                         if let Some(mount) = mounted.get_mount() {
-                            window.open_in(&mount.root(), new_tab);
+                            then(&window, &mount.root());
                         }
                     }
                     Err(error) => window.report(
@@ -1358,6 +1369,71 @@ impl Window {
                 }
             },
         );
+    }
+
+    fn run_sidebar_command(self: &Rc<Self>, command: Command) {
+        let outcome = match command {
+            Command::Hide(entry) => pins::hide(entry),
+            Command::RemoveBookmark(folder) => pins::remove_bookmark(&folder),
+            Command::Unpin(folder) => pins::unpin(&self.runtime, &[folder]),
+            Command::EmptyTrash => {
+                if let Some(tab) = self.current_tab() {
+                    tab.ask_empty_trash();
+                }
+                Ok(())
+            }
+            Command::Mount(volume) => {
+                self.mount(&volume, |_, _| {});
+                Ok(())
+            }
+            Command::Remove(name, removal) => {
+                self.remove_device(name, &removal);
+                Ok(())
+            }
+        };
+        if let Err(problem) = outcome {
+            self.status.set_text(&problem);
+        }
+    }
+
+    fn remove_device(self: &Rc<Self>, name: String, removal: &Removal) {
+        let (working, done, failed) = match removal {
+            Removal::Unmount(_) => (
+                tr("Unmounting {name}…"),
+                noop("{name} is unmounted"),
+                noop("Could not unmount {name}"),
+            ),
+            Removal::Disconnect(_) => (
+                tr("Disconnecting {name}…"),
+                noop("{name} is disconnected"),
+                noop("Could not disconnect {name}"),
+            ),
+            Removal::Eject(_) => (
+                tr("Ejecting {name}…"),
+                noop("{name} is ejected"),
+                noop("Could not eject {name}"),
+            ),
+            Removal::PowerOff(_) => (
+                tr("Unmounting {name}…"),
+                noop("{name} can be unplugged now"),
+                noop("Could not safely remove {name}"),
+            ),
+        };
+        self.status.set_text(&fill(working, &[("name", &name)]));
+        let own_dialogs = self.runtime.config().network.own_dialogs;
+        let operation = mounting::dialogs(&self.window, own_dialogs);
+        let weak = Rc::downgrade(self);
+        removal.start(&operation.clone(), move |result| {
+            drop(operation);
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            window.refresh();
+            match result {
+                Ok(()) => window.status.set_text(&fill(tr(done), &[("name", &name)])),
+                Err(error) => window.report(failed, &name, &error, false),
+            }
+        });
     }
 
     fn connect_to_server(self: &Rc<Self>, address: &str) {

@@ -1831,3 +1831,86 @@ msgstr "{name}: reddedildi, çünkü içindeki bir öğe klasörün dışına ç
 #, python-brace-format
 msgid "{name}: cannot extract into a folder Raf is still filling"
 msgstr "{name}: Raf'ın hâlâ doldurduğu bir klasöre çıkarılamaz"
+
+#: src/ui/sidebar.rs
+msgid "Hide from sidebar"
+msgstr "Kenar çubuğunda gizle"
+
+#: src/ui/sidebar.rs
+msgid "Remove bookmark"
+msgstr "Yer imini kaldır"
+
+#: src/ui/sidebar.rs
+msgid "Mount"
+msgstr "Bağla"
+
+#: src/ui/sidebar.rs
+msgid "Unmount"
+msgstr "Ayır"
+
+#: src/ui/sidebar.rs
+msgid "Disconnect"
+msgstr "Bağlantıyı kes"
+
+#: src/ui/sidebar.rs
+msgid "Eject"
+msgstr "Çıkar"
+
+#: src/ui/sidebar.rs
+msgid "Safely remove"
+msgstr "Güvenle kaldır"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Unmounting {name}…"
+msgstr "{name} ayrılıyor…"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is unmounted"
+msgstr "{name} ayrıldı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not unmount {name}"
+msgstr "{name} ayrılamadı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Disconnecting {name}…"
+msgstr "{name} bağlantısı kesiliyor…"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is disconnected"
+msgstr "{name} bağlantısı kesildi"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not disconnect {name}"
+msgstr "{name} bağlantısı kesilemedi"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Ejecting {name}…"
+msgstr "{name} çıkarılıyor…"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is ejected"
+msgstr "{name} çıkarıldı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not eject {name}"
+msgstr "{name} çıkarılamadı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} can be unplugged now"
+msgstr "{name} artık çıkarılabilir"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not safely remove {name}"
+msgstr "{name} güvenle kaldırılamadı"

@@ -169,7 +169,8 @@ pub struct SidebarConfig {
     pub show: bool,
     pub width: i32,
     pub hidden: Vec<&'static str>,
-    pub order: Vec<&'static str>,
+    /// Names from `PLACE_ENTRIES`, and bookmarked folders with a place of their own.
+    pub order: Vec<String>,
     pub pinned: Vec<String>,
     pub drag_to_pin: bool,
 }
@@ -372,11 +373,7 @@ impl Config {
                     .into_iter()
                     .filter(|entry| !read.flag(&format!("sidebar.{entry}")))
                     .collect(),
-                order: read
-                    .list("sidebar.order")
-                    .iter()
-                    .filter_map(|name| PLACE_ENTRIES.iter().find(|entry| *entry == name).copied())
-                    .collect(),
+                order: read.list("sidebar.order"),
                 pinned: read.list("sidebar.pinned"),
                 drag_to_pin: read.flag("sidebar.drag_to_pin"),
             },

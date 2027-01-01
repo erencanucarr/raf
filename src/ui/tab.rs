@@ -389,21 +389,7 @@ impl Tab {
             popover.add_css_class("raf-drop-menu");
             popover.set_parent(&widget);
             menus::at_pointer(&popover, x, y);
-            let item = |title: &str, run: Box<dyn Fn()>| {
-                let button = gtk::Button::with_label(title);
-                button.set_has_frame(false);
-                if let Some(label) = button.child().and_downcast::<gtk::Label>() {
-                    label.set_xalign(0.0);
-                }
-                let shown = popover.downgrade();
-                button.connect_clicked(move |_| {
-                    if let Some(popover) = shown.upgrade() {
-                        popover.popdown();
-                    }
-                    run();
-                });
-                button
-            };
+            let item = |title: &str, run: Box<dyn Fn()>| menus::item(&popover, title, run);
             let making = Rc::downgrade(&tab);
             let new_folder = item(
                 tr("New folder"),
@@ -545,19 +531,7 @@ impl Tab {
         pages.add_named(&column, Some("main"));
         popover.set_child(Some(&pages));
         let button_in = |column: &gtk::Box, title: &str, run: Box<dyn Fn()>| {
-            let button = gtk::Button::with_label(title);
-            button.set_has_frame(false);
-            if let Some(label) = button.child().and_downcast::<gtk::Label>() {
-                label.set_xalign(0.0);
-            }
-            let shown = popover.downgrade();
-            button.connect_clicked(move |_| {
-                if let Some(popover) = shown.upgrade() {
-                    popover.popdown();
-                }
-                run();
-            });
-            column.append(&button);
+            column.append(&menus::item(&popover, title, run));
         };
         let add = |title: &str, run: Box<dyn Fn()>| button_in(&column, title, run);
 

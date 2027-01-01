@@ -6,7 +6,8 @@ use gtk::prelude::*;
 
 use crate::config::{SIDEBAR_ENTRIES, SidebarConfig};
 use crate::locale::{fill, heading, noop, tr};
-use crate::places::{Mounted, Place, Places, Target, place_of};
+use crate::places::mounting::Removal;
+use crate::places::{Mounted, Place, Places, Slot, Target, place_of};
 use crate::ui::blur;
 use crate::ui::dnd::{self, Edge};
 use crate::ui::location::display_location;
@@ -17,9 +18,28 @@ use crate::ui::smooth;
 pub type OpenPlace = Rc<dyn Fn(Target, bool)>;
 pub type ConnectServer = Rc<dyn Fn(String)>;
 pub type DropOnPlace = Rc<dyn Fn(&Target, Option<Edge>) -> gtk::DropTarget>;
-pub type Unpin = Rc<dyn Fn(gio::File)>;
-pub type EmptyTrash = Rc<dyn Fn()>;
 pub type Pin = Rc<dyn Fn(Vec<gio::File>, Option<(gio::File, bool)>)>;
+
+/// What a right-click menu of the sidebar can ask of the window.
+#[derive(Clone)]
+pub enum Command {
+    EmptyTrash,
+    /// Hides a place or a section, named as its setting is.
+    Hide(&'static str),
+    RemoveBookmark(gio::File),
+    Unpin(gio::File),
+    Mount(gio::Volume),
+    Remove(String, Removal),
+}
+
+pub struct Handlers {
+    pub open: OpenPlace,
+    pub connect: ConnectServer,
+    pub drops: DropOnPlace,
+    pub pin: Pin,
+    pub move_place: Moved,
+    pub run: Rc<dyn Fn(Command)>,
+}
 
 pub struct Sidebar {
     root: gtk::ScrolledWindow,
@@ -156,10 +176,6 @@ fn connect_button(connect: &ConnectServer) -> gtk::MenuButton {
     button
 }
 
-fn is_trash(folder: &gio::File) -> bool {
-    folder.equal(&gio::File::for_uri("trash:///"))
-}
-
 fn disable_while_trash_is_empty(button: &gtk::Button) {
     button.set_sensitive(false);
     let button = button.downgrade();
@@ -180,66 +196,137 @@ fn disable_while_trash_is_empty(button: &gtk::Button) {
     });
 }
 
+fn commands(section: &str, place: &Place) -> Vec<(&'static str, Command)> {
+    const HIDE: &str = noop("Hide from sidebar");
+    match (&place.slot, &place.target) {
+        (Some(Slot::Entry("trash")), _) => vec![
+            (noop("Empty the trash…"), Command::EmptyTrash),
+            (HIDE, Command::Hide("trash")),
+        ],
+        (Some(Slot::Entry(entry)), _) => vec![(HIDE, Command::Hide(entry))],
+        (Some(Slot::Bookmark(_)), Target::File(folder)) => vec![(
+            noop("Remove bookmark"),
+            Command::RemoveBookmark(folder.clone()),
+        )],
+        (None, Target::File(folder)) if section == "pinned" => {
+            vec![(noop("Remove from sidebar"), Command::Unpin(folder.clone()))]
+        }
+        (_, target) => {
+            let mount = match target {
+                Target::Volume(volume) if volume.get_mount().is_none() && volume.can_mount() => {
+                    Some((noop("Mount"), Command::Mount(volume.clone())))
+                }
+                _ => None,
+            };
+            let removals = Removal::choices(target).into_iter().map(|removal| {
+                let title = match removal {
+                    Removal::Unmount(_) => noop("Unmount"),
+                    Removal::Disconnect(_) => noop("Disconnect"),
+                    Removal::Eject(_) => noop("Eject"),
+                    Removal::PowerOff(_) => noop("Safely remove"),
+                };
+                (title, Command::Remove(place.label.clone(), removal))
+            });
+            mount.into_iter().chain(removals).collect()
+        }
+    }
+}
+
+fn menu_at(parent: &impl IsA<gtk::Widget>, x: f64, y: f64) -> (gtk::Popover, gtk::Box) {
+    let popover = gtk::Popover::new();
+    popover.add_css_class("raf-drop-menu");
+    popover.set_parent(parent);
+    menus::at_pointer(&popover, x, y);
+    let column = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    popover.set_child(Some(&column));
+    popover.connect_closed(|popover| {
+        let popover = popover.clone();
+        gtk::glib::idle_add_local_once(move || popover.unparent());
+    });
+    (popover, column)
+}
+
 fn row_menu(
     store: &gio::ListStore,
-    title: &'static str,
-    applies: fn(&gio::File) -> bool,
-    run: Rc<dyn Fn(gio::File)>,
+    section: &'static str,
+    open: &OpenPlace,
+    run: &Rc<dyn Fn(Command)>,
 ) -> gtk::GestureClick {
     let gesture = gtk::GestureClick::new();
     gesture.set_button(gtk::gdk::BUTTON_SECONDARY);
     let items = store.clone();
+    let open = Rc::clone(open);
+    let run = Rc::clone(run);
     gesture.connect_pressed(move |gesture, _, x, y| {
         let Some(list) = gesture.widget().and_downcast::<gtk::ListBox>() else {
             return;
         };
-        let Some(row) = list.row_at_y(y as i32) else {
+        let Some(item) = list
+            .row_at_y(y as i32)
+            .and_then(|row| u32::try_from(row.index()).ok())
+            .and_then(|index| items.item(index))
+        else {
             return;
         };
-        let Some(Target::File(folder)) = target_at(&items, row.index()) else {
+        let Some(place) = place_of(&item) else {
             return;
         };
-        if !applies(&folder) {
-            return;
-        }
         gesture.set_state(gtk::EventSequenceState::Claimed);
-        let popover = gtk::Popover::new();
-        popover.add_css_class("raf-drop-menu");
-        popover.set_parent(&list);
-        menus::at_pointer(&popover, x, y);
-        let button = gtk::Button::with_label(tr(title));
-        button.set_has_frame(false);
-        if is_trash(&folder) {
-            disable_while_trash_is_empty(&button);
+        let (popover, column) = menu_at(&list, x, y);
+        for (title, new_tab) in [(tr("Open"), false), (tr("Open in new tab"), true)] {
+            let open = Rc::clone(&open);
+            let target = place.target.clone();
+            column.append(&menus::item(&popover, title, move || {
+                open(target.clone(), new_tab);
+            }));
         }
-        let run = Rc::clone(&run);
-        let shown = popover.downgrade();
-        button.connect_clicked(move |_| {
-            if let Some(popover) = shown.upgrade() {
-                popover.popdown();
+        let commands = commands(section, &place);
+        if !commands.is_empty() {
+            column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        }
+        for (title, command) in commands {
+            let empties = matches!(command, Command::EmptyTrash);
+            let run = Rc::clone(&run);
+            let button = menus::item(&popover, tr(title), move || run(command.clone()));
+            if empties {
+                disable_while_trash_is_empty(&button);
             }
-            run(folder.clone());
-        });
-        popover.set_child(Some(&button));
-        popover.connect_closed(|popover| {
-            let popover = popover.clone();
-            gtk::glib::idle_add_local_once(move || popover.unparent());
-        });
+            column.append(&button);
+        }
+        popover.popup();
+    });
+    gesture
+}
+
+fn section_menu(section: &'static str, run: &Rc<dyn Fn(Command)>) -> gtk::GestureClick {
+    let gesture = gtk::GestureClick::new();
+    gesture.set_button(gtk::gdk::BUTTON_SECONDARY);
+    let run = Rc::clone(run);
+    gesture.connect_pressed(move |gesture, _, x, y| {
+        let Some(heading) = gesture.widget() else {
+            return;
+        };
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        let (popover, column) = menu_at(&heading, x, y);
+        let run = Rc::clone(&run);
+        column.append(&menus::item(&popover, tr("Hide from sidebar"), move || {
+            run(Command::Hide(section));
+        }));
         popover.popup();
     });
     gesture
 }
 
 impl Sidebar {
-    pub fn new(
-        places: &Places,
-        open: &OpenPlace,
-        connect: &ConnectServer,
-        drops: &DropOnPlace,
-        unpin: &Unpin,
-        pin: &Pin,
-        empty_trash: &EmptyTrash,
-    ) -> Self {
+    pub fn new(places: &Places, handlers: &Handlers) -> Self {
+        let Handlers {
+            open,
+            connect,
+            drops,
+            pin,
+            move_place,
+            run,
+        } = handlers;
         let reordering = Rc::clone(pin);
         let on_move: Moved = Rc::new(move |from, to, after| {
             reordering(
@@ -272,6 +359,9 @@ impl Sidebar {
                 head.append(&button);
                 connect_button_shown = Some(button);
             }
+            if matches!(section, "network" | "devices") {
+                head.add_controller(section_menu(section, run));
+            }
             column.append(&head);
 
             let list = gtk::ListBox::new();
@@ -280,6 +370,7 @@ impl Sidebar {
             let shown = Rc::clone(&current);
             let drops = Rc::clone(drops);
             let pinning = (section == "pinned").then(|| (Rc::clone(pin), Rc::clone(&on_move)));
+            let move_place = Rc::clone(move_place);
             list.bind_model(Some(store), move |item| match place_of(item) {
                 Some(place) => {
                     let made = row(&place, shown.borrow().as_ref());
@@ -288,6 +379,10 @@ impl Sidebar {
                             pinned_row(&made, &place.target, &drops, pin, on_move)
                         }
                         None => made.add_controller(drops(&place.target, None)),
+                    }
+                    if let Some(slot) = &place.slot {
+                        let name = slot.name().to_string();
+                        reorder::reorderable(&made, "sidebar-places", name, &move_place);
                     }
                     made.upcast()
                 }
@@ -315,22 +410,8 @@ impl Sidebar {
                 }
             });
             list.add_controller(middle);
-            if section == "places" {
-                let empty_trash = Rc::clone(empty_trash);
-                list.add_controller(row_menu(
-                    store,
-                    noop("Empty the trash…"),
-                    is_trash,
-                    Rc::new(move |_| empty_trash()),
-                ));
-            }
+            list.add_controller(row_menu(store, section, open, run));
             if section == "pinned" {
-                list.add_controller(row_menu(
-                    store,
-                    noop("Remove from sidebar"),
-                    |_| true,
-                    Rc::clone(unpin),
-                ));
                 let appending = Rc::clone(pin);
                 head.add_controller(dnd::pin_target(Rc::new(move |folders| {
                     appending(folders, None)
@@ -439,6 +520,36 @@ impl Sidebar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_place_offers_what_can_be_done_with_it() {
+        let titles = |section: &str, slot: Option<Slot>| -> Vec<&'static str> {
+            let place = Place {
+                label: "x".to_string(),
+                icon: gio::ThemedIcon::new("folder-symbolic").upcast(),
+                target: Target::File(gio::File::for_path("/home/u/x")),
+                mounted: Mounted::Always,
+                slot,
+            };
+            commands(section, &place)
+                .into_iter()
+                .map(|(title, _)| title)
+                .collect()
+        };
+        assert_eq!(
+            titles("places", Some(Slot::Entry("music"))),
+            ["Hide from sidebar"]
+        );
+        assert_eq!(
+            titles("places", Some(Slot::Entry("trash"))),
+            ["Empty the trash…", "Hide from sidebar"]
+        );
+        assert_eq!(
+            titles("places", Some(Slot::Bookmark("~/x".to_string()))),
+            ["Remove bookmark"]
+        );
+        assert_eq!(titles("pinned", None), ["Remove from sidebar"]);
+    }
 
     #[test]
     fn row_edges_insert_and_the_middle_drops_into() {

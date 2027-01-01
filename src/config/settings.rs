@@ -470,7 +470,9 @@ fn sidebar_lists() -> impl Iterator<Item = Setting> {
                     .map(|entry| entry.to_string())
                     .collect(),
             )),
-            summary: "Order of the places in the sidebar.".to_string(),
+            summary:
+                "Order of the places in the sidebar; a bookmarked folder can have its own place."
+                    .to_string(),
         },
         Setting {
             key: "sidebar.pinned".to_string(),
@@ -607,9 +609,10 @@ impl Setting {
                 "a key such as \"<Control>t\", or a list of keys; \"\" or [] means no shortcut"
                     .to_string()
             }
-            Kind::Order(names) | Kind::Several(names) => {
-                format!("a list of {}", choice_list(names))
+            Kind::Order(names) => {
+                format!("a list of {}, or bookmarked folders", choice_list(names))
             }
+            Kind::Several(names) => format!("a list of {}", choice_list(names)),
             Kind::Paths => "a list of folders, such as [\"~/Projects\"]".to_string(),
         }
     }
@@ -671,7 +674,9 @@ impl Setting {
                     let Raw::Text(text) = item else {
                         return Err(mismatch());
                     };
-                    self.known_name(names, text)?;
+                    if !is_location(text) {
+                        self.known_name(names, text)?;
+                    }
                     if !order.contains(text) {
                         order.push(text.clone());
                     }
@@ -890,6 +895,14 @@ mod tests {
         };
         assert_eq!(&items[..3], ["trash", "home", "desktop"]);
         assert_eq!(items.len(), PLACE_ENTRIES.len());
+        let Ok((Value::List(items), None)) = order.coerce(&Raw::List(vec![
+            text("home"),
+            text("~/Code"),
+            text("trash"),
+        ])) else {
+            panic!("a bookmarked folder was refused");
+        };
+        assert_eq!(&items[..4], ["home", "~/Code", "trash", "desktop"]);
         let wrong = order.coerce(&Raw::List(vec![text("hom")])).unwrap_err();
         assert!(wrong.contains("did you mean \"home\""), "{wrong}");
     }

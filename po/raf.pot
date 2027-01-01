@@ -758,7 +758,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: src/ui/picker.rs src/ui/preview.rs src/ui/tab.rs
+#: src/ui/picker.rs src/ui/preview.rs src/ui/sidebar.rs src/ui/tab.rs
 msgid "Open"
 msgstr ""
 
@@ -1377,12 +1377,44 @@ msgstr ""
 msgid "Connect to a server"
 msgstr ""
 
-#: src/ui/sidebar.rs src/config/settings.rs
-msgid "Devices"
+#: src/ui/sidebar.rs
+msgid "Hide from sidebar"
 msgstr ""
 
 #: src/ui/sidebar.rs src/ui/tab.rs
 msgid "Empty the trash…"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Remove bookmark"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Mount"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Unmount"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Disconnect"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Eject"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Safely remove"
+msgstr ""
+
+#: src/ui/sidebar.rs src/ui/tab.rs
+msgid "Open in new tab"
+msgstr ""
+
+#: src/ui/sidebar.rs src/config/settings.rs
+msgid "Devices"
 msgstr ""
 
 #: src/ui/tab.rs
@@ -1407,10 +1439,6 @@ msgstr ""
 
 #: src/ui/tab.rs
 msgid "Open in terminal"
-msgstr ""
-
-#: src/ui/tab.rs
-msgid "Open in new tab"
 msgstr ""
 
 #: src/ui/tab.rs
@@ -1690,6 +1718,61 @@ msgstr ""
 #: src/ui/window.rs
 #, python-brace-format
 msgid "Could not mount {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Unmounting {name}…"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is unmounted"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not unmount {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Disconnecting {name}…"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is disconnected"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not disconnect {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Ejecting {name}…"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is ejected"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not eject {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} can be unplugged now"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not safely remove {name}"
 msgstr ""
 
 #: src/config/settings.rs
