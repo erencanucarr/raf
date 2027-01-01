@@ -57,6 +57,7 @@ fn distinct(types: &[String]) -> Vec<&str> {
 ///
 /// `NoDisplay` is not a reason to leave an app out: it only keeps an app out of the
 /// applications menu, and many apps set it on an entry that is only there to open files.
+/// An app whose command has no place for the file is, as it could not get the file.
 fn for_type(name: &str) -> Vec<gio::AppInfo> {
     let mut apps: Vec<gio::AppInfo> = Vec::new();
     let found = gio::AppInfo::default_for_type(name, false)
@@ -64,7 +65,10 @@ fn for_type(name: &str) -> Vec<gio::AppInfo> {
         .chain(gio::AppInfo::recommended_for_type(name))
         .chain(gio::AppInfo::fallback_for_type(name));
     for app in found {
-        if desktop::offered_here(&app) && !apps.iter().any(|kept| key(kept) == key(&app)) {
+        if desktop::offered_here(&app)
+            && takes_files(&app)
+            && !apps.iter().any(|kept| key(kept) == key(&app))
+        {
             apps.push(app);
         }
     }
@@ -626,6 +630,11 @@ mod tests {
             "[Desktop Entry]\nType=Application\nName=No File\nExec=true --gui\n",
         ),
         (
+            "data/applications/raf-no-file-for-type.desktop",
+            "[Desktop Entry]\nType=Application\nName=No File For Type\nExec=true --gui\n\
+             MimeType=application/x-raf-test;\n",
+        ),
+        (
             "data/applications/raf-menu.desktop",
             "[Desktop Entry]\nType=Application\nName=Menu App\nExec=true %u\n",
         ),
@@ -639,7 +648,8 @@ mod tests {
             "data/applications/mimeinfo.cache",
             "[MIME Cache]\n\
              application/x-raf-test=raf-handler.desktop;raf-elsewhere.desktop;\
-             raf-not-here.desktop;raf-deleted.desktop;raf-viewer.desktop;raf-default.desktop;\n\
+             raf-not-here.desktop;raf-deleted.desktop;raf-viewer.desktop;raf-default.desktop;\
+             raf-no-file-for-type.desktop;\n\
              application/x-raf-second=raf-viewer.desktop;raf-default.desktop;\n\
              application/x-raf-child=raf-child-only.desktop;\n",
         ),
@@ -729,6 +739,18 @@ mod tests {
         ] {
             assert!(!suggested.contains(&left_out.to_string()), "{suggested:?}");
         }
+    }
+
+    #[test]
+    fn apps_that_cannot_take_the_file_are_not_suggested() {
+        if !in_child_gio("apps_that_cannot_take_the_file_are_not_suggested") {
+            return;
+        }
+        let suggested = of(&["application/x-raf-test"]);
+        assert!(
+            !suggested.contains(&"raf-no-file-for-type.desktop".to_string()),
+            "{suggested:?}"
+        );
     }
 
     #[test]

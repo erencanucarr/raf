@@ -999,7 +999,7 @@ raf config set language de</pre></div></div>
           <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
           <div class="body"><ul>
             <li>Gives memory back: when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes after the last window closed, Raf drops the folders and pictures it keeps in memory and returns the memory to the system. The next window still opens at once. Also in Preferences under Advanced.</li>
-            <li>Fixed <a href="#open-with">Open with</a> leaving out apps that open a file but hide from the applications menu, such as Wine, Okular for PDFs and Krita for pictures. Other app… lists only apps that take a file, and Raf says so when an app closes with an error right after it starts.</li>
+            <li>Fixed <a href="#open-with">Open with</a> leaving out apps that open a file but hide from the applications menu, such as Wine, Okular for PDFs and Krita for pictures. Both lists now leave out apps that cannot take a file, and Raf says so when an app closes with an error right after it starts.</li>
           </ul></div>
         </div>
       </li>
