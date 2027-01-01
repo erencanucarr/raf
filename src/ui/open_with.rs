@@ -404,6 +404,22 @@ fn scroller(child: &impl IsA<gtk::Widget>) -> gtk::ScrolledWindow {
     scroller
 }
 
+/// What Escape in the app search does: it first clears what was typed, then closes the menu,
+/// as Escape on the other pages of the menu does.
+#[derive(Debug, PartialEq, Eq)]
+enum Escape {
+    Clear,
+    Close,
+}
+
+fn on_escape(typed: &str) -> Escape {
+    if typed.is_empty() {
+        Escape::Close
+    } else {
+        Escape::Clear
+    }
+}
+
 /// The pages of the "Open with" menu.
 ///
 /// It holds the menu's widgets weakly: the buttons it makes keep it alive, and they must not
@@ -486,6 +502,7 @@ impl Pages {
         let filling = Rc::clone(&rows);
         let found = found.downgrade();
         let focus = search.downgrade();
+        let popover_of_search = self.popover.clone();
         let pages = self;
         other.connect_clicked(move |_| {
             let (Some(found), Some(stack)) = (found.upgrade(), pages.stack.upgrade()) else {
@@ -508,6 +525,17 @@ impl Pages {
             let typed = search.text();
             for (app, button) in filtering.borrow().iter() {
                 button.set_visible(matches(app, &typed));
+            }
+        });
+        // The focused entry takes Escape for itself, so without this the menu stayed open and
+        // later shortcuts were typed into the search.
+        let closing = popover_of_search.clone();
+        search.connect_stop_search(move |search| match on_escape(&search.text()) {
+            Escape::Clear => search.set_text(""),
+            Escape::Close => {
+                if let Some(popover) = closing.upgrade() {
+                    popover.popdown();
+                }
             }
         });
         search.connect_activate(move |_| {
@@ -535,6 +563,12 @@ impl Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn escape_in_the_search_clears_then_closes() {
+        assert_eq!(on_escape("fire"), Escape::Clear);
+        assert_eq!(on_escape(""), Escape::Close);
+    }
 
     fn ids(list: &[&str]) -> Vec<String> {
         list.iter().map(|id| id.to_string()).collect()
