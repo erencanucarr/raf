@@ -1041,9 +1041,13 @@ impl Window {
     /// Opens the folder of `page` in another tab. A new tab takes its view and sorting from
     /// the current one, so `page` becomes the current one first.
     fn duplicate_page(self: &Rc<Self>, page: &Rc<Page>) {
-        self.notebook
-            .set_current_page(self.notebook.page_num(&page.root));
+        let index = self.notebook.page_num(&page.root);
+        self.notebook.set_current_page(index);
         let tab = self.add_tab(&page.active_tab().location(), Vec::new());
+        // A copy goes right after the tab it came from, as browsers do, not at the end.
+        if let (Some(index), Some(copy)) = (index, self.page_of(&tab)) {
+            self.notebook.reorder_child(&copy.root, Some(index + 1));
+        }
         tab.request_focus();
     }
 
