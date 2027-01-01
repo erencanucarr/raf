@@ -366,6 +366,13 @@ fn falls_back_to_copy(error: &glib::Error) -> bool {
         || error.matches(gio::IOErrorEnum::WouldMerge)
 }
 
+/// Whether deleting `file`, of type `kind`, first deletes what is inside it. Not in the trash:
+/// it deletes a trashed folder whole and refuses to delete anything inside one, so emptying a
+/// trashed folder first would fail on its first entry.
+fn empties_first(kind: gio::FileType, file: &gio::File) -> bool {
+    kind == gio::FileType::Directory && !file.has_uri_scheme("trash")
+}
+
 struct Run<'h> {
     reporter: Reporter<'h>,
     cancellable: gio::Cancellable,
@@ -1126,8 +1133,7 @@ impl Run<'_> {
             gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
             Some(&self.cancellable),
         );
-        // The trash deletes a folder whole and refuses to delete anything inside one.
-        if kind == gio::FileType::Directory && !file.has_uri_scheme("trash") {
+        if empties_first(kind, file) {
             let enumerator = file.enumerate_children(
                 "standard::name",
                 gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
@@ -1830,6 +1836,16 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
+
+    #[test]
+    fn only_folders_outside_the_trash_are_emptied_before_they_are_deleted() {
+        let local = gio::File::for_path("/nowhere/folder");
+        let trashed = gio::File::for_uri("trash:///folder");
+        assert!(empties_first(gio::FileType::Directory, &local));
+        assert!(!empties_first(gio::FileType::Directory, &trashed));
+        assert!(!empties_first(gio::FileType::Regular, &local));
+        assert!(!empties_first(gio::FileType::SymbolicLink, &local));
+    }
 
     struct Script {
         answers: Vec<Answer>,

@@ -428,19 +428,30 @@ fn following_the_log_prints_new_lines_and_survives_rotation() {
             let _ = sender.send(line);
         }
     });
-    let next = || lines.recv_timeout(std::time::Duration::from_secs(10)).ok();
-    let before = next();
-    // The position to follow from is read just after the last old line is printed.
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    let wait = |seconds| {
+        lines
+            .recv_timeout(std::time::Duration::from_secs(seconds))
+            .ok()
+    };
+    let before = wait(10);
+    // The position to follow from is read only after the old lines are printed, so a line
+    // added too early is not shown. Numbered lines are added until one comes through.
     let mut file = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
-    writeln!(file, "added").unwrap();
-    let added = next();
+    let mut added = None;
+    for number in 0..40 {
+        writeln!(file, "added {number}").unwrap();
+        added = wait(1);
+        if added.is_some() {
+            break;
+        }
+    }
     std::fs::rename(&log, state.join("raf.log.1")).unwrap();
     std::fs::write(&log, "rotated\n").unwrap();
-    let rotated = next();
+    // Numbered lines added while the first was on its way may still come before it.
+    let rotated = std::iter::from_fn(|| wait(10)).find(|line| !line.starts_with("added "));
     child.kill().unwrap();
     child.wait().unwrap();
     assert_eq!(before.as_deref(), Some("a line from before"));
-    assert_eq!(added.as_deref(), Some("added"));
+    assert!(added.is_some_and(|line| line.starts_with("added ")));
     assert_eq!(rotated.as_deref(), Some("rotated"));
 }

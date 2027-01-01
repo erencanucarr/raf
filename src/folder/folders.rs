@@ -592,14 +592,7 @@ mod tests {
         messages: &async_channel::Receiver<FolderMessage>,
         done: impl Fn() -> bool,
     ) {
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
-        while !done() {
-            assert!(std::time::Instant::now() < deadline, "timed out");
-            match messages.try_recv() {
-                Ok(message) => cache.handle(message),
-                Err(_) => std::thread::sleep(Duration::from_millis(5)),
-            }
-        }
+        pump(cache, messages, || {}, done);
     }
 
     #[test]
@@ -726,14 +719,14 @@ mod tests {
         mut nudge: impl FnMut(),
         done: impl Fn() -> bool,
     ) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
         while !done() {
             assert!(std::time::Instant::now() < deadline, "nothing happened");
             match messages.try_recv() {
                 Ok(message) => cache.handle(message),
                 Err(_) => {
                     nudge();
-                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    std::thread::sleep(Duration::from_millis(5));
                 }
             }
         }
