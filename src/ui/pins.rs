@@ -1,10 +1,11 @@
 use gtk::gio;
 use gtk::prelude::*;
 
-use crate::config::settings::Value;
+use crate::config::settings::{Value, is_location};
 use crate::config::{config_file, store};
-use crate::places::{pinned_file, pinned_text};
+use crate::places::{bookmarks_file, pinned_file, pinned_text, without_bookmark};
 use crate::service::runtime::Runtime;
+use crate::ui::reorder;
 
 pub fn is_pinned(runtime: &Runtime, folder: &gio::File) -> bool {
     runtime
@@ -112,9 +113,132 @@ pub fn unpin(runtime: &Runtime, folders: &[gio::File]) -> Result<(), String> {
     ))
 }
 
+/// Gives the longest run of bookmarks that is in the order of the bookmarks file back to
+/// "bookmarks", so the setting names only the folders that were moved, and a new bookmark
+/// shows up beside the others.
+fn gathered(mut order: Vec<String>, bookmarks: &[String]) -> Vec<String> {
+    let listed: Vec<Option<usize>> = order
+        .iter()
+        .map(|name| bookmarks.iter().position(|bookmark| bookmark == name))
+        .collect();
+    let mut longest = 0..0;
+    let mut start = 0;
+    for (index, at) in listed.iter().enumerate() {
+        if at.is_none() {
+            start = index + 1;
+            continue;
+        }
+        if index > start && listed[index - 1] > *at {
+            start = index;
+        }
+        if index + 1 - start > longest.len() {
+            longest = start..index + 1;
+        }
+    }
+    if !longest.is_empty() {
+        order.splice(longest, ["bookmarks".to_string()]);
+    }
+    order
+}
+
+/// The places with `from` next to `to`. Both are names from `sidebar.order` or bookmarks.
+pub fn reordered(
+    order: &[String],
+    bookmarks: &[String],
+    from: &str,
+    to: &str,
+    after: bool,
+) -> Vec<String> {
+    let mut each: Vec<String> = Vec::new();
+    for name in order {
+        if name == "bookmarks" && !bookmarks.is_empty() {
+            for bookmark in bookmarks {
+                if !order.contains(bookmark) && !each.contains(bookmark) {
+                    each.push(bookmark.clone());
+                }
+            }
+        } else if !is_location(name) || bookmarks.contains(name) {
+            each.push(name.clone());
+        }
+    }
+    gathered(reorder::moved(&each, from, to, after), bookmarks)
+}
+
+pub fn move_place(runtime: &Runtime, from: &str, to: &str, after: bool) -> Result<(), String> {
+    let order = runtime.places.order();
+    let changed = reordered(&order, &runtime.places.bookmarks(), from, to, after);
+    if changed == order {
+        return Ok(());
+    }
+    store::set(
+        &config_file(),
+        "sidebar.order",
+        &Value::List(changed).shown(),
+    )
+    .map(|_| ())
+}
+
+/// Turns off the setting that shows a place or a section.
+pub fn hide(entry: &str) -> Result<(), String> {
+    store::set(&config_file(), &format!("sidebar.{entry}"), "false").map(|_| ())
+}
+
+pub fn remove_bookmark(folder: &gio::File) -> Result<(), String> {
+    let path = bookmarks_file();
+    let problem =
+        |error: &dyn std::fmt::Display| format!("cannot change {}: {error}", path.display());
+    let text = std::fs::read_to_string(&path).map_err(|error| problem(&error))?;
+    // GIO writes through a symbolic link, which the file may be when it is kept with other
+    // settings, and replaces the file in one step when it is not.
+    gio::File::for_path(&path)
+        .replace_contents(
+            without_bookmark(&text, folder).as_bytes(),
+            None,
+            false,
+            gio::FileCreateFlags::NONE,
+            gio::Cancellable::NONE,
+        )
+        .map(|_| ())
+        .map_err(|error| problem(&error))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn places_and_bookmarks_move_among_each_other() {
+        let list =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
+        let order = list(&["home", "music", "bookmarks", "trash"]);
+        let marks = list(&["~/a", "~/b", "~/c", "~/d"]);
+        let go = |order: &[String], from, to, after| reordered(order, &marks, from, to, after);
+
+        assert_eq!(
+            go(&order, "trash", "home", true),
+            ["home", "trash", "music", "bookmarks"]
+        );
+        let raised = go(&order, "~/c", "home", true);
+        assert_eq!(raised, ["home", "~/c", "music", "bookmarks", "trash"]);
+        assert_eq!(go(&raised, "~/c", "~/d", false), order);
+        assert_eq!(
+            go(&order, "trash", "~/b", false),
+            ["home", "music", "~/a", "trash", "bookmarks"]
+        );
+        assert_eq!(
+            go(&order, "~/d", "~/a", false),
+            ["home", "music", "~/d", "bookmarks", "trash"]
+        );
+        assert_eq!(
+            go(&order, "home", "~/d", true),
+            ["music", "bookmarks", "home", "trash"]
+        );
+        assert_eq!(go(&order, "~/a", "~/a", true), order);
+        assert_eq!(
+            reordered(&raised, &[], "trash", "home", false),
+            ["trash", "home", "music", "bookmarks"]
+        );
+    }
 
     #[test]
     fn pinning_adds_once_and_unpinning_removes() {

@@ -416,6 +416,18 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
+#: src/ui/edit.rs
+msgid "Empty the trash?"
+msgstr ""
+
+#: src/ui/edit.rs
+msgid "This cannot be undone."
+msgstr ""
+
+#: src/ui/edit.rs
+msgid "Empty"
+msgstr ""
+
 #: src/ui/history.rs
 msgid "January"
 msgstr ""
@@ -746,7 +758,7 @@ msgstr ""
 msgid "Name"
 msgstr ""
 
-#: src/ui/picker.rs src/ui/preview.rs src/ui/tab.rs
+#: src/ui/picker.rs src/ui/preview.rs src/ui/sidebar.rs src/ui/tab.rs
 msgid "Open"
 msgstr ""
 
@@ -841,6 +853,10 @@ msgstr ""
 
 #: src/ui/preferences.rs
 msgid "Separate several shortcuts with commas, like F5, <Control>r. Clear one to leave the action without a shortcut."
+msgstr ""
+
+#: src/ui/preferences.rs
+msgid "Mouse"
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -997,6 +1013,22 @@ msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
 msgid "Pin by dragging"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Mouse button 4"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Mouse button 5"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Middle click on a folder"
+msgstr ""
+
+#: src/ui/preferences.rs src/config/settings.rs
+msgid "Middle click on a tab"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
@@ -1332,7 +1364,7 @@ msgstr ""
 msgid "Group"
 msgstr ""
 
-#: src/ui/properties.rs
+#: src/ui/properties.rs src/config/settings.rs
 msgid "Close"
 msgstr ""
 
@@ -1365,12 +1397,52 @@ msgstr ""
 msgid "Connect to a server"
 msgstr ""
 
+#: src/ui/sidebar.rs
+msgid "Hide from sidebar"
+msgstr ""
+
+#: src/ui/sidebar.rs src/ui/tab.rs
+msgid "Empty the trash…"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Remove bookmark"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Mount"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Unmount"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Disconnect"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Eject"
+msgstr ""
+
+#: src/ui/sidebar.rs
+msgid "Safely remove"
+msgstr ""
+
+#: src/ui/sidebar.rs src/ui/tab.rs
+msgid "Open in new tab"
+msgstr ""
+
 #: src/ui/sidebar.rs src/config/settings.rs
 msgid "Devices"
 msgstr ""
 
 #: src/ui/tab.rs
 msgid "Search here and in every folder below"
+msgstr ""
+
+#: src/ui/tab.rs src/config/settings.rs
+msgid "Search"
 msgstr ""
 
 #: src/ui/tab.rs src/config/settings.rs
@@ -1387,10 +1459,6 @@ msgstr ""
 
 #: src/ui/tab.rs
 msgid "Open in terminal"
-msgstr ""
-
-#: src/ui/tab.rs
-msgid "Open in new tab"
 msgstr ""
 
 #: src/ui/tab.rs
@@ -1672,6 +1740,61 @@ msgstr ""
 msgid "Could not mount {name}"
 msgstr ""
 
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Unmounting {name}…"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is unmounted"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not unmount {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Disconnecting {name}…"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is disconnected"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not disconnect {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Ejecting {name}…"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is ejected"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not eject {name}"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} can be unplugged now"
+msgstr ""
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not safely remove {name}"
+msgstr ""
+
 #: src/config/settings.rs
 msgid "Light or dark colours; \"auto\" follows the desktop and is dark when the desktop has no preference."
 msgstr ""
@@ -1762,6 +1885,74 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Icon size in the grid view, in pixels. Its default depends on the density."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "What mouse button 4, the back button at the side, does: \"nothing\" or an action from [keys]."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Nothing"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "New window"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Close window"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Next tab"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Previous tab"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Up"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Edit location"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Toggle hidden"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Toggle sidebar"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Split view"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Open terminal"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Preview"
+msgstr ""
+
+#: src/config/settings.rs
+msgid "What mouse button 5, the forward button at the side, does: \"nothing\" or an action from [keys]."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Where a middle click on a folder or a place in the sidebar opens it: \"new_tab\" or \"new_window\"."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "What a middle click on a tab does: \"close\" closes it; \"duplicate\" opens its folder in another new tab."
+msgstr ""
+
+#: src/config/settings.rs
+msgid "Duplicate"
 msgstr ""
 
 #: src/config/settings.rs
@@ -1946,54 +2137,6 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Look for a new release once a day and show a notification when one is out; for a release archive, its Update button installs it. Raf only asks GitHub where its latest release is. raf update installs it either way."
-msgstr ""
-
-#: src/config/settings.rs
-msgid "New window"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Close window"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Next tab"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Previous tab"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Up"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Edit location"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Toggle hidden"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Search"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Toggle sidebar"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Split view"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Open terminal"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Preview"
 msgstr ""
 
 #: src/config/settings.rs

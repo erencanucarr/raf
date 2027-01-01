@@ -39,7 +39,7 @@ use crate::ui::pins;
 use crate::ui::preview;
 use crate::ui::smooth;
 use crate::ui::thumbnails;
-use crate::ui::typeahead::{self, Typeahead};
+use crate::ui::typeahead;
 use crate::ui::views::{self, ViewHooks};
 
 const LIST_PAGE: &str = "list";
@@ -48,6 +48,7 @@ const MESSAGE_PAGE: &str = "message";
 const CONNECTING_PAGE: &str = "connecting";
 const ARRIVAL_WAIT: Duration = Duration::from_secs(3);
 const ZOOM_SAVE_DELAY: Duration = Duration::from_millis(1000);
+const FIND_CLOSES_AFTER: Duration = Duration::from_secs(5);
 const LIST_ICON_SIZE: &str = "view.list_icon_size";
 const GRID_ICON_SIZE: &str = "view.grid_icon_size";
 
@@ -84,6 +85,8 @@ pub struct Tab {
     root: gtk::Box,
     search_bar: gtk::SearchBar,
     search_entry: gtk::SearchEntry,
+    trash_bar: gtk::Box,
+    empty_trash: gtk::Button,
     search: RefCell<Option<Search>>,
     next_search: Cell<u64>,
     stack: gtk::Stack,
@@ -106,9 +109,10 @@ pub struct Tab {
     wants_focus: Cell<bool>,
     active: Cell<bool>,
     awaits_first_rows: Cell<bool>,
-    typeahead: RefCell<Typeahead>,
+    find_box: gtk::Box,
+    find_entry: gtk::Entry,
+    find_timeout: RefCell<Option<glib::SourceId>>,
     filter: RefCell<String>,
-    filter_typed_at: Cell<Option<Instant>>,
     picker: OnceCell<Rc<Picker>>,
     asked_for: RefCell<Vec<OsString>>,
     notice: RefCell<Option<String>>,
@@ -119,6 +123,27 @@ pub struct Tab {
     zoom_save: RefCell<Option<glib::SourceId>>,
     zoomed_keys: RefCell<Vec<&'static str>>,
     _live: crate::diagnostics::census::TabCount,
+}
+
+async fn trash_contents() -> Result<Vec<gio::File>, glib::Error> {
+    let trash = gio::File::for_uri("trash:///");
+    let children = trash
+        .enumerate_children_future(
+            gio::FILE_ATTRIBUTE_STANDARD_NAME,
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            glib::Priority::DEFAULT,
+        )
+        .await?;
+    let mut files = Vec::new();
+    loop {
+        let batch = children
+            .next_files_future(256, glib::Priority::DEFAULT)
+            .await?;
+        if batch.is_empty() {
+            return Ok(files);
+        }
+        files.extend(batch.iter().map(|info| trash.child(info.name())));
+    }
 }
 
 impl Tab {
@@ -183,7 +208,29 @@ impl Tab {
         root.set_vexpand(true);
         root.set_hexpand(true);
         root.append(&search_bar);
-        root.append(&stack);
+        let empty_trash = gtk::Button::with_label(tr("Empty the trash…"));
+        empty_trash.add_css_class("raf-pref-button");
+        empty_trash.set_hexpand(true);
+        empty_trash.set_halign(gtk::Align::End);
+        let trash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        trash_bar.add_css_class("raf-trash-bar");
+        trash_bar.set_visible(false);
+        trash_bar.append(&empty_trash);
+        root.append(&trash_bar);
+        let find_entry = gtk::Entry::new();
+        find_entry.set_width_chars(16);
+        find_entry.set_max_width_chars(16);
+        find_entry.update_property(&[gtk::accessible::Property::Label(tr("Search"))]);
+        let find_box = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        find_box.add_css_class("raf-find");
+        find_box.set_halign(gtk::Align::End);
+        find_box.set_valign(gtk::Align::End);
+        find_box.set_visible(false);
+        find_box.append(&find_entry);
+        let overlay = gtk::Overlay::new();
+        overlay.set_child(Some(&stack));
+        overlay.add_overlay(&find_box);
+        root.append(&overlay);
 
         let tab = Rc::new(Self {
             runtime: Rc::clone(runtime),
@@ -191,6 +238,8 @@ impl Tab {
             root,
             search_bar,
             search_entry,
+            trash_bar,
+            empty_trash,
             search: RefCell::default(),
             next_search: Cell::new(0),
             stack,
@@ -213,9 +262,10 @@ impl Tab {
             wants_focus: Cell::new(false),
             active: Cell::new(true),
             awaits_first_rows: Cell::new(false),
-            typeahead: RefCell::default(),
+            find_box,
+            find_entry,
+            find_timeout: RefCell::default(),
             filter: RefCell::default(),
-            filter_typed_at: Cell::new(None),
             picker: OnceCell::new(),
             asked_for: RefCell::default(),
             notice: RefCell::default(),
@@ -229,6 +279,12 @@ impl Tab {
         this.replace(Rc::downgrade(&tab));
         tab.connect_list_signals();
         tab.connect_search_signals();
+        tab.connect_find_signals();
+        tab.empty_trash.connect_clicked(glib::clone!(
+            #[weak]
+            tab,
+            move |_| tab.ask_empty_trash()
+        ));
         tab.stack.add_controller(tab.empty_view_keys());
         tab.stack.add_controller(tab.zoom_controller());
         tab.accept_drops();
@@ -304,11 +360,13 @@ impl Tab {
             let (Some(tab), Some(area)) = (weak.upgrade(), gesture.widget()) else {
                 return;
             };
-            if keeps_selection(gesture.current_event_state()) || !views::is_empty_space(&area, x, y)
-            {
+            if !views::is_empty_space(&area, x, y) {
                 return;
             }
-            tab.selection.unselect_all();
+            if !keeps_selection(gesture.current_event_state()) {
+                tab.selection.unselect_all();
+            }
+            tab.leave_find();
         });
         gesture
     }
@@ -323,6 +381,7 @@ impl Tab {
             };
             gesture.set_state(gtk::EventSequenceState::Claimed);
             tab.selection.unselect_all();
+            tab.leave_find();
             if widget.root().and_then(|root| root.focus()).is_none() {
                 tab.request_focus();
             }
@@ -330,21 +389,7 @@ impl Tab {
             popover.add_css_class("raf-drop-menu");
             popover.set_parent(&widget);
             menus::at_pointer(&popover, x, y);
-            let item = |title: &str, run: Box<dyn Fn()>| {
-                let button = gtk::Button::with_label(title);
-                button.set_has_frame(false);
-                if let Some(label) = button.child().and_downcast::<gtk::Label>() {
-                    label.set_xalign(0.0);
-                }
-                let shown = popover.downgrade();
-                button.connect_clicked(move |_| {
-                    if let Some(popover) = shown.upgrade() {
-                        popover.popdown();
-                    }
-                    run();
-                });
-                button
-            };
+            let item = |title: &str, run: Box<dyn Fn()>| menus::item(&popover, title, run);
             let making = Rc::downgrade(&tab);
             let new_folder = item(
                 tr("New folder"),
@@ -486,19 +531,7 @@ impl Tab {
         pages.add_named(&column, Some("main"));
         popover.set_child(Some(&pages));
         let button_in = |column: &gtk::Box, title: &str, run: Box<dyn Fn()>| {
-            let button = gtk::Button::with_label(title);
-            button.set_has_frame(false);
-            if let Some(label) = button.child().and_downcast::<gtk::Label>() {
-                label.set_xalign(0.0);
-            }
-            let shown = popover.downgrade();
-            button.connect_clicked(move |_| {
-                if let Some(popover) = shown.upgrade() {
-                    popover.popdown();
-                }
-                run();
-            });
-            column.append(&button);
+            column.append(&menus::item(&popover, title, run));
         };
         let add = |title: &str, run: Box<dyn Fn()>| button_in(&column, title, run);
 
@@ -1093,6 +1126,34 @@ impl Tab {
         }
     }
 
+    pub fn ask_empty_trash(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let found = trash_contents().await;
+            let Some(tab) = weak.upgrade() else {
+                return;
+            };
+            match found {
+                Ok(files) if files.is_empty() => {}
+                Ok(files) => {
+                    edit::ask_empty_trash(tab.parent_window().as_ref(), files, tab.starter());
+                }
+                Err(error) => tab.show_notice(error.message().to_string()),
+            }
+        });
+    }
+
+    fn refresh_trash_bar(&self) {
+        let trash = self
+            .folder()
+            .filter(|folder| folder.location().equal(&gio::File::for_uri("trash:///")));
+        self.trash_bar.set_visible(
+            self.picker.get().is_none() && trash.as_ref().is_some_and(|folder| folder.len() > 0),
+        );
+        self.empty_trash
+            .set_sensitive(trash.is_some_and(|folder| !folder.is_loading()));
+    }
+
     pub fn copy_selected(&self, cut: bool) {
         let files = self.selected_files();
         if files.is_empty() {
@@ -1340,6 +1401,7 @@ impl Tab {
     }
 
     fn notify_changed(&self) {
+        self.refresh_trash_bar();
         let callback = self.changed.borrow().clone();
         if let Some(callback) = callback {
             callback();
@@ -1463,7 +1525,6 @@ impl Tab {
         self.stop_connecting();
         let folder = self.runtime.folders.open(location);
         self.filter.borrow_mut().clear();
-        self.filter_typed_at.set(None);
         self.asked_for.replace(selection.clone());
         if self.model.is_filtered() {
             self.model.set_filter(self.shown_filter(), &[]);
@@ -1488,7 +1549,7 @@ impl Tab {
         self.runtime.folders.trim();
 
         self.pending_selection.replace(selection);
-        self.typeahead.borrow_mut().clear();
+        self.close_find();
         self.notice.replace(None);
         self.wants_focus.set(true);
         self.awaits_first_rows.set(timing::is_enabled());
@@ -1827,7 +1888,7 @@ impl Tab {
     pub fn apply_config(self: &Rc<Self>, previous: &Config, current: &Config) {
         thumbnails::set_shown(current.view.thumbnails);
         if previous.view.typing != current.view.typing {
-            self.typeahead.borrow_mut().clear();
+            self.close_find();
             if !self.filter.borrow().is_empty() {
                 self.clear_filter();
             }
@@ -1939,6 +2000,7 @@ impl Tab {
     pub fn retranslate(&self) {
         self.search_entry
             .set_placeholder_text(Some(tr("Search here and in every folder below")));
+        self.empty_trash.set_label(tr("Empty the trash…"));
         views::retranslate(&self.column_view);
     }
 
@@ -1996,22 +2058,203 @@ impl Tab {
         );
     }
 
-    fn search(&self, prefix: &str) {
-        if prefix.is_empty() {
+    fn connect_find_signals(self: &Rc<Self>) {
+        self.find_entry.connect_changed(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            move |entry| {
+                if !tab.find_box.is_visible() {
+                    return;
+                }
+                if tab.filters_typing() {
+                    tab.filter.replace(entry.text().trim_start().to_string());
+                    tab.apply_filter();
+                } else {
+                    tab.find(&entry.text());
+                }
+                tab.keep_find_open();
+            }
+        ));
+        for property in ["cursor-position", "selection-bound"] {
+            self.find_entry.connect_notify_local(
+                Some(property),
+                glib::clone!(
+                    #[weak(rename_to = tab)]
+                    self,
+                    move |_, _| {
+                        if tab.find_box.is_visible() {
+                            tab.keep_find_open();
+                        }
+                    }
+                ),
+            );
+        }
+        self.find_entry.connect_activate(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            move |_| {
+                let chosen = tab.selection.selection();
+                if tab.filter.borrow().is_empty() {
+                    tab.close_find();
+                }
+                if !chosen.is_empty() {
+                    tab.activate(chosen.minimum());
+                }
+            }
+        ));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                match key {
+                    gdk::Key::Escape => {
+                        tab.close_find();
+                        if !tab.filter.borrow().is_empty() {
+                            tab.clear_filter();
+                        }
+                    }
+                    gdk::Key::Down | gdk::Key::KP_Down => tab.step_find(typeahead::Step::Next),
+                    gdk::Key::Up | gdk::Key::KP_Up => tab.step_find(typeahead::Step::Previous),
+                    _ => return glib::Propagation::Proceed,
+                }
+                glib::Propagation::Stop
+            }
+        ));
+        self.find_entry.add_controller(keys);
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            move |focus| {
+                // Closing moves the focus, which GTK does not allow while it is moving it.
+                let focus = focus.clone();
+                glib::idle_add_local_once(move || {
+                    if !focus.contains_focus() {
+                        tab.dismiss_find();
+                    }
+                });
+            }
+        ));
+        self.find_entry.add_controller(focus);
+    }
+
+    fn open_find(self: &Rc<Self>, character: char) {
+        self.wants_focus.set(false);
+        self.find_entry.set_text(&character.to_string());
+        self.find_box.set_visible(true);
+        self.find_entry.grab_focus_without_selecting();
+        self.find_entry.set_position(-1);
+        self.step_find(typeahead::Step::Next);
+    }
+
+    fn open_filter(self: &Rc<Self>, text: &str) {
+        self.wants_focus.set(false);
+        self.find_box.set_visible(true);
+        self.find_entry.grab_focus_without_selecting();
+        self.find_entry.set_text(text);
+        self.find_entry.set_position(-1);
+    }
+
+    /// Closes the box unless it holds a filter, which stays in force until Esc.
+    fn dismiss_find(&self) {
+        if self.filter.borrow().is_empty() {
+            self.close_find();
+        }
+    }
+
+    fn close_find(&self) {
+        if let Some(timeout) = self.find_timeout.take() {
+            timeout.remove();
+        }
+        if !self.find_box.is_visible() {
             return;
         }
-        let chosen = self.selection.selection();
-        let current = (!chosen.is_empty()).then(|| chosen.minimum() as usize);
-        let count = self.model.n_items() as usize;
-        let found = typeahead::next_match(
-            count,
-            |index| self.model.sort_key_at(index),
-            prefix,
-            current,
+        let had_focus = self.find_focus().is_some();
+        self.find_box.set_visible(false);
+        self.find_entry.set_text("");
+        if had_focus {
+            self.request_focus();
+            let chosen = self.selection.selection();
+            if !chosen.is_empty() {
+                self.scroll_to(chosen.minimum(), gtk::ListScrollFlags::FOCUS);
+            }
+        }
+    }
+
+    fn leave_find(&self) {
+        if self.find_focus().is_some() {
+            self.request_focus();
+        }
+        self.dismiss_find();
+    }
+
+    fn find_focus(&self) -> Option<gtk::Widget> {
+        let focus = self.find_entry.root()?.focus()?;
+        focus.is_ancestor(&self.find_entry).then_some(focus)
+    }
+
+    fn keep_find_open(self: &Rc<Self>) {
+        let timeout = glib::timeout_add_local_once(
+            FIND_CLOSES_AFTER,
+            glib::clone!(
+                #[weak(rename_to = tab)]
+                self,
+                move || {
+                    tab.find_timeout.take();
+                    let in_menu = tab
+                        .find_focus()
+                        .is_some_and(|focus| !focus.is::<gtk::Text>());
+                    if in_menu {
+                        tab.keep_find_open();
+                    } else {
+                        tab.dismiss_find();
+                    }
+                }
+            ),
         );
+        if let Some(earlier) = self.find_timeout.replace(Some(timeout)) {
+            earlier.remove();
+        }
+    }
+
+    fn find(&self, typed: &str) {
+        self.select_found(typeahead::next_match(
+            self.model.n_items() as usize,
+            |index| self.model.sort_key_at(index),
+            typed,
+            self.chosen_index(),
+        ));
+    }
+
+    fn step_find(self: &Rc<Self>, step: typeahead::Step) {
+        let count = self.model.n_items() as usize;
+        let current = self.chosen_index();
+        self.select_found(if self.filters_typing() {
+            typeahead::step(count, current, step)
+        } else {
+            typeahead::step_match(
+                count,
+                |index| self.model.sort_key_at(index),
+                &self.find_entry.text(),
+                current,
+                step,
+            )
+        });
+        self.keep_find_open();
+    }
+
+    fn chosen_index(&self) -> Option<usize> {
+        let chosen = self.selection.selection();
+        (!chosen.is_empty()).then(|| chosen.minimum() as usize)
+    }
+
+    fn select_found(&self, found: Option<usize>) {
         if let Some(position) = found.and_then(|index| u32::try_from(index).ok()) {
-            let flags = gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT;
-            self.scroll_to(position, flags);
+            // Without FOCUS, so that the keys keep going to the entry.
+            self.scroll_to(position, gtk::ListScrollFlags::SELECT);
         }
     }
 
@@ -2029,55 +2272,53 @@ impl Tab {
         if key == gdk::Key::Escape {
             return self.escape();
         }
-        let now = Instant::now();
         let searching = self.is_searching() || self.search_bar.is_search_mode();
         if self.filters_typing() {
-            return self.handle_filter_key(key, now);
+            return self.handle_filter_key(key);
         }
         if key == gdk::Key::BackSpace {
-            let edited = self.typeahead.borrow_mut().pop(now).map(str::to_string);
-            match edited {
-                Some(prefix) => self.search(&prefix),
-                None if !searching => self.go_up(),
-                None => {}
-            }
-            return glib::Propagation::Stop;
-        }
-        let typed = key.to_unicode().and_then(|character| {
-            self.typeahead
-                .borrow_mut()
-                .push(character, now)
-                .map(str::to_string)
-        });
-        match typed {
-            Some(prefix) => {
-                self.search(&prefix);
-                glib::Propagation::Stop
-            }
-            None => glib::Propagation::Proceed,
-        }
-    }
-
-    fn handle_filter_key(self: &Rc<Self>, key: gdk::Key, now: Instant) -> glib::Propagation {
-        let empty = self.filter.borrow().is_empty();
-        if key == gdk::Key::BackSpace {
-            if empty {
+            if !searching {
                 self.go_up();
-            } else {
-                self.filter.borrow_mut().pop();
-                self.filter_typed_at.set(Some(now));
-                self.apply_filter();
             }
             return glib::Propagation::Stop;
         }
         match key.to_unicode() {
-            Some(character) if self.extend_filter(character, now) => glib::Propagation::Stop,
+            Some(character)
+                if !character.is_control()
+                    && !character.is_whitespace()
+                    && self.model.n_items() > 0 =>
+            {
+                self.open_find(character);
+                glib::Propagation::Stop
+            }
+            _ => glib::Propagation::Proceed,
+        }
+    }
+
+    fn handle_filter_key(self: &Rc<Self>, key: gdk::Key) -> glib::Propagation {
+        let mut text = self.filter.borrow().clone();
+        if key == gdk::Key::BackSpace {
+            if text.pop().is_some() {
+                self.open_filter(&text);
+            } else {
+                self.go_up();
+            }
+            return glib::Propagation::Stop;
+        }
+        match key.to_unicode() {
+            Some(character)
+                if !character.is_control() && !(text.is_empty() && character.is_whitespace()) =>
+            {
+                text.push(character);
+                self.open_filter(&text);
+                glib::Propagation::Stop
+            }
             _ => glib::Propagation::Proceed,
         }
     }
 
     fn escape(self: &Rc<Self>) -> glib::Propagation {
-        self.typeahead.borrow_mut().clear();
+        self.close_find();
         let state = Escaping {
             filtered: self.filters_typing() && !self.filter.borrow().is_empty(),
             searching: self.is_searching() || self.search_bar.is_search_mode(),
@@ -2093,28 +2334,6 @@ impl Tab {
             Escape::PassOn => return glib::Propagation::Proceed,
         }
         glib::Propagation::Stop
-    }
-
-    fn extend_filter(&self, character: char, now: Instant) -> bool {
-        let empty = self.filter.borrow().is_empty();
-        if character.is_control() || (empty && character.is_whitespace()) {
-            return false;
-        }
-        self.filter.borrow_mut().push(character);
-        self.filter_typed_at.set(Some(now));
-        self.apply_filter();
-        true
-    }
-
-    fn some_name_contains(&self, character: char) -> bool {
-        let mut wanted = self.filter.borrow().clone();
-        wanted.push(character);
-        let wanted = typeahead::loosened(&wanted);
-        (0..self.model.n_items()).any(|position| {
-            self.model.entry_at(position).is_some_and(|object| {
-                typeahead::contains_loosely(&object.entry().display_name(), &wanted)
-            })
-        })
     }
 
     fn chosen_name(&self) -> Option<OsString> {
@@ -2157,6 +2376,7 @@ impl Tab {
 
     pub fn set_picker(&self, picker: &Rc<Picker>) {
         let _ = self.picker.set(Rc::clone(picker));
+        self.refresh_trash_bar();
     }
 
     fn keep_one_selected(&self, position: u32, count: u32) {
@@ -2176,6 +2396,7 @@ impl Tab {
         if self.is_searching() {
             return;
         }
+        let typing = self.find_focus().is_some();
         let kept = self.chosen_name();
         self.refilter();
         let position = kept
@@ -2183,13 +2404,18 @@ impl Tab {
             .or((self.model.n_items() > 0).then_some(0));
         match position {
             Some(position) => {
-                let flags = gtk::ListScrollFlags::FOCUS | gtk::ListScrollFlags::SELECT;
+                let mut flags = gtk::ListScrollFlags::SELECT;
+                if !typing {
+                    flags |= gtk::ListScrollFlags::FOCUS;
+                }
                 self.scroll_to(position, flags);
                 self.stack.set_focusable(false);
             }
             None => {
                 self.stack.set_focusable(true);
-                self.stack.grab_focus();
+                if !typing {
+                    self.stack.grab_focus();
+                }
             }
         }
         self.notify_changed();
@@ -2197,33 +2423,7 @@ impl Tab {
 
     fn clear_filter(&self) {
         self.filter.borrow_mut().clear();
-        self.filter_typed_at.set(None);
         self.apply_filter();
-    }
-
-    pub fn continue_typeahead(&self, character: char) -> bool {
-        let now = Instant::now();
-        if self.filters_typing() {
-            let recent = self.filter_typed_at.get().is_some_and(|typed| {
-                now.duration_since(typed) < typeahead::PAUSE_THAT_STARTS_A_NEW_SEARCH
-            });
-            return recent
-                && !self.filter.borrow().is_empty()
-                && self.some_name_contains(character)
-                && self.extend_filter(character, now);
-        }
-        if !self.typeahead.borrow().is_active(now) {
-            return false;
-        }
-        let typed = self
-            .typeahead
-            .borrow_mut()
-            .push(character, now)
-            .map(str::to_string);
-        if let Some(prefix) = typed {
-            self.search(&prefix);
-        }
-        true
     }
 
     fn file_of(&self, object: &EntryObject) -> gio::File {
@@ -2376,8 +2576,7 @@ impl Tab {
             running: true,
         }));
         self.filter.borrow_mut().clear();
-        self.filter_typed_at.set(None);
-        self.typeahead.borrow_mut().clear();
+        self.close_find();
         self.notice.replace(None);
         self.model.set_filter(self.shown_filter(), &[]);
         views::show_folder_column(&self.column_view, &self.folder_column, true);
@@ -2694,6 +2893,7 @@ fn offer_if(column: &gtk::Box, available: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{act, on_screen, wait};
 
     #[test]
     fn zooming_steps_the_icon_size_of_the_view() {
@@ -2767,5 +2967,55 @@ mod tests {
         assert_eq!(zoomed_icon_size(ViewMode::Grid, 24, -1).1, 24);
         assert_eq!(zoomed_icon_size(ViewMode::Grid, 250, 1).1, 256);
         assert_eq!(zoomed_icon_size(ViewMode::Grid, 64, i32::MAX).1, 256);
+    }
+
+    #[test]
+    fn searching_and_hidden_files_change_what_is_shown() {
+        on_screen(
+            module_path!(),
+            "searching_and_hidden_files_change_what_is_shown",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+                for name in ["report", "other", ".hidden", "inner/report 2"] {
+                    std::fs::write(files.join(name), "").unwrap();
+                }
+            },
+            |context, window, files| {
+                let _ = files;
+                let tab = window.current_tab().unwrap();
+                let shown = || -> Vec<String> {
+                    let mut names: Vec<String> = (0..tab.model.n_items())
+                        .filter_map(|position| tab.model.item(position))
+                        .filter_map(|item| item.downcast::<EntryObject>().ok())
+                        .map(|object| object.entry().file_name().to_string_lossy().into_owned())
+                        .collect();
+                    names.sort();
+                    names
+                };
+                assert_eq!(shown(), ["inner", "other", "report"]);
+                act(window, "toggle-hidden");
+                assert_eq!(shown(), [".hidden", "inner", "other", "report"]);
+                act(window, "toggle-hidden");
+
+                act(window, "search");
+                tab.search_entry.set_text("report");
+                wait(context, || {
+                    shown() == ["report", "report 2"] && !tab.is_busy()
+                });
+                assert!(tab.is_searching());
+                tab.close_search();
+                assert!(!tab.is_searching());
+                assert_eq!(shown(), ["inner", "other", "report"]);
+
+                tab.open_find('o');
+                assert_eq!(tab.chosen_name(), Some(OsString::from("other")));
+                tab.close_find();
+                tab.filter.replace("oth".to_string());
+                tab.apply_filter();
+                assert_eq!(shown(), ["other"]);
+                tab.clear_filter();
+                assert_eq!(shown(), ["inner", "other", "report"]);
+            },
+        );
     }
 }

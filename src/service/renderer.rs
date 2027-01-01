@@ -190,4 +190,25 @@ mod tests {
             None
         );
     }
+
+    #[test]
+    fn programs_raf_starts_get_back_the_users_own_setting() {
+        let Some(_) = crate::testing::isolated(
+            module_path!(),
+            "programs_raf_starts_get_back_the_users_own_setting",
+            |_, command| {
+                command
+                    .env(MARKER, "1")
+                    .env(DISABLE, format!("theirs:{PROTOCOL}"));
+            },
+        ) else {
+            return;
+        };
+        assert!(owns_blur());
+        let mut command = Command::new("true");
+        restore_child_environment(&mut command);
+        let set: Vec<_> = command.get_envs().collect();
+        assert!(set.contains(&(OsStr::new(MARKER), None)));
+        assert!(set.contains(&(OsStr::new(DISABLE), Some(OsStr::new("theirs")))));
+    }
 }

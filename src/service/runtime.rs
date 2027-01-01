@@ -65,3 +65,42 @@ impl Runtime {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_runtime_keeps_history_and_forgets_looks_as_configured() {
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "the_runtime_keeps_history_and_forgets_looks_as_configured",
+            |_, _| {},
+        ) else {
+            return;
+        };
+        let looks = root.join("state/raf/folders");
+        std::fs::create_dir_all(looks.parent().unwrap()).unwrap();
+        std::fs::write(&looks, "\"file:///a\" = { view = \"grid\" }\n").unwrap();
+        let runtime = |text: &str| {
+            let (sender, _) = async_channel::unbounded();
+            Runtime::new(
+                Config::read(text).0,
+                FolderCache::new(1, 1, sender),
+                gio::File::for_path(&root),
+            )
+        };
+        let folder = gio::File::for_uri("file:///a");
+        crate::testing::with_default_loop(|_| {
+            let kept = runtime("[history]\nenabled = true\n[view]\nremember_folders = true\n");
+            assert!(kept.operations.keeps_history());
+            assert!(kept.looks.view(&folder).is_some());
+            assert!(!kept.replace_actions(Actions::default()));
+
+            let forgetful =
+                runtime("[history]\nenabled = false\n[view]\nremember_folders = false\n");
+            assert!(!forgetful.operations.keeps_history());
+            assert!(forgetful.looks.view(&folder).is_none());
+        });
+    }
+}

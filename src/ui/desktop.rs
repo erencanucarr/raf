@@ -407,4 +407,25 @@ mod tests {
         assert_eq!(scheme_of(&twice), Some(1));
         assert_eq!(scheme_of(&"dark".to_variant()), None);
     }
+
+    #[test]
+    fn themes_are_found_in_the_data_and_home_folders() {
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "themes_are_found_in_the_data_and_home_folders",
+            |_, command| {
+                command.env("XDG_CURRENT_DESKTOP", "ubuntu:GNOME");
+            },
+        ) else {
+            return;
+        };
+        for theme in ["data/themes/Mine", ".themes/Yours"] {
+            std::fs::create_dir_all(root.join(theme).join("gtk-4.0")).unwrap();
+        }
+        std::fs::create_dir_all(root.join(".themes/Old/gtk-3.0")).unwrap();
+        assert!(is_installed("Mine"));
+        assert!(is_installed("Yours"));
+        assert!(!is_installed("Old"));
+        assert!(on_gnome());
+    }
 }

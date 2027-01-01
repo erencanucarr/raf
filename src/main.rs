@@ -8,6 +8,8 @@ mod operations;
 mod perf;
 mod places;
 mod service;
+#[cfg(test)]
+mod testing;
 mod ui;
 use std::ffi::OsString;
 

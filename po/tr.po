@@ -588,13 +588,57 @@ msgstr "Gizlileri göster"
 msgid "Show hidden files."
 msgstr "Gizli dosyaları gösterir."
 
+#: src/ui/preferences.rs
+msgid "Mouse"
+msgstr "Fare"
+
+#: src/ui/preferences.rs
+msgid "Mouse button 4"
+msgstr "Fare düğmesi 4"
+
+#: src/ui/preferences.rs
+msgid "Mouse button 5"
+msgstr "Fare düğmesi 5"
+
+#: src/ui/preferences.rs
+msgid "Middle click on a folder"
+msgstr "Klasöre orta tık"
+
+#: src/ui/preferences.rs
+msgid "Middle click on a tab"
+msgstr "Sekmeye orta tık"
+
+#: src/config/settings.rs
+msgid "Nothing"
+msgstr "Hiçbir şey"
+
+#: src/config/settings.rs
+msgid "Duplicate"
+msgstr "Çoğalt"
+
+#: src/config/settings.rs
+msgid "What mouse button 4, the back button at the side, does: \"nothing\" or an action from [keys]."
+msgstr "4. fare düğmesinin, yani yandaki geri düğmesinin ne yapacağı: \"nothing\" (hiçbir şey) ya da [keys] altındaki bir eylem."
+
+#: src/config/settings.rs
+msgid "What mouse button 5, the forward button at the side, does: \"nothing\" or an action from [keys]."
+msgstr "5. fare düğmesinin, yani yandaki ileri düğmesinin ne yapacağı: \"nothing\" (hiçbir şey) ya da [keys] altındaki bir eylem."
+
+#: src/config/settings.rs
+msgid "Where a middle click on a folder or a place in the sidebar opens it: \"new_tab\" or \"new_window\"."
+msgstr "Bir klasöre ya da kenar çubuğundaki bir yere orta tıklayınca nerede açılacağı: \"new_tab\" yeni sekmede, \"new_window\" yeni pencerede açar."
+
+#: src/config/settings.rs
+msgid "What a middle click on a tab does: \"close\" closes it; \"duplicate\" opens its folder in another new tab."
+msgstr "Bir sekmeye orta tıklayınca ne olacağı: \"close\" sekmeyi kapatır; \"duplicate\" klasörünü yeni bir sekmede de açar."
+
 #: src/config/settings.rs
 msgid "Typing"
 msgstr "Yazınca"
 
 #: src/config/settings.rs
-msgid "What typing in a folder does: "select" jumps to the first name that starts with it; "filter" shows only the names that contain it."
-msgstr "Klasörde yazınca ne olacağı: "select" yazılanla başlayan ilk ada atlar; "filter" yalnızca yazılanı içeren adları gösterir."
+msgid "What typing in a folder does: \"select\" jumps to the first name that starts with it; \"filter\" shows only the names that contain it."
+msgstr "Klasörde yazınca ne olacağı: \"select\" yazılanla başlayan ilk ada atlar; \"filter\" yalnızca yazılanı içeren adları gösterir."
 
 #: src/config/settings.rs
 msgid "Filter"
@@ -1149,6 +1193,18 @@ msgstr "{name} silinecek."
 
 msgid "It does not go to the trash, and this cannot be undone."
 msgstr "Çöpe gitmez ve bu işlem geri alınamaz."
+
+msgid "Empty the trash?"
+msgstr "Çöp boşaltılsın mı?"
+
+msgid "This cannot be undone."
+msgstr "Bu işlem geri alınamaz."
+
+msgid "Empty"
+msgstr "Boşalt"
+
+msgid "Empty the trash…"
+msgstr "Çöpü boşalt…"
 
 #: src/ui/bulk.rs
 msgid "Rename {count} item"
@@ -1819,3 +1875,86 @@ msgstr "{name}: reddedildi, çünkü içindeki bir öğe klasörün dışına ç
 #, python-brace-format
 msgid "{name}: cannot extract into a folder Raf is still filling"
 msgstr "{name}: Raf'ın hâlâ doldurduğu bir klasöre çıkarılamaz"
+
+#: src/ui/sidebar.rs
+msgid "Hide from sidebar"
+msgstr "Kenar çubuğunda gizle"
+
+#: src/ui/sidebar.rs
+msgid "Remove bookmark"
+msgstr "Yer imini kaldır"
+
+#: src/ui/sidebar.rs
+msgid "Mount"
+msgstr "Bağla"
+
+#: src/ui/sidebar.rs
+msgid "Unmount"
+msgstr "Ayır"
+
+#: src/ui/sidebar.rs
+msgid "Disconnect"
+msgstr "Bağlantıyı kes"
+
+#: src/ui/sidebar.rs
+msgid "Eject"
+msgstr "Çıkar"
+
+#: src/ui/sidebar.rs
+msgid "Safely remove"
+msgstr "Güvenle kaldır"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Unmounting {name}…"
+msgstr "{name} ayrılıyor…"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is unmounted"
+msgstr "{name} ayrıldı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not unmount {name}"
+msgstr "{name} ayrılamadı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Disconnecting {name}…"
+msgstr "{name} bağlantısı kesiliyor…"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is disconnected"
+msgstr "{name} bağlantısı kesildi"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not disconnect {name}"
+msgstr "{name} bağlantısı kesilemedi"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Ejecting {name}…"
+msgstr "{name} çıkarılıyor…"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} is ejected"
+msgstr "{name} çıkarıldı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not eject {name}"
+msgstr "{name} çıkarılamadı"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "{name} can be unplugged now"
+msgstr "{name} artık çıkarılabilir"
+
+#: src/ui/window.rs
+#, python-brace-format
+msgid "Could not safely remove {name}"
+msgstr "{name} güvenle kaldırılamadı"

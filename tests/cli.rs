@@ -1,8 +1,9 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
-fn raf(home: &Path, arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_raf"))
+fn command(program: &Path, home: &Path, arguments: &[&str]) -> Command {
+    let mut command = Command::new(program);
+    command
         .args(arguments)
         .env_clear()
         .env("HOME", home)
@@ -11,7 +12,30 @@ fn raf(home: &Path, arguments: &[&str]) -> Output {
         .env(
             "DBUS_SESSION_BUS_ADDRESS",
             "unix:path=/nonexistent/raf-test-bus",
-        )
+        );
+    command
+}
+
+fn raf(home: &Path, arguments: &[&str]) -> Output {
+    command(Path::new(env!("CARGO_BIN_EXE_raf")), home, arguments)
+        .output()
+        .unwrap()
+}
+
+/// Puts a shell script named `name` in `home/bin`. Tests make that folder the whole `PATH`,
+/// so no real program of that name can run.
+fn fake_program(home: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = home.join("bin");
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(name);
+    std::fs::write(&path, format!("#!/bin/sh\n{script}")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn raf_with_fakes(home: &Path, arguments: &[&str]) -> Output {
+    command(Path::new(env!("CARGO_BIN_EXE_raf")), home, arguments)
+        .env("PATH", home.join("bin"))
         .output()
         .unwrap()
 }
@@ -179,4 +203,244 @@ fn actions_are_listed_and_checked() {
     let broken = raf(home.path(), &["actions", "check"]);
     assert_eq!(broken.status.code(), Some(1));
     assert!(stdout(&broken).contains("bad.toml: line 2: error: {paths} must be a whole argument"));
+}
+
+const FAKE_SYSTEMCTL: &str = r#"
+echo "$*" >> "$HOME/calls"
+case "$*" in
+    *"cat raf.service"*) [ -e "$XDG_CONFIG_HOME/systemd/user/raf.service" ] ;;
+    *"is-active graphical-session.target"*) echo active ;;
+    *"is-active"*) echo inactive; exit 3 ;;
+    *"enable --now"*) [ ! -e "$HOME/refuse" ] || { echo "access denied" >&2; exit 1; } ;;
+esac
+"#;
+
+#[test]
+fn enabling_the_service_writes_a_unit_and_disabling_removes_it() {
+    let home = tempfile::tempdir().unwrap();
+    fake_program(home.path(), "systemctl", FAKE_SYSTEMCTL);
+    let unit = home.path().join("config/systemd/user/raf.service");
+    let enabled = raf_with_fakes(home.path(), &["service", "enable"]);
+    assert!(enabled.status.success(), "{enabled:?}");
+    let text = std::fs::read_to_string(&unit).unwrap();
+    assert!(text.contains(&format!(
+        "ExecStart={} --gapplication-service\n",
+        env!("CARGO_BIN_EXE_raf")
+    )));
+    let calls = std::fs::read_to_string(home.path().join("calls")).unwrap();
+    let reload = calls.find("daemon-reload").unwrap();
+    assert!(reload < calls.find("enable --now raf.service").unwrap());
+
+    let disabled = raf_with_fakes(home.path(), &["service", "disable"]);
+    assert!(disabled.status.success(), "{disabled:?}");
+    assert!(!unit.exists());
+}
+
+#[test]
+fn a_unit_raf_did_not_write_is_left_alone() {
+    let home = tempfile::tempdir().unwrap();
+    fake_program(home.path(), "systemctl", FAKE_SYSTEMCTL);
+    let folder = home.path().join("config/systemd/user");
+    std::fs::create_dir_all(&folder).unwrap();
+    let unit = folder.join("raf.service");
+    let mine = "[Service]\nExecStart=/opt/raf\n";
+    std::fs::write(&unit, mine).unwrap();
+    for action in ["enable", "disable"] {
+        let output = raf_with_fakes(home.path(), &["service", action]);
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(std::fs::read_to_string(&unit).unwrap(), mine, "{action}");
+    }
+}
+
+#[test]
+fn a_refused_enable_fails_with_the_reason() {
+    let home = tempfile::tempdir().unwrap();
+    fake_program(home.path(), "systemctl", FAKE_SYSTEMCTL);
+    std::fs::write(home.path().join("refuse"), "").unwrap();
+    let output = raf_with_fakes(home.path(), &["service", "enable"]);
+    assert_eq!(output.status.code(), Some(1));
+    let shown = String::from_utf8_lossy(&output.stderr);
+    assert!(shown.contains("could not enable raf.service"), "{shown}");
+}
+
+const FAKE_CURL: &str = r#"
+[ ! -e "$HOME/offline" ] || { echo "no route to host" >&2; exit 7; }
+printf 'https://github.com/erencanucarr/raf/releases/tag/v%s' "$(read -r v < "$HOME/latest"; echo "$v")"
+"#;
+
+/// A home with the built program linked in at `place`, and fake network and build tools. The
+/// program must not run from the real target folder, where `raf update` finds this checkout.
+fn home_with_program(place: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let home = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let program = home.path().join(place);
+    std::fs::create_dir_all(program.parent().unwrap()).unwrap();
+    std::fs::hard_link(env!("CARGO_BIN_EXE_raf"), &program).unwrap();
+    fake_program(home.path(), "curl", FAKE_CURL);
+    for name in ["git", "cargo"] {
+        let script = format!(
+            "echo \"{name} $* in $PWD\" >> \"$HOME/calls\"\n[ ! -e \"$HOME/{name}-fails\" ]\n"
+        );
+        fake_program(home.path(), name, &script);
+    }
+    std::fs::write(home.path().join("latest"), "99.0.0\n").unwrap();
+    (home, program)
+}
+
+fn update(home: &Path, program: &Path, arguments: &[&str]) -> Output {
+    command(program, home, arguments)
+        .env("PATH", home.join("bin"))
+        .current_dir(home)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn a_copied_out_build_is_told_how_to_update() {
+    let (home, program) = home_with_program("apps/raf");
+    let newer = update(home.path(), &program, &["update"]);
+    assert!(newer.status.success(), "{newer:?}");
+    assert!(stdout(&newer).contains("raf 99.0.0 is out"));
+    assert!(stdout(&newer).contains("was built from source"));
+
+    std::fs::write(home.path().join("latest"), "0.0.1\n").unwrap();
+    let current = update(home.path(), &program, &["update"]);
+    assert!(stdout(&current).contains("is the latest release"));
+
+    std::fs::write(home.path().join("offline"), "").unwrap();
+    let offline = update(home.path(), &program, &["update"]);
+    assert_eq!(offline.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&offline.stderr).contains("no route to host"));
+    assert!(!home.path().join("calls").exists());
+}
+
+#[test]
+fn a_checkout_is_pulled_and_built_only_when_agreed() {
+    let (home, program) = home_with_program("src/target/release/raf");
+    let checkout = home.path().join("src");
+    std::fs::create_dir(checkout.join(".git")).unwrap();
+    std::fs::write(checkout.join("Cargo.toml"), "[package]\nname = \"raf\"\n").unwrap();
+    let calls = home.path().join("calls");
+
+    let check = update(home.path(), &program, &["update", "--check"]);
+    assert!(stdout(&check).contains("The latest release is 99.0.0."));
+    let unasked = update(home.path(), &program, &["update"]);
+    assert_eq!(unasked.status.code(), Some(1));
+    assert!(!calls.exists());
+
+    let agreed = update(home.path(), &program, &["update", "--yes"]);
+    assert!(agreed.status.success(), "{agreed:?}");
+    let pull = format!(
+        "git -C {} pull --ff-only in {}\n",
+        checkout.display(),
+        home.path().display()
+    );
+    let build = format!("cargo build --locked --release in {}\n", checkout.display());
+    assert_eq!(
+        std::fs::read_to_string(&calls).unwrap(),
+        pull.clone() + &build
+    );
+
+    std::fs::remove_file(&calls).unwrap();
+    std::fs::write(home.path().join("git-fails"), "").unwrap();
+    let failed = update(home.path(), &program, &["update", "--yes"]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert_eq!(std::fs::read_to_string(&calls).unwrap(), pull);
+}
+
+#[test]
+fn choosing_an_absent_palette_or_icon_theme_warns_but_saves() {
+    let home = tempfile::tempdir().unwrap();
+    for (key, warning) in [
+        ("theme.palette", "there is no palette"),
+        ("theme.icon_theme", "there is no icon theme"),
+    ] {
+        let set = raf(home.path(), &["config", "set", key, "raf-absent"]);
+        assert!(set.status.success(), "{set:?}");
+        assert!(String::from_utf8_lossy(&set.stderr).contains(warning));
+        let get = raf(home.path(), &["config", "get", key]);
+        assert_eq!(stdout(&get), "\"raf-absent\"\n");
+    }
+}
+
+#[test]
+fn lists_are_set_from_toml_and_bad_keys_change_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let list = "[\"/srv/a\", \"/srv/b\"]";
+    let set = raf(home.path(), &["config", "set", "sidebar.pinned", list]);
+    assert_eq!(stdout(&set), format!("sidebar.pinned = {list}\n"));
+    let file = home.path().join("config/raf/config.toml");
+    let before = std::fs::read_to_string(&file).unwrap();
+    let mixed = raf(home.path(), &["config", "set", "sidebar.pinned", "[1]"]);
+    assert_eq!(mixed.status.code(), Some(1));
+    let unknown = raf(home.path(), &["config", "set", "view.absent", "1"]);
+    assert_eq!(unknown.status.code(), Some(1));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+}
+
+#[test]
+fn checking_without_a_config_file_passes() {
+    let home = tempfile::tempdir().unwrap();
+    let checked = raf(home.path(), &["config", "check"]);
+    assert!(checked.status.success());
+    assert!(stdout(&checked).contains("no config file; the defaults are in use"));
+    assert!(!home.path().join("config/raf").exists());
+}
+
+#[test]
+fn the_report_holds_the_version_the_check_and_both_logs() {
+    let home = tempfile::tempdir().unwrap();
+    let state = home.path().join("state/raf");
+    std::fs::create_dir_all(&state).unwrap();
+    std::fs::write(state.join("raf.log.1"), "older\n").unwrap();
+    std::fs::write(state.join("raf.log"), "newer\n").unwrap();
+    let report = raf(home.path(), &["log", "--report"]);
+    assert!(report.status.success());
+    let text = stdout(&report);
+    assert!(text.contains(&format!("raf {}\n", env!("CARGO_PKG_VERSION"))));
+    assert!(text.contains("service: not running\n"), "{text}");
+    assert!(text.ends_with("older\nnewer\n```\n"), "{text}");
+}
+
+#[test]
+fn following_the_log_prints_new_lines_and_survives_rotation() {
+    use std::io::{BufRead, Write};
+    let home = tempfile::tempdir().unwrap();
+    let state = home.path().join("state/raf");
+    std::fs::create_dir_all(&state).unwrap();
+    let log = state.join("raf.log");
+    std::fs::write(&log, "a line from before\n").unwrap();
+    let mut child = command(
+        Path::new(env!("CARGO_BIN_EXE_raf")),
+        home.path(),
+        &["log", "-f"],
+    )
+    .stdout(std::process::Stdio::piped())
+    .spawn()
+    .unwrap();
+    let output = child.stdout.take().unwrap();
+    let (sender, lines) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in std::io::BufReader::new(output)
+            .lines()
+            .map_while(Result::ok)
+        {
+            let _ = sender.send(line);
+        }
+    });
+    let next = || lines.recv_timeout(std::time::Duration::from_secs(10)).ok();
+    let before = next();
+    // The position to follow from is read just after the last old line is printed.
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    let mut file = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+    writeln!(file, "added").unwrap();
+    let added = next();
+    std::fs::rename(&log, state.join("raf.log.1")).unwrap();
+    std::fs::write(&log, "rotated\n").unwrap();
+    let rotated = next();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(before.as_deref(), Some("a line from before"));
+    assert_eq!(added.as_deref(), Some("added"));
+    assert_eq!(rotated.as_deref(), Some("rotated"));
 }

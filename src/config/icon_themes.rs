@@ -152,4 +152,21 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn themes_in_the_data_and_home_folders_are_installed() {
+        let Some(root) = crate::testing::isolated(
+            module_path!(),
+            "themes_in_the_data_and_home_folders_are_installed",
+            |_, _| {},
+        ) else {
+            return;
+        };
+        let index = "[Icon Theme]\nName=Shown\nDirectories=16\n";
+        theme(&root.join("data/icons"), "one", index);
+        theme(&root.join(".icons"), "two", index);
+        let mut ids: Vec<String> = installed().into_iter().map(|theme| theme.id).collect();
+        ids.sort();
+        assert_eq!(ids, ["one", "two"]);
+    }
 }

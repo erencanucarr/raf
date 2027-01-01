@@ -508,4 +508,20 @@ mod tests {
         assert!(text.contains("\n[dark]\n# Background of the file list.\nground = \"#0a0909\"\n"));
         assert!(text.contains("\n# select_raised = \"#3d352b\"\n"));
     }
+
+    #[test]
+    fn a_palette_that_is_not_text_is_kept_with_an_error() {
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::write(directory.path().join("binary.toml"), [0xff, 0xfe]).unwrap();
+        std::fs::write(directory.path().join("notes.txt"), "ignored").unwrap();
+        let palettes = Palettes::load(directory.path());
+        let broken = palettes.find("binary").unwrap();
+        assert!(
+            broken.diagnostics[0]
+                .message
+                .contains("cannot read the file")
+        );
+        assert!(palettes.find("notes").is_none());
+        assert_eq!(palettes.chosen("absent").name, DEFAULT);
+    }
 }

@@ -6,6 +6,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
+use super::Target;
+
 pub const MOUNT_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub struct Attempt {
@@ -13,6 +15,15 @@ pub struct Attempt {
     pub operation: gtk::MountOperation,
     timer: Rc<Cell<Option<glib::SourceId>>>,
     timed_out: Rc<Cell<bool>>,
+}
+
+/// The dialogs a mount, an unmount or an eject asks its questions in.
+pub fn dialogs(parent: &impl IsA<gtk::Window>, own_dialogs: bool) -> gtk::MountOperation {
+    let operation = gtk::MountOperation::new(Some(parent));
+    if own_dialogs {
+        crate::ui::mount_dialog::attach(&operation, parent.upcast_ref());
+    }
+    operation
 }
 
 fn pause(timer: &Cell<Option<glib::SourceId>>) {
@@ -24,10 +35,7 @@ fn pause(timer: &Cell<Option<glib::SourceId>>) {
 impl Attempt {
     pub fn start(parent: &impl IsA<gtk::Window>, timeout: Duration, own_dialogs: bool) -> Self {
         let cancellable = gio::Cancellable::new();
-        let operation = gtk::MountOperation::new(Some(parent));
-        if own_dialogs {
-            crate::ui::mount_dialog::attach(&operation, parent.upcast_ref());
-        }
+        let operation = dialogs(parent, own_dialogs);
         let timer: Rc<Cell<Option<glib::SourceId>>> = Rc::default();
         let timed_out: Rc<Cell<bool>> = Rc::default();
         let id = glib::timeout_add_local_once(
@@ -65,6 +73,66 @@ impl Attempt {
     pub fn finish(&self) -> bool {
         pause(&self.timer);
         self.timed_out.get()
+    }
+}
+
+/// A way to take a mounted drive or network location away.
+#[derive(Clone)]
+pub enum Removal {
+    Unmount(gio::Mount),
+    Disconnect(gio::Mount),
+    Eject(gio::Drive),
+    /// Unmounts everything on the drive and powers it off.
+    PowerOff(gio::Drive),
+}
+
+impl Removal {
+    /// What can be done now with a row under Network or Devices.
+    pub fn choices(target: &Target) -> Vec<Self> {
+        let (mount, drive) = match target {
+            Target::Volume(volume) => (volume.get_mount(), volume.drive()),
+            Target::File(root) => {
+                let mount = gio::VolumeMonitor::get()
+                    .mounts()
+                    .into_iter()
+                    .find(|mount| mount.root().equal(root));
+                let drive = mount.as_ref().and_then(MountExt::drive);
+                (mount, drive)
+            }
+        };
+        let mut choices = Vec::new();
+        if let Some(mount) = mount.filter(MountExt::can_unmount) {
+            choices.push(if mount.root().is_native() {
+                Self::Unmount(mount)
+            } else {
+                Self::Disconnect(mount)
+            });
+        }
+        if let Some(drive) = drive {
+            if drive.can_stop() && drive.start_stop_type() == gio::DriveStartStopType::Shutdown {
+                choices.push(Self::PowerOff(drive));
+            } else if drive.can_eject() {
+                choices.push(Self::Eject(drive));
+            }
+        }
+        choices
+    }
+
+    /// No time limit: writing what is still cached to a slow drive can take minutes.
+    pub fn start(
+        &self,
+        operation: &gtk::MountOperation,
+        done: impl FnOnce(Result<(), glib::Error>) + 'static,
+    ) {
+        let flags = gio::MountUnmountFlags::NONE;
+        let (operation, never) = (Some(operation), gio::Cancellable::NONE);
+        match self {
+            Self::Unmount(mount) | Self::Disconnect(mount) => {
+                mount.unmount_with_operation(flags, operation, never, done);
+            }
+            Self::Eject(drive) => drive.eject_with_operation(flags, operation, never, done),
+            Self::PowerOff(drive) => drive.stop(flags, operation, never, done),
+        }
     }
 }
 

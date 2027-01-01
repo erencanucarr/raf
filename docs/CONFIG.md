@@ -82,6 +82,10 @@ restart for it.
 | `view.wheel_zoom` | boolean | `true` | <kbd>Ctrl</kbd> and the mouse wheel over a folder change the icon size, saved to `view.list_icon_size` or `view.grid_icon_size` once the wheel stops; off, they do nothing special |
 | `view.list_icon_size` | 12 to 64 | `20`, compact `16` | Pixels; the default follows `view.density` |
 | `view.grid_icon_size` | 24 to 256 | `64`, compact `48` | Pixels; the default follows `view.density` |
+| `mouse.button_4` | `"nothing"` or an action from [Keys](#keys) | `"back"` | What the back button at the side of a mouse does |
+| `mouse.button_5` | `"nothing"` or an action from [Keys](#keys) | `"forward"` | What the forward button at the side of a mouse does |
+| `mouse.middle_click_folder` | `"new_tab"`, `"new_window"` | `"new_tab"` | Where a middle click on a folder or a place in the sidebar opens it. File dialogs always use a new tab |
+| `mouse.middle_click_tab` | `"close"`, `"duplicate"` | `"close"` | What a middle click on a tab does; `duplicate` opens its folder in another new tab |
 | `sort.by` | `"name"`, `"size"`, `"modified"`, `"type"` | `"name"` | Column that entries are sorted by. With `view.remember_folders` on, the default for every folder without a remembered sorting |
 | `sort.order` | `"ascending"`, `"descending"` | `"ascending"` | Sort direction. With `view.remember_folders` on, the default for every folder without a remembered sorting |
 | `sort.keep_scroll` | boolean | `true` | Keep the scroll position when a click on a column header sorts the list; off, the list is sorted without holding its place |
@@ -110,7 +114,7 @@ restart for it.
 | `sidebar.network` | boolean | `true` | Show the Network section |
 | `sidebar.devices` | boolean | `true` | Show the Devices section |
 | `sidebar.drag_to_pin` | boolean | `true` | Pin folders by dragging them onto Pinned, and reorder pinned folders by dragging them in the sidebar; off, a folder dropped on a pinned folder is copied or moved into it, as on any other place |
-| `sidebar.order` | list of names | the order above | Order of the places: `home`, `desktop`, `downloads`, `templates`, `public`, `documents`, `music`, `pictures`, `videos`, `bookmarks`, `trash`; names you leave out keep their place at the end |
+| `sidebar.order` | list of names | the order above | Order of the places: `home`, `desktop`, `downloads`, `templates`, `public`, `documents`, `music`, `pictures`, `videos`, `bookmarks`, `trash`; names you leave out keep their place at the end. A bookmarked folder, as a full path, `~/...` or a URI, can have its own place; the other bookmarks stay where `bookmarks` is. Dragging places in the sidebar writes this |
 | `sidebar.pinned` | list of folders | `[]` | Folders pinned to the sidebar, as full paths, `~/...` or URIs. A folder that cannot be reached, such as one on a network share that is down, is hidden until it answers again |
 | `history.enabled` | boolean | `true` | Keep a history of file operations on disk; see [History](#history) |
 | `history.keep_days` | 1 to 90 | `7` | Days a finished operation stays in the history |

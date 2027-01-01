@@ -26,7 +26,10 @@ fn allowed(kind: Kind) -> Option<String> {
                 .join(", "),
         ),
         Kind::Keys => Some("a key or a list of keys; \"\" or [] means no shortcut".to_string()),
-        Kind::Order(names) => Some(format!("these names in any order: {}", names.join(", "))),
+        Kind::Order(names) => Some(format!(
+            "these names in any order, and bookmarked folders: {}",
+            names.join(", ")
+        )),
         Kind::Several(names) => Some(format!("any of these names: {}", names.join(", "))),
         Kind::Paths => Some("full paths, ~/..., or URIs".to_string()),
         Kind::Bool | Kind::Text | Kind::Colour => None,

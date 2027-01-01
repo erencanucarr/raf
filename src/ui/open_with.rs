@@ -666,49 +666,21 @@ mod tests {
         ),
     ];
 
-    const CHILD: &str = "RAF_OPEN_WITH_TEST_CHILD";
-
     /// Whether to run the body of the GIO test `name` in this process.
     ///
     /// GIO reads the XDG folders and the installed apps once per process, so the test runs
     /// again in a child process that sees only the apps of [`INSTALLED`]; this process only
     /// checks that it passed.
     fn in_child_gio(name: &str) -> bool {
-        if std::env::var_os(CHILD).is_some() {
-            return true;
-        }
-        let root = tempfile::tempdir().unwrap();
-        for (path, text) in INSTALLED {
-            let path = root.path().join(path);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        }
-        let module = module_path!().split_once("::").unwrap().1;
-        let test = format!("{module}::{name}");
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([test.as_str(), "--exact", "--nocapture", "--test-threads=1"])
-            .env(CHILD, "1")
-            .env("XDG_DATA_HOME", root.path().join("data"))
-            .env("XDG_DATA_DIRS", root.path().join("none"))
-            .env("XDG_CONFIG_HOME", root.path().join("config"))
-            .env("XDG_CONFIG_DIRS", root.path().join("none"))
-            .env("XDG_CURRENT_DESKTOP", "RafTest")
-            .env(
-                "DBUS_SESSION_BUS_ADDRESS",
-                format!("unix:path={}", root.path().join("no-bus").display()),
-            )
-            .env_remove("LANGUAGE")
-            .env_remove("LC_ALL")
-            .env("LANG", "C.UTF-8")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed"),
-            "{test} failed in its child process:\n{stdout}\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        false
+        crate::testing::isolated(module_path!(), name, |root, command| {
+            for (path, text) in INSTALLED {
+                let path = root.join(path);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            }
+            command.env("XDG_CURRENT_DESKTOP", "RafTest");
+        })
+        .is_some()
     }
 
     fn names(apps: &[gio::AppInfo]) -> Vec<String> {

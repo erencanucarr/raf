@@ -717,4 +717,102 @@ mod tests {
         pump_until(&cache, &messages, || !folder.is_loading());
         assert!(matches!(folder.state(), LoadState::Failed(reason) if !reason.is_empty()));
     }
+
+    /// Hands the cache its messages, as the window does, until `done`. `nudge` runs while
+    /// nothing arrives, because the monitor starts on a thread of its own.
+    fn pump(
+        cache: &FolderCache,
+        messages: &async_channel::Receiver<FolderMessage>,
+        mut nudge: impl FnMut(),
+        done: impl Fn() -> bool,
+    ) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while !done() {
+            assert!(std::time::Instant::now() < deadline, "nothing happened");
+            match messages.try_recv() {
+                Ok(message) => cache.handle(message),
+                Err(_) => {
+                    nudge();
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+            }
+        }
+    }
+
+    fn cache() -> (FolderCache, async_channel::Receiver<FolderMessage>) {
+        let (sender, messages) = async_channel::unbounded();
+        (FolderCache::new(10, 1000, sender), messages)
+    }
+
+    #[test]
+    fn an_open_folder_follows_what_happens_on_disk() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("shown");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("a"), "1").unwrap();
+        let (cache, messages) = cache();
+        let folder = cache.open(&gio::File::for_path(&path));
+        assert!(folder.is_loading());
+        pump(
+            &cache,
+            &messages,
+            || {},
+            || folder.state() == LoadState::Ready,
+        );
+        assert_eq!(names(&folder), ["a"]);
+
+        pump(
+            &cache,
+            &messages,
+            || std::fs::write(path.join("b"), "2").unwrap(),
+            || names(&folder) == ["a", "b"],
+        );
+        std::fs::rename(path.join("a"), path.join("c")).unwrap();
+        pump(&cache, &messages, || {}, || names(&folder) == ["b", "c"]);
+        std::fs::remove_file(path.join("b")).unwrap();
+        pump(&cache, &messages, || {}, || names(&folder) == ["c"]);
+        std::fs::remove_dir_all(&path).unwrap();
+        pump(&cache, &messages, || {}, || folder.is_failed());
+    }
+
+    #[test]
+    fn a_missing_folder_fails_and_loads_when_opened_again() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("later");
+        let location = gio::File::for_path(&path);
+        let (cache, messages) = cache();
+        let folder = cache.open(&location);
+        pump(&cache, &messages, || {}, || folder.is_failed());
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("a"), "").unwrap();
+        assert!(Rc::ptr_eq(&folder, &cache.open(&location)));
+        pump(
+            &cache,
+            &messages,
+            || {},
+            || folder.state() == LoadState::Ready,
+        );
+        assert_eq!(names(&folder), ["a"]);
+    }
+
+    #[test]
+    fn only_folders_no_tab_holds_are_dropped() {
+        let root = tempfile::tempdir().unwrap();
+        let open = |cache: &FolderCache, name: &str| {
+            let path = root.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            cache.open(&gio::File::for_path(path))
+        };
+        let (cache, _messages) = cache();
+        let held = open(&cache, "held");
+        drop(open(&cache, "left"));
+        assert_eq!(cache.release_unused(), 1);
+        assert!(Rc::ptr_eq(&held, &open(&cache, "held")));
+
+        drop(open(&cache, "one"));
+        drop(open(&cache, "two"));
+        cache.set_limits(1, 1000);
+        assert_eq!(cache.by_id.borrow().len(), 1);
+        assert!(cache.folder(held.id).is_some());
+    }
 }

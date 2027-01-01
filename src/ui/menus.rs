@@ -14,6 +14,23 @@ pub fn at_pointer(popover: &gtk::Popover, x: f64, y: f64) {
     popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
 }
 
+/// A menu row that closes the menu and runs something.
+pub fn item(popover: &gtk::Popover, title: &str, run: impl Fn() + 'static) -> gtk::Button {
+    let button = gtk::Button::with_label(title);
+    button.set_has_frame(false);
+    if let Some(label) = button.child().and_downcast::<gtk::Label>() {
+        label.set_xalign(0.0);
+    }
+    let shown = popover.downgrade();
+    button.connect_clicked(move |_| {
+        if let Some(popover) = shown.upgrade() {
+            popover.popdown();
+        }
+        run();
+    });
+    button
+}
+
 /// The pages of a right-click menu, which slide sideways into each other and take the size
 /// of the page shown. The first page added is the main one.
 pub fn pages() -> gtk::Stack {

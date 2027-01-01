@@ -169,6 +169,25 @@ fn attach_dnd(
         (menu_hooks.menu)(position, &anchor, point);
     });
     widget.add_controller(menu);
+    let middle = gtk::GestureClick::new();
+    middle.set_button(gtk::gdk::BUTTON_MIDDLE);
+    let clicked = item.downgrade();
+    let middle_hooks = Rc::clone(hooks);
+    middle.connect_released(move |gesture, _, x, y| {
+        let Some(widget) = gesture.widget().filter(|widget| widget.contains(x, y)) else {
+            return;
+        };
+        let folder = clicked
+            .upgrade()
+            .and_then(|item| position_of(&item))
+            .and_then(|position| (middle_hooks.folder_at)(position));
+        if let Some(folder) = folder {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            let uri = folder.uri().to_string();
+            let _ = widget.activate_action("win.middle-click-folder", Some(&uri.to_variant()));
+        }
+    });
+    widget.add_controller(middle);
     widget.add_controller(hold_rubberband());
     let dragged = item.downgrade();
     let drag_hooks = Rc::clone(hooks);

@@ -7,12 +7,12 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::config::{Config, Titlebar, ViewMode};
+use crate::config::{Config, FolderMiddleClick, TabMiddleClick, Titlebar, ViewMode};
 use crate::diagnostics::timing;
 use crate::locale::{fill, noop, tr};
 use crate::operations::{Job, Kind, Report};
 use crate::places::Target;
-use crate::places::mounting::{Attempt, MOUNT_TIMEOUT};
+use crate::places::mounting::{self, Attempt, MOUNT_TIMEOUT, Removal};
 use crate::places::network;
 use crate::service::runtime::Runtime;
 use crate::service::terminal;
@@ -21,8 +21,16 @@ use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::picker::Picker;
 use crate::ui::pins;
-use crate::ui::sidebar::{ConnectServer, DropOnPlace, OpenPlace, Pin, Sidebar, Unpin};
+use crate::ui::reorder::Moved;
+use crate::ui::sidebar::{
+    Command, ConnectServer, DropOnPlace, Handlers, OpenIn, OpenPlace, Pin, Sidebar,
+};
 use crate::ui::tab::Tab;
+
+// GDK counts the scroll directions as buttons 4 to 7, so the fourth and fifth buttons of a
+// mouse come after them.
+const BUTTON_4: u32 = 8;
+const BUTTON_5: u32 = 9;
 
 struct Page {
     root: gtk::Box,
@@ -343,9 +351,9 @@ impl Window {
 
         let this = Rc::new_cyclic(|weak: &std::rc::Weak<Self>| {
             let opener = weak.clone();
-            let open: OpenPlace = Rc::new(move |target, new_tab| {
+            let open: OpenPlace = Rc::new(move |target, open_in| {
                 if let Some(window) = opener.upgrade() {
-                    window.open_place(target, new_tab);
+                    window.open_place(target, open_in);
                 }
             });
             let connector = weak.clone();
@@ -379,14 +387,6 @@ impl Window {
                     },
                 )
             });
-            let unpinner = weak.clone();
-            let unpin: Unpin = Rc::new(move |folder| {
-                if let Some(window) = unpinner.upgrade()
-                    && let Err(problem) = pins::unpin(&window.runtime, &[folder])
-                {
-                    window.status.set_text(&problem);
-                }
-            });
             let pinner = weak.clone();
             let pin: Pin = Rc::new(move |folders, anchor| {
                 let Some(window) = pinner.upgrade() else {
@@ -397,7 +397,31 @@ impl Window {
                     window.status.set_text(&problem);
                 }
             });
-            let sidebar = Sidebar::new(&runtime.places, &open, &connect, &drops, &unpin, &pin);
+            let mover = weak.clone();
+            let move_place: Moved = Rc::new(move |from, to, after| {
+                if let Some(window) = mover.upgrade()
+                    && let Err(problem) = pins::move_place(&window.runtime, &from, &to, after)
+                {
+                    window.status.set_text(&problem);
+                }
+            });
+            let runner = weak.clone();
+            let run: Rc<dyn Fn(Command)> = Rc::new(move |command| {
+                if let Some(window) = runner.upgrade() {
+                    window.run_sidebar_command(command);
+                }
+            });
+            let sidebar = Sidebar::new(
+                &runtime.places,
+                &Handlers {
+                    open,
+                    connect,
+                    drops,
+                    pin,
+                    move_place,
+                    run,
+                },
+            );
             sidebar.widget().set_visible(config.sidebar.show);
             sidebar.apply(&config.sidebar);
             let paned = gtk::Paned::new(gtk::Orientation::Horizontal);
@@ -435,6 +459,7 @@ impl Window {
         this.set_titlebar(config.window.titlebar);
         this.install_actions();
         this.connect_signals();
+        this.side_buttons();
         this.watch_operations();
         this.add_tab(&runtime.home, Vec::new());
         this
@@ -536,6 +561,16 @@ impl Window {
             })
             .build();
         let weak = Rc::downgrade(self);
+        let middle_click_folder = gio::ActionEntry::builder("middle-click-folder")
+            .parameter_type(Some(glib::VariantTy::STRING))
+            .activate(move |_, _, parameter| {
+                let uri = parameter.and_then(|value| value.get::<String>());
+                if let (Some(window), Some(uri)) = (weak.upgrade(), uri) {
+                    window.open_in(&gio::File::for_uri(&uri), OpenIn::MiddleClick);
+                }
+            })
+            .build();
+        let weak = Rc::downgrade(self);
         let open_terminal_in = gio::ActionEntry::builder("open-terminal-in")
             .parameter_type(Some(glib::VariantTy::STRING))
             .activate(move |_, _, parameter| {
@@ -546,7 +581,7 @@ impl Window {
             })
             .build();
         self.window
-            .add_action_entries([open_in_tab, open_terminal_in]);
+            .add_action_entries([open_in_tab, middle_click_folder, open_terminal_in]);
         self.window.add_action_entries([
             self.tab_action("go-back", Tab::go_back),
             self.tab_action("go-forward", Tab::go_forward),
@@ -915,9 +950,6 @@ impl Window {
             focus.activate();
             return;
         }
-        if tab.continue_typeahead(' ') {
-            return;
-        }
         let keys = self
             .runtime
             .config()
@@ -982,6 +1014,68 @@ impl Window {
                 }),
             },
         )
+    }
+
+    fn tab_middle_click(self: &Rc<Self>, page: &Rc<Page>) -> gtk::GestureClick {
+        let middle = gtk::GestureClick::new();
+        middle.set_button(gtk::gdk::BUTTON_MIDDLE);
+        let (window, page) = (Rc::downgrade(self), Rc::downgrade(page));
+        middle.connect_released(move |gesture, _, x, y| {
+            // Moving off the tab before letting go does nothing.
+            if !gesture.widget().is_some_and(|tab| tab.contains(x, y)) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            let (Some(window), Some(page)) = (window.upgrade(), page.upgrade()) else {
+                return;
+            };
+            let click = window.runtime.config().mouse.middle_click_tab;
+            match click {
+                TabMiddleClick::Close => window.close_page(&page),
+                TabMiddleClick::Duplicate => window.duplicate_page(&page),
+            }
+        });
+        middle
+    }
+
+    /// Opens the folder of `page` in another tab. A new tab takes its view and sorting from
+    /// the current one, so `page` becomes the current one first.
+    fn duplicate_page(self: &Rc<Self>, page: &Rc<Page>) {
+        self.notebook
+            .set_current_page(self.notebook.page_num(&page.root));
+        let tab = self.add_tab(&page.active_tab().location(), Vec::new());
+        tab.request_focus();
+    }
+
+    /// Runs what the settings say for the two buttons at the side of a mouse. It comes after
+    /// the pane under the pointer became the active one, so the action is about that pane.
+    fn side_buttons(self: &Rc<Self>) {
+        for button in [BUTTON_4, BUTTON_5] {
+            let click = gtk::GestureClick::new();
+            click.set_button(button);
+            let weak = Rc::downgrade(self);
+            click.connect_pressed(move |gesture, _, _, _| {
+                let Some(window) = weak.upgrade() else {
+                    return;
+                };
+                let action = {
+                    let config = window.runtime.config();
+                    match button {
+                        BUTTON_4 => config.mouse.button_4,
+                        _ => config.mouse.button_5,
+                    }
+                };
+                let Some(action) = action else {
+                    return;
+                };
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                if let Ok((name, target)) = gio::Action::parse_detailed_name(action) {
+                    let _ =
+                        WidgetExt::activate_action(&window.window, name.as_str(), target.as_ref());
+                }
+            });
+            self.window.add_controller(click);
+        }
     }
 
     fn tab_label(self: &Rc<Self>, page: &Rc<Page>) -> gtk::Box {
@@ -1089,6 +1183,11 @@ impl Window {
         self.pages.borrow_mut().push(Rc::clone(&page));
         let number = self.notebook.append_page(&page.root, None::<&gtk::Widget>);
         self.notebook.set_tab_label(&page.root, Some(&label));
+        // The notebook's own tab around the label, so its padding counts too.
+        label
+            .parent()
+            .unwrap_or_else(|| label.clone().upcast())
+            .add_controller(self.tab_middle_click(&page));
         self.notebook.set_tab_reorderable(&page.root, true);
         self.notebook.set_show_tabs(self.notebook.n_pages() > 1);
         self.notebook.set_current_page(Some(number));
@@ -1265,8 +1364,21 @@ impl Window {
         }
     }
 
-    fn open_in(self: &Rc<Self>, location: &gio::File, new_tab: bool) {
-        match self.current_tab().filter(|_| !new_tab) {
+    fn open_in(self: &Rc<Self>, location: &gio::File, open_in: OpenIn) {
+        // A file dialog has to keep its folders to itself to return what is picked.
+        if open_in == OpenIn::MiddleClick
+            && !self.is_picker()
+            && self.runtime.config().mouse.middle_click_folder == FolderMiddleClick::NewWindow
+        {
+            let uri = location.uri().to_string();
+            let _ = WidgetExt::activate_action(
+                &self.window,
+                "app.open-in-window",
+                Some(&uri.to_variant()),
+            );
+            return;
+        }
+        match self.current_tab().filter(|_| open_in == OpenIn::CurrentTab) {
             Some(tab) => {
                 tab.navigate(location);
                 tab.request_focus();
@@ -1307,14 +1419,22 @@ impl Window {
             .set_text(&format!("{}: {shown}", fill(tr(what), &values)));
     }
 
-    fn open_place(self: &Rc<Self>, target: Target, new_tab: bool) {
+    fn open_place(self: &Rc<Self>, target: Target, open_in: OpenIn) {
         let volume = match target {
-            Target::File(file) => return self.open_in(&file, new_tab),
+            Target::File(file) => return self.open_in(&file, open_in),
             Target::Volume(volume) => volume,
         };
         if let Some(mount) = volume.get_mount() {
-            return self.open_in(&mount.root(), new_tab);
+            return self.open_in(&mount.root(), open_in);
         }
+        self.mount(&volume, move |window, root| window.open_in(root, open_in));
+    }
+
+    fn mount(
+        self: &Rc<Self>,
+        volume: &gio::Volume,
+        then: impl FnOnce(&Rc<Self>, &gio::File) + 'static,
+    ) {
         let attempt = Attempt::start(
             &self.window,
             MOUNT_TIMEOUT,
@@ -1335,7 +1455,7 @@ impl Window {
                 match result {
                     Ok(()) => {
                         if let Some(mount) = mounted.get_mount() {
-                            window.open_in(&mount.root(), new_tab);
+                            then(&window, &mount.root());
                         }
                     }
                     Err(error) => window.report(
@@ -1347,6 +1467,71 @@ impl Window {
                 }
             },
         );
+    }
+
+    fn run_sidebar_command(self: &Rc<Self>, command: Command) {
+        let outcome = match command {
+            Command::Hide(entry) => pins::hide(entry),
+            Command::RemoveBookmark(folder) => pins::remove_bookmark(&folder),
+            Command::Unpin(folder) => pins::unpin(&self.runtime, &[folder]),
+            Command::EmptyTrash => {
+                if let Some(tab) = self.current_tab() {
+                    tab.ask_empty_trash();
+                }
+                Ok(())
+            }
+            Command::Mount(volume) => {
+                self.mount(&volume, |_, _| {});
+                Ok(())
+            }
+            Command::Remove(name, removal) => {
+                self.remove_device(name, &removal);
+                Ok(())
+            }
+        };
+        if let Err(problem) = outcome {
+            self.status.set_text(&problem);
+        }
+    }
+
+    fn remove_device(self: &Rc<Self>, name: String, removal: &Removal) {
+        let (working, done, failed) = match removal {
+            Removal::Unmount(_) => (
+                tr("Unmounting {name}…"),
+                noop("{name} is unmounted"),
+                noop("Could not unmount {name}"),
+            ),
+            Removal::Disconnect(_) => (
+                tr("Disconnecting {name}…"),
+                noop("{name} is disconnected"),
+                noop("Could not disconnect {name}"),
+            ),
+            Removal::Eject(_) => (
+                tr("Ejecting {name}…"),
+                noop("{name} is ejected"),
+                noop("Could not eject {name}"),
+            ),
+            Removal::PowerOff(_) => (
+                tr("Unmounting {name}…"),
+                noop("{name} can be unplugged now"),
+                noop("Could not safely remove {name}"),
+            ),
+        };
+        self.status.set_text(&fill(working, &[("name", &name)]));
+        let own_dialogs = self.runtime.config().network.own_dialogs;
+        let operation = mounting::dialogs(&self.window, own_dialogs);
+        let weak = Rc::downgrade(self);
+        removal.start(&operation.clone(), move |result| {
+            drop(operation);
+            let Some(window) = weak.upgrade() else {
+                return;
+            };
+            window.refresh();
+            match result {
+                Ok(()) => window.status.set_text(&fill(tr(done), &[("name", &name)])),
+                Err(error) => window.report(failed, &name, &error, false),
+            }
+        });
     }
 
     fn connect_to_server(self: &Rc<Self>, address: &str) {
@@ -1387,7 +1572,7 @@ impl Window {
                             &error,
                             timed_out,
                         ),
-                    _ => window.open_in(&target, false),
+                    _ => window.open_in(&target, OpenIn::CurrentTab),
                 }
             },
         );
@@ -1457,6 +1642,28 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{act, dialog, find, on_screen, press, wait};
+    use std::path::Path;
+
+    /// Selects `names` in the folder the window shows.
+    fn select(context: &glib::MainContext, window: &Window, names: &[&str]) {
+        let tab = window.current_tab().unwrap();
+        tab.select_arrivals(names.iter().map(OsString::from).collect());
+        wait(context, || tab.selected_entries().len() == names.len());
+        tab.focus_view();
+        assert!(window.editing().is_none());
+    }
+
+    fn show(context: &glib::MainContext, window: &Window, folder: &Path) {
+        let tab = window.current_tab().unwrap();
+        tab.navigate(&gio::File::for_path(folder));
+        wait(context, || !tab.is_loading());
+        tab.focus_view();
+    }
+
+    fn text(path: &Path) -> String {
+        std::fs::read_to_string(path).unwrap_or_default()
+    }
 
     #[test]
     fn progress_reads_like_a_sentence() {
@@ -1476,6 +1683,283 @@ mod tests {
         assert_eq!(
             progress_text(Kind::Trash, &Default::default(), 0, 0),
             "Moving to the trash 1 of 1"
+        );
+    }
+
+    #[test]
+    fn going_around_keeps_the_way_back() {
+        on_screen(
+            module_path!(),
+            "going_around_keeps_the_way_back",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+            },
+            |context, window, files| {
+                let tab = window.current_tab().unwrap();
+                let at = |path: &Path| tab.location().equal(&gio::File::for_path(path));
+                assert!(!tab.can_go_back());
+                window.open_typed_location("inner");
+                wait(context, || !tab.is_loading());
+                assert!(at(&files.join("inner")));
+                act(window, "go-up");
+                assert!(at(files));
+                act(window, "go-back");
+                assert!(at(&files.join("inner")));
+                act(window, "go-back");
+                assert!(at(files) && !tab.can_go_back());
+                act(window, "go-forward");
+                assert!(at(&files.join("inner")));
+                act(window, "go-home");
+                assert!(at(files.parent().unwrap()));
+                assert!(!tab.can_go_forward());
+                window.open_typed_location("absent");
+                wait(context, || tab.has_failed());
+            },
+        );
+    }
+
+    #[test]
+    fn tabs_open_split_and_close() {
+        on_screen(
+            module_path!(),
+            "tabs_open_split_and_close",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+            },
+            |context, window, files| {
+                let uri = |path: &Path| gio::File::for_path(path).uri().to_string();
+                let (outer, inner) = (uri(files), uri(&files.join("inner")));
+                act(window, "new-tab");
+                show(context, window, &files.join("inner"));
+                assert_eq!(window.locations(), [outer.clone(), inner.clone()]);
+                act(window, "next-tab");
+                assert_eq!(window.current_tab().unwrap().location().uri(), outer);
+                act(window, "toggle-split");
+                assert_eq!(window.locations()[0], format!("{outer}|{outer}"));
+                act(window, "toggle-split");
+                assert_eq!(window.locations(), [outer, inner.clone()]);
+                act(window, "close-tab");
+                assert_eq!(window.locations(), [inner]);
+                act(window, "close-tab");
+                assert!(window.locations().is_empty());
+                assert!(!window.widget().is_visible());
+            },
+        );
+    }
+
+    /// Presses and lets go of `button` on `widget`, as its own click gesture reports it.
+    fn click(widget: &impl IsA<gtk::Widget>, button: u32) {
+        let gesture = widget
+            .observe_controllers()
+            .into_iter()
+            .filter_map(|controller| controller.ok().and_downcast::<gtk::GestureClick>())
+            .find(|gesture| gesture.button() == button)
+            .unwrap();
+        for signal in ["pressed", "released"] {
+            gesture.emit_by_name::<()>(signal, &[&1i32, &2f64, &2f64]);
+        }
+    }
+
+    fn configure(window: &Window, text: &str) {
+        let (config, diagnostics) = Config::read(text);
+        assert!(diagnostics.is_empty());
+        window.runtime.replace_config(config);
+    }
+
+    #[test]
+    fn side_buttons_do_what_the_settings_say() {
+        on_screen(
+            module_path!(),
+            "side_buttons_do_what_the_settings_say",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+            },
+            |context, window, files| {
+                let tab = window.current_tab().unwrap();
+                let at = |path: &Path| tab.location().equal(&gio::File::for_path(path));
+                show(context, window, &files.join("inner"));
+                click(&window.window, BUTTON_4);
+                assert!(at(files));
+                click(&window.window, BUTTON_5);
+                assert!(at(&files.join("inner")));
+
+                configure(
+                    window,
+                    "[mouse]\nbutton_4 = \"nothing\"\nbutton_5 = \"new_tab\"\n",
+                );
+                click(&window.window, BUTTON_4);
+                assert!(at(&files.join("inner")));
+                click(&window.window, BUTTON_5);
+                assert_eq!(window.locations().len(), 2);
+
+                configure(window, "[mouse]\nbutton_4 = \"tab_1\"\n");
+                click(&window.window, BUTTON_4);
+                assert_eq!(window.notebook.current_page(), Some(0));
+            },
+        );
+    }
+
+    #[test]
+    fn middle_clicks_do_what_the_settings_say() {
+        on_screen(
+            module_path!(),
+            "middle_clicks_do_what_the_settings_say",
+            |files| {
+                std::fs::create_dir(files.join("inner")).unwrap();
+            },
+            |context, window, files| {
+                let uri = |path: &Path| gio::File::for_path(path).uri().to_string();
+                let (outer, inner) = (uri(files), uri(&files.join("inner")));
+                let opened: Rc<RefCell<Vec<String>>> = Rc::default();
+                let asked = Rc::clone(&opened);
+                let open_in_window = gio::ActionEntry::builder("open-in-window")
+                    .parameter_type(Some(glib::VariantTy::STRING))
+                    .activate(move |_: &gtk::Application, _, parameter| {
+                        let uri = parameter.and_then(|value| value.get::<String>());
+                        asked.borrow_mut().extend(uri);
+                    })
+                    .build();
+                window
+                    .window
+                    .application()
+                    .unwrap()
+                    .add_action_entries([open_in_window]);
+                let click_folder = || {
+                    WidgetExt::activate_action(
+                        &window.window,
+                        "win.middle-click-folder",
+                        Some(&inner.to_variant()),
+                    )
+                    .unwrap();
+                };
+                let click_tab = |index: u32| {
+                    let page = window.notebook.nth_page(Some(index)).unwrap();
+                    let tab = window.notebook.tab_label(&page).unwrap().parent().unwrap();
+                    wait(context, || tab.contains(2.0, 2.0));
+                    click(&tab, gdk::BUTTON_MIDDLE);
+                };
+
+                click_folder();
+                assert_eq!(window.locations(), [outer.clone(), inner.clone()]);
+                configure(
+                    window,
+                    "[mouse]\nmiddle_click_folder = \"new_window\"\nmiddle_click_tab = \"duplicate\"\n",
+                );
+                click_folder();
+                assert_eq!(*opened.borrow(), std::slice::from_ref(&inner));
+                assert_eq!(window.locations().len(), 2);
+
+                click_tab(0);
+                assert_eq!(
+                    window.locations(),
+                    [outer.clone(), inner.clone(), outer.clone()]
+                );
+                configure(window, "");
+                click_tab(0);
+                assert_eq!(window.locations(), [inner.clone(), outer]);
+            },
+        );
+    }
+
+    #[test]
+    fn copied_and_cut_files_are_pasted_and_undone() {
+        on_screen(
+            module_path!(),
+            "copied_and_cut_files_are_pasted_and_undone",
+            |files| {
+                std::fs::create_dir(files.join("into")).unwrap();
+                std::fs::write(files.join("a"), "a").unwrap();
+                std::fs::write(files.join("b"), "b").unwrap();
+            },
+            |context, window, files| {
+                let into = files.join("into");
+                select(context, window, &["a"]);
+                act(window, "copy");
+                show(context, window, &into);
+                act(window, "paste");
+                wait(context, || text(&into.join("a")) == "a");
+                assert!(files.join("a").exists());
+
+                show(context, window, files);
+                select(context, window, &["b"]);
+                act(window, "cut");
+                show(context, window, &into);
+                act(window, "paste");
+                wait(context, || {
+                    text(&into.join("b")) == "b" && window.runtime.operations.can_undo()
+                });
+                wait(context, || window.runtime.operations.jobs().is_empty());
+                assert!(!files.join("b").exists());
+                act(window, "undo");
+                wait(context, || text(&files.join("b")) == "b");
+                assert!(!into.join("b").exists());
+            },
+        );
+    }
+
+    #[test]
+    fn trashed_files_go_to_the_trash() {
+        on_screen(
+            module_path!(),
+            "trashed_files_go_to_the_trash",
+            |files| {
+                std::fs::write(files.join("a"), "a").unwrap();
+                std::fs::write(files.join("b"), "b").unwrap();
+            },
+            |context, window, files| {
+                let trash = files.parent().unwrap().join("data/Trash/files");
+                select(context, window, &["a"]);
+                act(window, "trash");
+                wait(context, || text(&trash.join("a")) == "a");
+                assert!(!files.join("a").exists());
+                assert!(files.join("b").exists());
+            },
+        );
+    }
+
+    #[test]
+    fn renaming_refuses_bad_names_and_keeps_the_content() {
+        on_screen(
+            module_path!(),
+            "renaming_refuses_bad_names_and_keeps_the_content",
+            |files| {
+                std::fs::write(files.join("a.txt"), "a").unwrap();
+            },
+            |context, window, files| {
+                select(context, window, &["a.txt"]);
+                act(window, "rename");
+                let asked = dialog(context, "Rename");
+                let entry = find::<gtk::Entry>(asked.upcast_ref(), &|_| true).unwrap();
+                assert_eq!(entry.text(), "a.txt");
+                entry.set_text("in/valid");
+                press(&asked, "Rename");
+                assert!(asked.is_visible());
+                entry.set_text("b.txt");
+                press(&asked, "Rename");
+                wait(context, || text(&files.join("b.txt")) == "a");
+                assert!(!files.join("a.txt").exists());
+            },
+        );
+    }
+
+    #[test]
+    fn a_new_folder_is_made_and_its_name_asked() {
+        on_screen(
+            module_path!(),
+            "a_new_folder_is_made_and_its_name_asked",
+            |files| {
+                let _ = files;
+            },
+            |context, window, files| {
+                act(window, "new-folder");
+                let asked = dialog(context, "Rename");
+                assert!(files.join("New folder").is_dir());
+                let entry = find::<gtk::Entry>(asked.upcast_ref(), &|_| true).unwrap();
+                entry.set_text("mine");
+                press(&asked, "Rename");
+                wait(context, || files.join("mine").is_dir());
+                assert_eq!(std::fs::read_dir(files).unwrap().count(), 1);
+            },
         );
     }
 }

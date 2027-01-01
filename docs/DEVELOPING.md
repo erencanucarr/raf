@@ -24,6 +24,7 @@ The code is organized by domain; see [decisions/0010](decisions/0010-domains.md)
 ## Tests
 
 - Unit tests sit next to the code they test.
+- Tests never touch the user's own files, trash, session bus or services. `testing::isolated` runs a test again in a process whose home is a temporary folder; `testing::on_screen` adds a window on an off-screen display, and skips the test where `gtk4-broadwayd` is missing.
 - `tests/cli.rs` runs the built `raf` with its own config and state folders and checks what a user sees: output and exit status.
 - `config::tests` fail when `docs/CONFIG.md` or the guide miss a setting, key or theme token.
 - `perf.rs` holds the workloads `checks.perf` counts. If a change makes one cheaper or, on purpose, dearer, update the baseline in the same commit: `nix build .#perf-counts && cp result perf/baseline`. `nix build .#checks.x86_64-linux.soak -L` runs the memory soak alone.

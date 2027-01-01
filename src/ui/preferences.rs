@@ -22,7 +22,12 @@ use crate::ui::reorder::{self, Moved};
 
 const SPIN_DELAY: Duration = Duration::from_millis(400);
 const PREVIEW_DELAY: Duration = Duration::from_millis(120);
-const PICKED_FROM_A_LIST: &[&str] = &["language", "window.titlebar"];
+const PICKED_FROM_A_LIST: &[&str] = &[
+    "language",
+    "window.titlebar",
+    "mouse.button_4",
+    "mouse.button_5",
+];
 
 struct Group {
     title: &'static str,
@@ -178,8 +183,17 @@ const PAGES: &[PageSpec] = &[
         summary: noop(
             "Separate several shortcuts with commas, like F5, <Control>r. Clear one to leave the action without a shortcut.",
         ),
-        holds: |key| key.starts_with("keys."),
+        holds: |key| key.starts_with("keys.") || key.starts_with("mouse."),
         groups: &[
+            group(
+                noop("Mouse"),
+                &[
+                    "mouse.button_4",
+                    "mouse.button_5",
+                    "mouse.middle_click_folder",
+                    "mouse.middle_click_tab",
+                ],
+            ),
             compact(
                 noop("Windows and tabs"),
                 &[
@@ -303,6 +317,13 @@ const TITLES: &[(&str, &str)] = &[
     ("view.wheel_zoom", noop("Zoom with Ctrl and the wheel")),
     ("sort.keep_scroll", noop("Keep the scroll position")),
     ("sidebar.drag_to_pin", noop("Pin by dragging")),
+    ("mouse.button_4", noop("Mouse button 4")),
+    ("mouse.button_5", noop("Mouse button 5")),
+    (
+        "mouse.middle_click_folder",
+        noop("Middle click on a folder"),
+    ),
+    ("mouse.middle_click_tab", noop("Middle click on a tab")),
     ("network.auto_connect", noop("Connect typed addresses")),
     ("network.own_dialogs", noop("Raf's own sign-in dialogs")),
     ("update.check", noop("Look for new releases")),
@@ -353,16 +374,21 @@ fn english_title(setting: &Setting) -> Option<String> {
 pub fn title_of(setting: &Setting) -> String {
     match english_title(setting) {
         Some(title) => tr(&title).to_string(),
-        None => fill(
-            tr("Tab {number}"),
-            &[("number", &setting.name().trim_start_matches("tab_"))],
-        ),
+        None => numbered_tab(setting.name()),
     }
+}
+
+fn numbered_tab(name: &str) -> String {
+    fill(
+        tr("Tab {number}"),
+        &[("number", &name.trim_start_matches("tab_"))],
+    )
 }
 
 fn english_choice(choice: &str) -> Option<String> {
     match choice {
         "gl" => Some("GL".to_string()),
+        tab if tab.starts_with("tab_") => None,
         code if locale::name_of(code).is_some() => None,
         other => Some(capitalised(&other.replace('_', " "))),
     }
@@ -371,6 +397,7 @@ fn english_choice(choice: &str) -> Option<String> {
 pub fn choice_label(choice: &str) -> String {
     match english_choice(choice) {
         Some(label) => tr(&label).to_string(),
+        None if choice.starts_with("tab_") => numbered_tab(choice),
         None => locale::name_of(choice).unwrap_or(choice).to_string(),
     }
 }
@@ -2304,6 +2331,7 @@ mod tests {
         );
         assert_eq!(title_of(settings::find("keys.tab_2").unwrap()), "Tab 2");
         assert_eq!(choice_label("gl"), "GL");
+        assert_eq!(choice_label("tab_3"), "Tab 3");
         assert_eq!(choice_label("descending"), "Descending");
     }
 }
