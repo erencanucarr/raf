@@ -937,6 +937,7 @@ pub fn run(arguments: &[OsString], as_service: bool) -> glib::ExitCode {
         #[strong]
         service,
         move |application| {
+            restart::adopt_children();
             let started = Service::start(application, as_service, calls.clone());
             for tabs in restart::take_reopen() {
                 let (locations, seconds): (Locations, Vec<Option<gio::File>>) = tabs

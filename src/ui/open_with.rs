@@ -356,8 +356,12 @@ mod desktop {
         };
         context.disconnect(handler);
         let started = if started == 0 {
-            // SAFETY: GIO set `error` when it returned false, and hands it over.
-            Err(unsafe { from_glib_full(error) })
+            if error.is_null() {
+                Err(glib::Error::new(gio::IOErrorEnum::Failed, "launch failed"))
+            } else {
+                // SAFETY: GIO set `error` when it returned false, and hands it over.
+                Err(unsafe { from_glib_full(error) })
+            }
         } else {
             Ok(())
         };
