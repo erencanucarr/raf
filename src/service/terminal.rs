@@ -219,6 +219,15 @@ pub fn detached(program: &OsStr, folder: &Path) -> Command {
     process
 }
 
+/// The file name of `program`, for the name of its scope.
+pub fn program_name(program: &OsStr) -> String {
+    Path::new(program)
+        .file_name()
+        .unwrap_or(program)
+        .to_string_lossy()
+        .into_owned()
+}
+
 pub fn open(command: &[OsString], folder: &Path, token: Option<&str>) -> io::Result<()> {
     start(&arguments(command, folder), folder, token)
 }
@@ -236,6 +245,8 @@ pub fn start(all: &[OsString], folder: &Path, token: Option<&str>) -> io::Result
             .env("DESKTOP_STARTUP_ID", token);
     }
     let mut child = process.spawn()?;
+    let name = program_name(program);
+    super::scope::move_to_own_scope(child.id(), &name, &name);
     std::thread::spawn(move || {
         let _ = child.wait();
     });

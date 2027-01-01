@@ -335,7 +335,7 @@ raf quit            # stop the service</pre></div></div>
     <div class="card"><div class="code"><pre>raf service enable    # start with the session from now on
 raf service status    # where the unit is and whether it runs
 raf service disable   # back to starting on demand</pre></div></div>
-    <p><code>enable</code> stops a service that was started on demand and runs <code>systemctl --user enable --now raf.service</code>. Packages install the unit; with a source build <code>enable</code> writes one to <code>~/.config/systemd/user</code>, and <code>disable</code> removes it again. The unit starts with <code>graphical-session.target</code>; <code>enable</code> tells you when your session does not provide it.</p>
+    <p><code>enable</code> stops a service that was started on demand and runs <code>systemctl --user enable --now raf.service</code>. Packages install the unit; with a source build <code>enable</code> writes one to <code>~/.config/systemd/user</code>, and <code>disable</code> removes it again. The unit starts with <code>graphical-session.target</code>; <code>enable</code> tells you when your session does not provide it. Apps opened from Raf run in a systemd scope of their own, so they keep running when the service stops or restarts.</p>
     <p>The Home Manager module does this for you with <a href="#nix"><code>programs.raf.service.enable</code></a>, on by default. With the D-Bus service files installed, the session bus also starts Raf by itself, for example when a browser asks to show a download in its folder.</p>
     <p>Without either, the first <code>raf</code> you run becomes the service and stays in the terminal that started it. <code>raf daemon</code> starts it without a window, <code>raf ping</code> tells you whether it runs, and <code>raf quit</code> stops it.</p>
     <h3 id="service-without">Without the service</h3>
@@ -1000,6 +1000,7 @@ raf config set language de</pre></div></div>
           <div class="body"><ul>
             <li>Gives memory back: when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes after the last window closed, Raf drops the folders and pictures it keeps in memory and returns the memory to the system. The next window still opens at once. Also in Preferences under Advanced.</li>
             <li>Fixed <a href="#open-with">Open with</a> leaving out apps that open a file but hide from the applications menu, such as Wine, Okular for PDFs and Krita for pictures. Both lists now leave out apps that cannot take a file, and Raf says so when an app closes with an error right after it starts.</li>
+            <li>Apps opened from Raf, with Open, Open with, Open in terminal or an action, run in a systemd scope of their own, so <code>raf quit</code>, the restart after <code>raf update</code> or restarting <code>raf.service</code> no longer closes them.</li>
           </ul></div>
         </div>
       </li>

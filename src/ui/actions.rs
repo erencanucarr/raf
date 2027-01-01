@@ -313,6 +313,8 @@ fn run_quietly(run: &Run) -> Result<(), String> {
     let mut child = process
         .spawn()
         .map_err(|error| format!("{}: {error}", program.to_string_lossy()))?;
+    let name = terminal::program_name(program);
+    crate::service::scope::move_to_own_scope(child.id(), &name, &name);
     let kept: Arc<Mutex<LastLine>> = Arc::default();
     let (finished, done) = mpsc::sync_channel(1);
     if let Some(mut errors) = child.stderr.take() {

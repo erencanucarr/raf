@@ -171,6 +171,7 @@ pub fn launch(app: &gio::AppInfo, files: &[gio::File], failed: Failed) {
     let launch_context = gdk::Display::default().map(|display| display.app_launch_context());
     if let Some(context) = &launch_context {
         crate::service::renderer::restore_launch_environment(context);
+        crate::service::scope::watch_launches(context);
     }
     launch_in(app, files, launch_context, failed);
 }
