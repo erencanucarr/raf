@@ -193,6 +193,14 @@ fn unescape_octal(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Every mount point in `/proc/self/mountinfo` text, in its order.
+pub fn mount_points(text: &str) -> Vec<PathBuf> {
+    text.lines()
+        .filter_map(|line| line.split(' ').nth(4))
+        .map(|path| PathBuf::from(unescape_octal(path)))
+        .collect()
+}
+
 pub fn parse_mountinfo(text: &str) -> Vec<LocalMount> {
     text.lines()
         .filter_map(|line| {
@@ -801,6 +809,10 @@ mod tests {
         let paths: Vec<&str> = mounts.iter().map(|m| m.path.to_str().unwrap()).collect();
         assert_eq!(paths, ["/mnt/870evo", "/mnt/my disk"]);
         assert_eq!(mounts[0].device, PathBuf::from("/dev/sdb1"));
+        let points = mount_points(text);
+        assert_eq!(points.len(), 7);
+        assert_eq!(points[0], PathBuf::from("/"));
+        assert_eq!(points[4], PathBuf::from("/mnt/my disk"));
     }
 
     #[test]

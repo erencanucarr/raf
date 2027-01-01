@@ -1,5 +1,6 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -123,11 +124,19 @@ pub struct Tab {
     _live: crate::diagnostics::census::TabCount,
 }
 
-async fn trash_contents() -> Result<Vec<gio::File>, glib::Error> {
+/// What the trash holds, each with the path where it is kept, so the confirmation can tell
+/// which drive it is on.
+async fn trash_contents() -> Result<Vec<(gio::File, Option<PathBuf>)>, glib::Error> {
     let trash = gio::File::for_uri("trash:///");
+    let attributes = format!(
+        "{},{},{}",
+        gio::FILE_ATTRIBUTE_STANDARD_NAME,
+        gio::FILE_ATTRIBUTE_STANDARD_TARGET_URI,
+        gio::FILE_ATTRIBUTE_TRASH_ORIG_PATH
+    );
     let children = trash
         .enumerate_children_future(
-            gio::FILE_ATTRIBUTE_STANDARD_NAME,
+            &attributes,
             gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
             glib::Priority::DEFAULT,
         )
@@ -140,8 +149,29 @@ async fn trash_contents() -> Result<Vec<gio::File>, glib::Error> {
         if batch.is_empty() {
             return Ok(files);
         }
-        files.extend(batch.iter().map(|info| trash.child(info.name())));
+        files.extend(batch.iter().map(|info| {
+            // The target is the copy in a drive's .Trash folder; the original path is where it
+            // came from, which is on the same drive when the target is missing.
+            let kept = info
+                .attribute_string(gio::FILE_ATTRIBUTE_STANDARD_TARGET_URI)
+                .and_then(|uri| gio::File::for_uri(&uri).path())
+                .or_else(|| {
+                    info.attribute_byte_string(gio::FILE_ATTRIBUTE_TRASH_ORIG_PATH)
+                        .map(|path| PathBuf::from(path.as_str()))
+                });
+            (trash.child(info.name()), kept)
+        }));
     }
+}
+
+/// Where the trashed items are, by drive, with the drives named.
+fn trash_drives(items: &[Option<PathBuf>]) -> Vec<(Option<String>, u64)> {
+    let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let mounts = crate::places::mount_points(&mountinfo);
+    edit::trash_places(items, &mounts, &glib::home_dir())
+        .into_iter()
+        .map(|(mount, count)| (mount.as_deref().map(edit::drive_name), count))
+        .collect()
 }
 
 impl Tab {
@@ -1155,8 +1185,12 @@ impl Tab {
             };
             match found {
                 Ok(files) if files.is_empty() => {}
-                Ok(files) => {
-                    edit::ask_empty_trash(tab.parent_window().as_ref(), files, tab.starter());
+                Ok(found) => {
+                    let (files, kept): (Vec<gio::File>, Vec<Option<PathBuf>>) =
+                        found.into_iter().unzip();
+                    let drives = trash_drives(&kept);
+                    let parent = tab.parent_window();
+                    edit::ask_empty_trash(parent.as_ref(), files, &drives, tab.starter());
                 }
                 Err(error) => tab.show_notice(error.message().to_string()),
             }
