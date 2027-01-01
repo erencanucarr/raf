@@ -1150,6 +1150,18 @@ msgstr "{name} silinecek."
 msgid "It does not go to the trash, and this cannot be undone."
 msgstr "Çöpe gitmez ve bu işlem geri alınamaz."
 
+msgid "Empty the trash?"
+msgstr "Çöp boşaltılsın mı?"
+
+msgid "This cannot be undone."
+msgstr "Bu işlem geri alınamaz."
+
+msgid "Empty"
+msgstr "Boşalt"
+
+msgid "Empty the trash…"
+msgstr "Çöpü boşalt…"
+
 #: src/ui/bulk.rs
 msgid "Rename {count} item"
 msgid_plural "Rename {count} items"

@@ -416,6 +416,18 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
+#: src/ui/edit.rs
+msgid "Empty the trash?"
+msgstr ""
+
+#: src/ui/edit.rs
+msgid "This cannot be undone."
+msgstr ""
+
+#: src/ui/edit.rs
+msgid "Empty"
+msgstr ""
+
 #: src/ui/history.rs
 msgid "January"
 msgstr ""
@@ -1367,6 +1379,10 @@ msgstr ""
 
 #: src/ui/sidebar.rs src/config/settings.rs
 msgid "Devices"
+msgstr ""
+
+#: src/ui/sidebar.rs src/ui/tab.rs
+msgid "Empty the trash…"
 msgstr ""
 
 #: src/ui/tab.rs

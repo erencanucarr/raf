@@ -85,6 +85,8 @@ pub struct Tab {
     root: gtk::Box,
     search_bar: gtk::SearchBar,
     search_entry: gtk::SearchEntry,
+    trash_bar: gtk::Box,
+    empty_trash: gtk::Button,
     search: RefCell<Option<Search>>,
     next_search: Cell<u64>,
     stack: gtk::Stack,
@@ -121,6 +123,27 @@ pub struct Tab {
     zoom_save: RefCell<Option<glib::SourceId>>,
     zoomed_keys: RefCell<Vec<&'static str>>,
     _live: crate::diagnostics::census::TabCount,
+}
+
+async fn trash_contents() -> Result<Vec<gio::File>, glib::Error> {
+    let trash = gio::File::for_uri("trash:///");
+    let children = trash
+        .enumerate_children_future(
+            gio::FILE_ATTRIBUTE_STANDARD_NAME,
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            glib::Priority::DEFAULT,
+        )
+        .await?;
+    let mut files = Vec::new();
+    loop {
+        let batch = children
+            .next_files_future(256, glib::Priority::DEFAULT)
+            .await?;
+        if batch.is_empty() {
+            return Ok(files);
+        }
+        files.extend(batch.iter().map(|info| trash.child(info.name())));
+    }
 }
 
 impl Tab {
@@ -185,6 +208,15 @@ impl Tab {
         root.set_vexpand(true);
         root.set_hexpand(true);
         root.append(&search_bar);
+        let empty_trash = gtk::Button::with_label(tr("Empty the trash…"));
+        empty_trash.add_css_class("raf-pref-button");
+        empty_trash.set_hexpand(true);
+        empty_trash.set_halign(gtk::Align::End);
+        let trash_bar = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        trash_bar.add_css_class("raf-trash-bar");
+        trash_bar.set_visible(false);
+        trash_bar.append(&empty_trash);
+        root.append(&trash_bar);
         let find_entry = gtk::Entry::new();
         find_entry.set_width_chars(16);
         find_entry.set_max_width_chars(16);
@@ -206,6 +238,8 @@ impl Tab {
             root,
             search_bar,
             search_entry,
+            trash_bar,
+            empty_trash,
             search: RefCell::default(),
             next_search: Cell::new(0),
             stack,
@@ -246,6 +280,11 @@ impl Tab {
         tab.connect_list_signals();
         tab.connect_search_signals();
         tab.connect_find_signals();
+        tab.empty_trash.connect_clicked(glib::clone!(
+            #[weak]
+            tab,
+            move |_| tab.ask_empty_trash()
+        ));
         tab.stack.add_controller(tab.empty_view_keys());
         tab.stack.add_controller(tab.zoom_controller());
         tab.accept_drops();
@@ -1113,6 +1152,34 @@ impl Tab {
         }
     }
 
+    pub fn ask_empty_trash(self: &Rc<Self>) {
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let found = trash_contents().await;
+            let Some(tab) = weak.upgrade() else {
+                return;
+            };
+            match found {
+                Ok(files) if files.is_empty() => {}
+                Ok(files) => {
+                    edit::ask_empty_trash(tab.parent_window().as_ref(), files, tab.starter());
+                }
+                Err(error) => tab.show_notice(error.message().to_string()),
+            }
+        });
+    }
+
+    fn refresh_trash_bar(&self) {
+        let trash = self
+            .folder()
+            .filter(|folder| folder.location().equal(&gio::File::for_uri("trash:///")));
+        self.trash_bar.set_visible(
+            self.picker.get().is_none() && trash.as_ref().is_some_and(|folder| folder.len() > 0),
+        );
+        self.empty_trash
+            .set_sensitive(trash.is_some_and(|folder| !folder.is_loading()));
+    }
+
     pub fn copy_selected(&self, cut: bool) {
         let files = self.selected_files();
         if files.is_empty() {
@@ -1360,6 +1427,7 @@ impl Tab {
     }
 
     fn notify_changed(&self) {
+        self.refresh_trash_bar();
         let callback = self.changed.borrow().clone();
         if let Some(callback) = callback {
             callback();
@@ -1958,6 +2026,7 @@ impl Tab {
     pub fn retranslate(&self) {
         self.search_entry
             .set_placeholder_text(Some(tr("Search here and in every folder below")));
+        self.empty_trash.set_label(tr("Empty the trash…"));
         views::retranslate(&self.column_view);
     }
 
@@ -2333,6 +2402,7 @@ impl Tab {
 
     pub fn set_picker(&self, picker: &Rc<Picker>) {
         let _ = self.picker.set(Rc::clone(picker));
+        self.refresh_trash_bar();
     }
 
     fn keep_one_selected(&self, position: u32, count: u32) {

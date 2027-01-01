@@ -21,7 +21,7 @@ use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::picker::Picker;
 use crate::ui::pins;
-use crate::ui::sidebar::{ConnectServer, DropOnPlace, OpenPlace, Pin, Sidebar, Unpin};
+use crate::ui::sidebar::{ConnectServer, DropOnPlace, EmptyTrash, OpenPlace, Pin, Sidebar, Unpin};
 use crate::ui::tab::Tab;
 
 struct Page {
@@ -397,7 +397,21 @@ impl Window {
                     window.status.set_text(&problem);
                 }
             });
-            let sidebar = Sidebar::new(&runtime.places, &open, &connect, &drops, &unpin, &pin);
+            let emptier = weak.clone();
+            let empty_trash: EmptyTrash = Rc::new(move || {
+                if let Some(tab) = emptier.upgrade().and_then(|window| window.current_tab()) {
+                    tab.ask_empty_trash();
+                }
+            });
+            let sidebar = Sidebar::new(
+                &runtime.places,
+                &open,
+                &connect,
+                &drops,
+                &unpin,
+                &pin,
+                &empty_trash,
+            );
             sidebar.widget().set_visible(config.sidebar.show);
             sidebar.apply(&config.sidebar);
             let paned = gtk::Paned::new(gtk::Orientation::Horizontal);

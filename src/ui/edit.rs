@@ -115,7 +115,35 @@ pub fn ask_delete(parent: Option<&gtk::Window>, files: Vec<gio::File>, start: St
         tr("It does not go to the trash, and this cannot be undone."),
         "raf-confirm-detail",
     ));
-    let go = buttons(&content, &window, tr("Delete"));
+    confirm_delete(&window, &content, tr("Delete"), files, start);
+}
+
+pub fn ask_empty_trash(parent: Option<&gtk::Window>, files: Vec<gio::File>, start: Start) {
+    let count = files.len() as u64;
+    let (window, content) = dialog(parent, tr("Empty the trash?"));
+    content.append(&label(
+        &fill(
+            tr_n(
+                "{count} item will be deleted.",
+                "{count} items will be deleted.",
+                count,
+            ),
+            &[("count", &count)],
+        ),
+        "raf-confirm-detail",
+    ));
+    content.append(&label(tr("This cannot be undone."), "raf-confirm-detail"));
+    confirm_delete(&window, &content, tr("Empty"), files, start);
+}
+
+fn confirm_delete(
+    window: &gtk::Window,
+    content: &gtk::Box,
+    action: &str,
+    files: Vec<gio::File>,
+    start: Start,
+) {
+    let go = buttons(content, window, action);
     let files = Rc::new(files);
     let closing = window.downgrade();
     go.connect_clicked(move |_| {

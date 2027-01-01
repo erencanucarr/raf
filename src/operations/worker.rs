@@ -1126,7 +1126,8 @@ impl Run<'_> {
             gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
             Some(&self.cancellable),
         );
-        if kind == gio::FileType::Directory {
+        // The trash deletes a folder whole and refuses to delete anything inside one.
+        if kind == gio::FileType::Directory && !file.has_uri_scheme("trash") {
             let enumerator = file.enumerate_children(
                 "standard::name",
                 gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,

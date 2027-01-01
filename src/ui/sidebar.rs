@@ -18,6 +18,7 @@ pub type OpenPlace = Rc<dyn Fn(Target, bool)>;
 pub type ConnectServer = Rc<dyn Fn(String)>;
 pub type DropOnPlace = Rc<dyn Fn(&Target, Option<Edge>) -> gtk::DropTarget>;
 pub type Unpin = Rc<dyn Fn(gio::File)>;
+pub type EmptyTrash = Rc<dyn Fn()>;
 pub type Pin = Rc<dyn Fn(Vec<gio::File>, Option<(gio::File, bool)>)>;
 
 pub struct Sidebar {
@@ -155,11 +156,39 @@ fn connect_button(connect: &ConnectServer) -> gtk::MenuButton {
     button
 }
 
-fn unpin_menu(store: &gio::ListStore, unpin: &Unpin) -> gtk::GestureClick {
+fn is_trash(folder: &gio::File) -> bool {
+    folder.equal(&gio::File::for_uri("trash:///"))
+}
+
+fn disable_while_trash_is_empty(button: &gtk::Button) {
+    button.set_sensitive(false);
+    let button = button.downgrade();
+    gtk::glib::spawn_future_local(async move {
+        let count = gio::File::for_uri("trash:///")
+            .query_info_future(
+                gio::FILE_ATTRIBUTE_TRASH_ITEM_COUNT,
+                gio::FileQueryInfoFlags::NONE,
+                gtk::glib::Priority::DEFAULT,
+            )
+            .await
+            .map_or(0, |info| {
+                info.attribute_uint32(gio::FILE_ATTRIBUTE_TRASH_ITEM_COUNT)
+            });
+        if let Some(button) = button.upgrade() {
+            button.set_sensitive(count > 0);
+        }
+    });
+}
+
+fn row_menu(
+    store: &gio::ListStore,
+    title: &'static str,
+    applies: fn(&gio::File) -> bool,
+    run: Rc<dyn Fn(gio::File)>,
+) -> gtk::GestureClick {
     let gesture = gtk::GestureClick::new();
     gesture.set_button(gtk::gdk::BUTTON_SECONDARY);
     let items = store.clone();
-    let unpin = Rc::clone(unpin);
     gesture.connect_pressed(move |gesture, _, x, y| {
         let Some(list) = gesture.widget().and_downcast::<gtk::ListBox>() else {
             return;
@@ -170,20 +199,26 @@ fn unpin_menu(store: &gio::ListStore, unpin: &Unpin) -> gtk::GestureClick {
         let Some(Target::File(folder)) = target_at(&items, row.index()) else {
             return;
         };
+        if !applies(&folder) {
+            return;
+        }
         gesture.set_state(gtk::EventSequenceState::Claimed);
         let popover = gtk::Popover::new();
         popover.add_css_class("raf-drop-menu");
         popover.set_parent(&list);
         menus::at_pointer(&popover, x, y);
-        let button = gtk::Button::with_label(tr("Remove from sidebar"));
+        let button = gtk::Button::with_label(tr(title));
         button.set_has_frame(false);
-        let unpin = Rc::clone(&unpin);
+        if is_trash(&folder) {
+            disable_while_trash_is_empty(&button);
+        }
+        let run = Rc::clone(&run);
         let shown = popover.downgrade();
         button.connect_clicked(move |_| {
             if let Some(popover) = shown.upgrade() {
                 popover.popdown();
             }
-            unpin(folder.clone());
+            run(folder.clone());
         });
         popover.set_child(Some(&button));
         popover.connect_closed(|popover| {
@@ -203,6 +238,7 @@ impl Sidebar {
         drops: &DropOnPlace,
         unpin: &Unpin,
         pin: &Pin,
+        empty_trash: &EmptyTrash,
     ) -> Self {
         let reordering = Rc::clone(pin);
         let on_move: Moved = Rc::new(move |from, to, after| {
@@ -279,8 +315,22 @@ impl Sidebar {
                 }
             });
             list.add_controller(middle);
+            if section == "places" {
+                let empty_trash = Rc::clone(empty_trash);
+                list.add_controller(row_menu(
+                    store,
+                    noop("Empty the trash…"),
+                    is_trash,
+                    Rc::new(move |_| empty_trash()),
+                ));
+            }
             if section == "pinned" {
-                list.add_controller(unpin_menu(store, unpin));
+                list.add_controller(row_menu(
+                    store,
+                    noop("Remove from sidebar"),
+                    |_| true,
+                    Rc::clone(unpin),
+                ));
                 let appending = Rc::clone(pin);
                 head.add_controller(dnd::pin_target(Rc::new(move |folders| {
                     appending(folders, None)

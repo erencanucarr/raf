@@ -340,7 +340,8 @@ popover.raf-drop-menu separator {
   border: 1px solid color-mix(in srgb, var(--raf-edge) 85%, transparent);
 }
 
-searchbar.raf-search > revealer > box {
+searchbar.raf-search > revealer > box,
+.raf-trash-bar {
   padding: 8px 18px;
 }
 

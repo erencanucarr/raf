@@ -1476,6 +1476,12 @@ searchbar.raf-search > revealer > box {
   padding: 6px 10px;
 }
 
+.raf-trash-bar {
+  background-color: var(--raf-panel);
+  border-bottom: 1px solid var(--raf-rule);
+  padding: 6px 10px;
+}
+
 /* In the corner of the files, against the status bar. */
 .raf-find {
   background-color: var(--raf-panel);
