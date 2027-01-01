@@ -306,6 +306,7 @@ raf quit            # stop the service</pre></div></div>
     <h3 id="first-moves">Getting around</h3>
     <div class="card"><table>
       <tr><td><kbd>Enter</kbd></td><td>open the folder, or the file with its default application; to choose another app, right-click it and pick <a href="#open-with">Open with</a></td></tr>
+      <tr><td>middle click a folder</td><td>open it in a new tab</td></tr>
       <tr><td><kbd>Backspace</kbd></td><td>go to the parent folder</td></tr>
       <tr><td><kbd>Esc</kbd></td><td>close the search or show every name again, then select nothing. A click on empty space in the list or the grid selects nothing too, unless you hold <kbd>Ctrl</kbd> or <kbd>Shift</kbd>; dragging from empty space still selects the items the box covers.</td></tr>
       <tr><td>type letters</td><td>select the next name that starts with them, as in Windows: type <code>ahmet</code> to land on <code>ahmet.txt</code>; press the same letter again to step through every name that starts with it. What you type goes into a box in the bottom right corner, where you can select, copy, paste and edit it; <kbd>↑</kbd> and <kbd>↓</kbd> step through the matches, <kbd>Enter</kbd> opens the selected one, and <kbd>Esc</kbd>, a click elsewhere or five seconds without typing closes it. I, ı, İ and i match each other. With <a href="#cfg-view-typing"><code>view.typing = "filter"</code></a>, typing hides every name that does not contain what you typed instead; see <a href="#filtering">Filtering by name</a>.</td></tr>
@@ -376,6 +377,7 @@ raf quit</pre></div></div>
       <tr><td><kbd>Ctrl</kbd> <kbd>T</kbd> / <kbd>Ctrl</kbd> <kbd>W</kbd></td><td>new tab, close tab</td></tr>
       <tr><td><kbd>Ctrl</kbd> <kbd>Tab</kbd> / <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Tab</kbd></td><td>next and previous tab</td></tr>
       <tr><td><kbd>Alt</kbd> <kbd>1</kbd> … <kbd>9</kbd></td><td>go to a tab by its number</td></tr>
+      <tr><td>middle click a tab</td><td>close it</td></tr>
     </table></div>
     <h3 id="tabs-split">Split view</h3>
     <p><kbd>F3</kbd> splits the tab into two panes side by side, both at the same folder. The pane you last clicked has an accent outline, and the location, the toolbar, the status bar and the keys act on it. <kbd>F3</kbd> again closes the other pane. Drag files from one pane to the other to copy or move them.</p>
@@ -1001,6 +1003,7 @@ raf config set language de</pre></div></div>
         <div class="card">
           <div class="title"><h4>Unreleased</h4><span class="meta">on main</span></div>
           <div class="body"><ul>
+            <li>A middle click on a folder opens it in a new tab, and a middle click on a tab closes it.</li>
             <li>The sidebar can be arranged in place: drag places and bookmarks into any order, and right-click them to hide or remove them. Drives have <b>Mount</b>, <b>Unmount</b>, <b>Eject</b> and <b>Safely remove</b>, and network locations <b>Disconnect</b>. See <a href="#sidebar">The sidebar</a>.</li>
             <li><b>Empty the trash…</b>, above the files in the trash and in the right-click menu of the trash in the sidebar, deletes everything in it, after asking. Deleting a folder that is in the trash works now; it failed when the folder had anything inside.</li>
             <li>Gives memory back: when the system runs low, and <a href="#cfg-service-idle_release"><code>service.idle_release</code></a> minutes after the last window closed, Raf drops the folders and pictures it keeps in memory and returns the memory to the system. The next window still opens at once. Also in Preferences under Advanced.</li>

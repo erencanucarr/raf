@@ -998,6 +998,23 @@ impl Window {
         )
     }
 
+    fn middle_click_closes(self: &Rc<Self>, page: &Rc<Page>) -> gtk::GestureClick {
+        let middle = gtk::GestureClick::new();
+        middle.set_button(gtk::gdk::BUTTON_MIDDLE);
+        let (window, page) = (Rc::downgrade(self), Rc::downgrade(page));
+        middle.connect_released(move |gesture, _, x, y| {
+            // Moving off the tab before letting go keeps it open.
+            if !gesture.widget().is_some_and(|tab| tab.contains(x, y)) {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            if let (Some(window), Some(page)) = (window.upgrade(), page.upgrade()) {
+                window.close_page(&page);
+            }
+        });
+        middle
+    }
+
     fn tab_label(self: &Rc<Self>, page: &Rc<Page>) -> gtk::Box {
         let weak_page = Rc::downgrade(page);
         page.close.connect_clicked(glib::clone!(
@@ -1103,6 +1120,11 @@ impl Window {
         self.pages.borrow_mut().push(Rc::clone(&page));
         let number = self.notebook.append_page(&page.root, None::<&gtk::Widget>);
         self.notebook.set_tab_label(&page.root, Some(&label));
+        // The notebook's own tab around the label, so its padding counts too.
+        label
+            .parent()
+            .unwrap_or_else(|| label.clone().upcast())
+            .add_controller(self.middle_click_closes(&page));
         self.notebook.set_tab_reorderable(&page.root, true);
         self.notebook.set_show_tabs(self.notebook.n_pages() > 1);
         self.notebook.set_current_page(Some(number));
