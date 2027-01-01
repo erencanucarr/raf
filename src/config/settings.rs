@@ -508,7 +508,7 @@ fn sidebar_lists() -> impl Iterator<Item = Setting> {
                     .collect(),
             )),
             summary:
-                "Order of the places in the sidebar; a bookmarked folder can have its own place."
+                "Order of the places in the sidebar; a bookmarked folder can have its own place, other folders are ignored."
                     .to_string(),
         },
         Setting {

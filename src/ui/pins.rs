@@ -183,23 +183,67 @@ pub fn hide(entry: &str) -> Result<(), String> {
     store::set(&config_file(), &format!("sidebar.{entry}"), "false").map(|_| ())
 }
 
-pub fn remove_bookmark(folder: &gio::File) -> Result<(), String> {
-    let path = bookmarks_file();
-    let problem =
-        |error: &dyn std::fmt::Display| format!("cannot change {}: {error}", path.display());
-    let text = std::fs::read_to_string(&path).map_err(|error| problem(&error))?;
-    // GIO writes through a symbolic link, which the file may be when it is kept with other
-    // settings, and replaces the file in one step when it is not.
-    gio::File::for_path(&path)
-        .replace_contents(
-            without_bookmark(&text, folder).as_bytes(),
-            None,
+/// `sidebar.order` without a bookmark that was just removed, or `None` when the order did not
+/// name it. `reordered` already leaves out folders that are not bookmarks.
+pub fn without_removed(
+    order: &[String],
+    bookmarks: &[String],
+    removed: &str,
+) -> Option<Vec<String>> {
+    if !order.iter().any(|name| name == removed) {
+        return None;
+    }
+    Some(reordered(order, bookmarks, removed, removed, false))
+}
+
+/// Rewrites `file` with what `change` makes of its text. The etag of the read makes GIO refuse
+/// the write when another app changed the file in between; then the file is read again once,
+/// and a second clash is an error rather than losing the other app's change.
+fn rewrite(file: &gio::File, change: impl Fn(&str) -> String) -> Result<(), gtk::glib::Error> {
+    let mut retried = false;
+    loop {
+        let (bytes, etag) = file.load_contents(gio::Cancellable::NONE)?;
+        let text = std::str::from_utf8(&bytes).map_err(|error| {
+            gtk::glib::Error::new(gio::IOErrorEnum::InvalidData, &error.to_string())
+        })?;
+        let changed = change(text);
+        if changed == text {
+            return Ok(());
+        }
+        // GIO writes through a symbolic link, which the file may be when it is kept with other
+        // settings, and replaces the file in one step when it is not.
+        let written = file.replace_contents(
+            changed.as_bytes(),
+            etag.as_deref(),
             false,
             gio::FileCreateFlags::NONE,
             gio::Cancellable::NONE,
-        )
-        .map(|_| ())
-        .map_err(|error| problem(&error))
+        );
+        match written {
+            Err(error) if !retried && error.matches(gio::IOErrorEnum::WrongEtag) => retried = true,
+            other => return other.map(|_| ()),
+        }
+    }
+}
+
+pub fn remove_bookmark(runtime: &Runtime, folder: &gio::File) -> Result<(), String> {
+    let path = bookmarks_file();
+    let problem =
+        |error: &dyn std::fmt::Display| format!("cannot change {}: {error}", path.display());
+    rewrite(&gio::File::for_path(&path), |text| {
+        without_bookmark(text, folder)
+    })
+    .map_err(|error| problem(&error))?;
+    // A place of its own in sidebar.order would otherwise linger for a folder that is gone.
+    let removed = pinned_text(folder, &runtime.home);
+    let Some(order) = without_removed(
+        &runtime.places.order(),
+        &runtime.places.bookmarks(),
+        &removed,
+    ) else {
+        return Ok(());
+    };
+    store::set(&config_file(), "sidebar.order", &Value::List(order).shown()).map(|_| ())
 }
 
 #[cfg(test)]
@@ -238,6 +282,80 @@ mod tests {
             reordered(&raised, &[], "trash", "home", false),
             ["trash", "home", "music", "bookmarks"]
         );
+    }
+
+    #[test]
+    fn a_removed_bookmark_leaves_the_order() {
+        let list =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|n| n.to_string()).collect() };
+        let order = list(&["home", "~/c", "music", "bookmarks", "trash"]);
+        assert_eq!(
+            without_removed(&order, &list(&["~/a", "~/b"]), "~/c"),
+            Some(list(&["home", "music", "bookmarks", "trash"]))
+        );
+        assert_eq!(without_removed(&order, &list(&["~/c"]), "~/a"), None);
+        assert_eq!(
+            without_removed(&list(&["~/c", "home"]), &[], "~/c"),
+            Some(list(&["home"]))
+        );
+    }
+
+    fn scratch(name: &str, text: &str) -> (std::path::PathBuf, gio::File) {
+        let dir = std::env::temp_dir().join(format!("raf-pins-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("bookmarks");
+        std::fs::write(&path, text).unwrap();
+        (dir, gio::File::for_path(&path))
+    }
+
+    /// What another app does: writes the file and moves its time, so the etag differs even
+    /// when both writes land within the same microsecond.
+    fn changed_by_another_app(file: &gio::File, text: &str, seconds: u64) {
+        let path = file.path().unwrap();
+        std::fs::write(&path, text).unwrap();
+        let when = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000 + seconds);
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+    }
+
+    #[test]
+    fn a_change_by_another_app_in_between_is_kept() {
+        let (dir, file) = scratch("kept", "file:///a A\nfile:///b\n");
+        let reads = std::cell::Cell::new(0);
+        rewrite(&file, |text| {
+            reads.set(reads.get() + 1);
+            if reads.get() == 1 {
+                changed_by_another_app(&file, "file:///a A\nfile:///b\nfile:///c C\n", 1);
+            }
+            without_bookmark(text, &gio::File::for_uri("file:///b"))
+        })
+        .unwrap();
+        assert_eq!(reads.get(), 2);
+        let (bytes, _) = file.load_contents(gio::Cancellable::NONE).unwrap();
+        assert_eq!(&bytes[..], b"file:///a A\nfile:///c C\n");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_second_clash_is_an_error_and_writes_nothing() {
+        let (dir, file) = scratch("clash", "file:///a\nfile:///b\n");
+        let reads = std::cell::Cell::new(0);
+        let error = rewrite(&file, |text| {
+            reads.set(reads.get() + 1);
+            changed_by_another_app(&file, "file:///a\nfile:///b\nfile:///d\n", reads.get());
+            without_bookmark(text, &gio::File::for_uri("file:///b"))
+        })
+        .unwrap_err();
+        assert!(error.matches(gio::IOErrorEnum::WrongEtag));
+        assert_eq!(reads.get(), 2);
+        let (bytes, _) = file.load_contents(gio::Cancellable::NONE).unwrap();
+        assert_eq!(&bytes[..], b"file:///a\nfile:///b\nfile:///d\n");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
