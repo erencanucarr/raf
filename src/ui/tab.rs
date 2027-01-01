@@ -1005,6 +1005,11 @@ impl Tab {
         request: Request,
         then: impl FnOnce(&Rc<Self>, &Report) + 'static,
     ) {
+        // A new operation makes an earlier problem old news; leaving it in the status bar would
+        // read as if this one failed too.
+        if self.notice.replace(None).is_some() {
+            self.notify_changed();
+        }
         let folder = request
             .destination
             .clone()
@@ -1110,9 +1115,16 @@ impl Tab {
 
     pub fn trash_selected(self: &Rc<Self>) {
         let files = self.selected_files();
-        if !files.is_empty() {
-            self.start_operation(Request::trash(files));
+        if files.is_empty() {
+            return;
         }
+        // Items already in the trash cannot go to the trash again; the only way on is to
+        // delete them, so Delete asks for that instead of failing with "not supported".
+        if files.iter().all(|file| file.has_uri_scheme("trash")) {
+            edit::ask_delete(self.parent_window().as_ref(), files, self.starter());
+            return;
+        }
+        self.start_operation(Request::trash(files));
     }
 
     pub fn delete_selected(self: &Rc<Self>) {
