@@ -178,6 +178,14 @@ impl Checker<'_> {
         is_table: bool,
     ) {
         let path = join(section, name);
+        if let Some(what) = settings::retired(&path).filter(|_| !is_table) {
+            self.report(
+                span,
+                Severity::Warning,
+                format!("{path} is no longer read: {what}"),
+            );
+            return;
+        }
         let close = if is_table {
             settings::suggest(name, tables_in(section).into_iter())
         } else {
@@ -369,6 +377,30 @@ mod tests {
                 "line 6: warning: unknown table theme.drak; did you mean theme.dark?",
             ]
         );
+    }
+
+    #[test]
+    fn retired_sidebar_keys_only_warn() {
+        let text =
+            "[sidebar]\npinned = [\"~/a\"]\ndrag_to_pin = false\norder = [\"pinned\", \"home\"]\n";
+        let checked = check(text);
+        assert!(
+            !has_errors(&checked.diagnostics),
+            "{:?}",
+            checked.diagnostics
+        );
+        assert_eq!(
+            messages(text),
+            [
+                "line 2: warning: sidebar.pinned is no longer read: pinned folders are GTK bookmarks now, and Raf moves them there when it starts",
+                "line 3: warning: sidebar.drag_to_pin is no longer read: dragging a folder into the sidebar always bookmarks it",
+                "line 4: warning: sidebar.order: \"pinned\" is \"bookmarks\" now; using that",
+            ]
+        );
+        let Some(Value::List(order)) = checked.values.get("sidebar.order") else {
+            panic!("the order was not read");
+        };
+        assert_eq!(&order[..2], ["bookmarks", "home"]);
     }
 
     #[test]

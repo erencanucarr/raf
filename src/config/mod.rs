@@ -171,8 +171,6 @@ pub struct SidebarConfig {
     pub hidden: Vec<&'static str>,
     /// Names from `PLACE_ENTRIES`, and bookmarked folders with a place of their own.
     pub order: Vec<String>,
-    pub pinned: Vec<String>,
-    pub drag_to_pin: bool,
 }
 
 impl SidebarConfig {
@@ -416,8 +414,6 @@ impl Config {
                     .filter(|entry| !read.flag(&format!("sidebar.{entry}")))
                     .collect(),
                 order: read.list("sidebar.order"),
-                pinned: read.list("sidebar.pinned"),
-                drag_to_pin: read.flag("sidebar.drag_to_pin"),
             },
             service: ServiceConfig {
                 renderer: Renderer::from_name(read.text("service.renderer")),
@@ -733,7 +729,6 @@ mod tests {
         assert!(config.view.wheel_zoom);
         assert!(config.view.remember_folders);
         assert!(config.sort.keep_scroll);
-        assert!(config.sidebar.drag_to_pin);
         assert!(config.terminal.menu);
         assert_eq!(
             config.network,
@@ -743,13 +738,12 @@ mod tests {
             }
         );
         let (off, diagnostics) = Config::read(
-            "[view]\nwheel_zoom = false\nremember_folders = false\n[sort]\nkeep_scroll = false\n[sidebar]\ndrag_to_pin = false\n[terminal]\nmenu = false\n[network]\nauto_connect = false\nown_dialogs = false\n",
+            "[view]\nwheel_zoom = false\nremember_folders = false\n[sort]\nkeep_scroll = false\n[terminal]\nmenu = false\n[network]\nauto_connect = false\nown_dialogs = false\n",
         );
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert!(!off.view.wheel_zoom);
         assert!(!off.view.remember_folders);
         assert!(!off.sort.keep_scroll);
-        assert!(!off.sidebar.drag_to_pin);
         assert!(!off.terminal.menu);
         assert!(!off.network.auto_connect && !off.network.own_dialogs);
         assert_eq!(off.sort_spec(), config.sort_spec());

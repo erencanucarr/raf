@@ -1012,10 +1012,6 @@ msgid "Keep the scroll position"
 msgstr ""
 
 #: src/ui/preferences.rs src/config/settings.rs
-msgid "Pin by dragging"
-msgstr ""
-
-#: src/ui/preferences.rs src/config/settings.rs
 msgid "Mouse button 4"
 msgstr ""
 
@@ -1154,22 +1150,6 @@ msgstr ""
 
 #: src/ui/preferences.rs
 msgid "The sidebar uses its usual order again"
-msgstr ""
-
-#: src/ui/preferences.rs src/ui/sidebar.rs src/config/settings.rs
-msgid "Pinned"
-msgstr ""
-
-#: src/ui/preferences.rs
-msgid "Not reachable now; it returns to the sidebar when it is."
-msgstr ""
-
-#: src/ui/preferences.rs src/ui/sidebar.rs src/ui/tab.rs
-msgid "Remove from sidebar"
-msgstr ""
-
-#: src/ui/preferences.rs
-msgid "Right-click a folder and choose Pin to sidebar."
 msgstr ""
 
 #: src/ui/preferences.rs
@@ -1405,7 +1385,7 @@ msgstr ""
 msgid "Empty the trash…"
 msgstr ""
 
-#: src/ui/sidebar.rs
+#: src/ui/sidebar.rs src/ui/tab.rs
 msgid "Remove bookmark"
 msgstr ""
 
@@ -1458,7 +1438,7 @@ msgid "Open in terminal"
 msgstr ""
 
 #: src/ui/tab.rs
-msgid "Pin to sidebar"
+msgid "Add to bookmarks"
 msgstr ""
 
 #: src/ui/tab.rs src/config/settings.rs
@@ -2077,10 +2057,6 @@ msgstr ""
 
 #: src/config/settings.rs
 msgid "Bookmarks"
-msgstr ""
-
-#: src/config/settings.rs
-msgid "Pin folders by dragging them onto Pinned, and change the order of pinned folders by dragging them in the sidebar. When off, a folder dropped on a pinned folder is copied or moved into it, as on any other place."
 msgstr ""
 
 #: src/config/settings.rs

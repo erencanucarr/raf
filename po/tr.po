@@ -150,10 +150,6 @@ msgid "Keep the scroll position"
 msgstr "Kaydırma konumunu koru"
 
 #: src/ui/preferences.rs
-msgid "Pin by dragging"
-msgstr "Sürükleyerek sabitle"
-
-#: src/ui/preferences.rs
 msgid "Connect typed addresses"
 msgstr "Yazılan adreslere bağlan"
 
@@ -1018,17 +1014,8 @@ msgstr "Aç"
 msgid "Open in new tab"
 msgstr "Yeni sekmede aç"
 
-msgid "Pin to sidebar"
-msgstr "Kenar çubuğuna sabitle"
-
-msgid "Pinned"
-msgstr "Sabitlenenler"
-
 msgid "Putting back {done} of {total}"
 msgstr "Yerine konuyor: {done} / {total}"
-
-msgid "Remove from sidebar"
-msgstr "Kenar çubuğundan kaldır"
 
 msgid "Replace"
 msgstr "Üzerine yaz"
@@ -1038,9 +1025,6 @@ msgstr "Sırayı sıfırla"
 
 msgid "Restoring {done} of {total}"
 msgstr "Geri getiriliyor: {done} / {total}"
-
-msgid "Right-click a folder and choose Pin to sidebar."
-msgstr "Bir klasöre sağ tıklayıp Kenar çubuğuna sabitle'yi seçin."
 
 msgid "Saving {done} of {total}"
 msgstr "Kaydediliyor: {done} / {total}"
@@ -1080,9 +1064,6 @@ msgstr "{seconds} sn kaldı"
 
 msgid "{size}, modified {date}"
 msgstr "{size}, değiştirilme {date}"
-
-msgid "Not reachable now; it returns to the sidebar when it is."
-msgstr "Şu an erişilemiyor; erişilince kenar çubuğuna geri gelir."
 
 msgid "Archive"
 msgstr "Arşiv"
@@ -1542,10 +1523,6 @@ msgid "Keep the scroll position when a click on a column header sorts the list. 
 msgstr "Bir sütun başlığına tıklayarak liste sıralandığında kaydırma konumunu korur. Kapalıyken liste, konumu tutulmadan sıralanır."
 
 #: src/config/settings.rs
-msgid "Pin folders by dragging them onto Pinned, and change the order of pinned folders by dragging them in the sidebar. When off, a folder dropped on a pinned folder is copied or moved into it, as on any other place."
-msgstr "Klasörleri Sabitlenenler'e sürükleyerek sabitler, sabitlenmiş klasörlerin sırasını da kenar çubuğunda sürükleyerek değiştirmenizi sağlar. Kapalıyken sabitlenmiş bir klasörün üzerine bırakılan klasör, diğer yerlerde olduğu gibi onun içine kopyalanır ya da taşınır."
-
-#: src/config/settings.rs
 msgid "Show Open in terminal when you right-click empty space in a folder or a single local folder. Its key works either way."
 msgstr "Bir klasördeki boş alana ya da tek bir yerel klasöre sağ tıkladığınızda Terminalde aç'ı gösterir. Kısayol tuşu her iki durumda da çalışır."
 
@@ -1887,6 +1864,10 @@ msgstr "Kenar çubuğundan gizle"
 #: src/ui/sidebar.rs
 msgid "Remove bookmark"
 msgstr "Yer imini kaldır"
+
+#: src/ui/tab.rs
+msgid "Add to bookmarks"
+msgstr "Yer imlerine ekle"
 
 #: src/ui/sidebar.rs
 msgid "Mount"

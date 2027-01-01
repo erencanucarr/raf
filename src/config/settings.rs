@@ -17,7 +17,6 @@ pub enum Kind {
     Keys,
     Order(&'static [&'static str]),
     Several(&'static [&'static str]),
-    Paths,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -62,6 +61,26 @@ const OLD_BLUR_AREAS: &[(&str, &[&str])] = &[
     ("both", &["files", "sidebar"]),
     ("sidebar", &["sidebar"]),
 ];
+/// Settings that are no longer read, with what became of them. A file that still has one gets a
+/// warning instead of an error, and `raf config unset` can still remove it.
+pub const RETIRED: &[(&str, &str)] = &[
+    (
+        "sidebar.pinned",
+        "pinned folders are GTK bookmarks now, and Raf moves them there when it starts",
+    ),
+    (
+        "sidebar.drag_to_pin",
+        "dragging a folder into the sidebar always bookmarks it",
+    ),
+];
+
+pub fn retired(key: &str) -> Option<&'static str> {
+    RETIRED
+        .iter()
+        .find(|(old, _)| *old == key)
+        .map(|(_, what)| *what)
+}
+
 pub const FOLDER_MIDDLE_CLICKS: &[&str] = &["new_tab", "new_window"];
 pub const TAB_MIDDLE_CLICKS: &[&str] = &["close", "duplicate"];
 pub const NOTHING: &str = "nothing";
@@ -356,12 +375,6 @@ const PLAIN: &[(&str, Kind, Preset, &str)] = &[
         "Show the Devices section in the sidebar.",
     ),
     (
-        "sidebar.drag_to_pin",
-        Kind::Bool,
-        Preset::Bool(true),
-        "Pin folders by dragging them onto Pinned, and change the order of pinned folders by dragging them in the sidebar. When off, a folder dropped on a pinned folder is copied or moved into it, as on any other place.",
-    ),
-    (
         "history.enabled",
         Kind::Bool,
         Preset::Bool(true),
@@ -511,12 +524,6 @@ fn sidebar_lists() -> impl Iterator<Item = Setting> {
                 "Order of the places in the sidebar; a bookmarked folder can have its own place, other folders are ignored."
                     .to_string(),
         },
-        Setting {
-            key: "sidebar.pinned".to_string(),
-            kind: Kind::Paths,
-            default: Some(Value::List(Vec::new())),
-            summary: "Folders pinned to the sidebar, in order.".to_string(),
-        },
     ]
     .into_iter()
 }
@@ -650,7 +657,6 @@ impl Setting {
                 format!("a list of {}, or bookmarked folders", choice_list(names))
             }
             Kind::Several(names) => format!("a list of {}", choice_list(names)),
-            Kind::Paths => "a list of folders, such as [\"~/Projects\"]".to_string(),
         }
     }
 
@@ -707,15 +713,26 @@ impl Setting {
             }
             (Kind::Order(names), Raw::List(items)) => {
                 let mut order: Vec<String> = Vec::with_capacity(names.len());
+                let mut note = None;
                 for item in items {
                     let Raw::Text(text) = item else {
                         return Err(mismatch());
                     };
-                    if !is_location(text) {
-                        self.known_name(names, text)?;
+                    let mut text = text.clone();
+                    // Pinned folders became bookmarks, so a config that named the old section
+                    // keeps working, with the bookmarks where it was.
+                    if text == "pinned" && self.key == "sidebar.order" {
+                        note = Some(format!(
+                            "{}: \"pinned\" is \"bookmarks\" now; using that",
+                            self.key
+                        ));
+                        text = "bookmarks".to_string();
                     }
-                    if !order.contains(text) {
-                        order.push(text.clone());
+                    if !is_location(&text) {
+                        self.known_name(names, &text)?;
+                    }
+                    if !order.contains(&text) {
+                        order.push(text);
                     }
                 }
                 order.extend(
@@ -725,7 +742,7 @@ impl Setting {
                         .map(|name| name.to_string())
                         .collect::<Vec<_>>(),
                 );
-                Ok((Value::List(order), None))
+                Ok((Value::List(order), note))
             }
             (Kind::Several(names), Raw::Text(value)) => {
                 // A single name is read as a list of one. theme.blur_areas is
@@ -759,24 +776,6 @@ impl Setting {
                     ),
                     None,
                 ))
-            }
-            (Kind::Paths, Raw::List(items)) => {
-                let mut paths: Vec<String> = Vec::with_capacity(items.len());
-                for item in items {
-                    let Raw::Text(text) = item else {
-                        return Err(mismatch());
-                    };
-                    if !is_location(text) {
-                        return Err(format!(
-                            "{}: \"{text}\" is not a folder; use a full path, ~/..., or a URI",
-                            self.key
-                        ));
-                    }
-                    if !paths.contains(text) {
-                        paths.push(text.clone());
-                    }
-                }
-                Ok((Value::List(paths), None))
             }
             _ => Err(mismatch()),
         }
@@ -974,25 +973,20 @@ mod tests {
     }
 
     #[test]
-    fn pinned_folders_need_a_full_location() {
-        let pinned = setting("sidebar.pinned");
-        assert_eq!(
-            pinned.coerce(&Raw::List(vec![
-                text("~/Projects"),
-                text("/srv"),
-                text("sftp://host/x"),
-                text("/srv")
-            ])),
-            Ok((
-                Value::List(vec![
-                    "~/Projects".into(),
-                    "/srv".into(),
-                    "sftp://host/x".into()
-                ]),
-                None
-            ))
-        );
-        assert!(pinned.coerce(&Raw::List(vec![text("Projects")])).is_err());
+    fn the_old_pinned_section_in_the_order_means_bookmarks() {
+        let order = setting("sidebar.order");
+        let (value, note) = order
+            .coerce(&Raw::List(vec![
+                text("trash"),
+                text("pinned"),
+                text("home"),
+            ]))
+            .unwrap();
+        let Value::List(items) = value else {
+            panic!("order is a list");
+        };
+        assert_eq!(&items[..3], ["trash", "bookmarks", "home"]);
+        assert!(note.is_some_and(|note| note.contains("\"bookmarks\" now")));
         assert!(!is_location("://x"));
     }
 

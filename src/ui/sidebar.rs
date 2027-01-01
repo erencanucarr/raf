@@ -27,7 +27,9 @@ pub enum OpenIn {
 pub type OpenPlace = Rc<dyn Fn(Target, OpenIn)>;
 pub type ConnectServer = Rc<dyn Fn(String)>;
 pub type DropOnPlace = Rc<dyn Fn(&Target, Option<Edge>) -> gtk::DropTarget>;
-pub type Pin = Rc<dyn Fn(Vec<gio::File>, Option<(gio::File, bool)>)>;
+/// Bookmarks folders, beside the place named as in `sidebar.order` when one is given, and
+/// after it when the flag is set.
+pub type Bookmark = Rc<dyn Fn(Vec<gio::File>, Option<(String, bool)>)>;
 
 /// What a right-click menu of the sidebar can ask of the window.
 #[derive(Clone)]
@@ -36,7 +38,6 @@ pub enum Command {
     /// Hides a place or a section, named as its setting is.
     Hide(&'static str),
     RemoveBookmark(gio::File),
-    Unpin(gio::File),
     Mount(gio::Volume),
     Remove(String, Removal),
 }
@@ -45,7 +46,7 @@ pub struct Handlers {
     pub open: OpenPlace,
     pub connect: ConnectServer,
     pub drops: DropOnPlace,
-    pub pin: Pin,
+    pub bookmark: Bookmark,
     pub move_place: Moved,
     pub run: Rc<dyn Fn(Command)>,
 }
@@ -111,11 +112,11 @@ pub fn insert_side(y: f64, height: f64) -> Option<bool> {
     }
 }
 
-fn pin_edge(row: &gtk::ListBoxRow, folder: &gio::File, pin: &Pin) -> Edge {
+fn bookmark_edge(row: &gtk::ListBoxRow, anchor: &str, bookmark: &Bookmark) -> Edge {
     let measured = row.downgrade();
     let marked = row.downgrade();
-    let anchor = folder.clone();
-    let pin = Rc::clone(pin);
+    let anchor = anchor.to_string();
+    let bookmark = Rc::clone(bookmark);
     Edge {
         side: Rc::new(move |y| {
             let row = measured.upgrade()?;
@@ -126,29 +127,8 @@ fn pin_edge(row: &gtk::ListBoxRow, folder: &gio::File, pin: &Pin) -> Edge {
                 reorder::mark(&row, after);
             }
         }),
-        pin: Rc::new(move |folders, after| pin(folders, Some((anchor.clone(), after)))),
+        bookmark: Rc::new(move |folders, after| bookmark(folders, Some((anchor.clone(), after)))),
     }
-}
-
-fn pinned_row(
-    made: &gtk::ListBoxRow,
-    target: &Target,
-    drops: &DropOnPlace,
-    pin: &Pin,
-    on_move: &Moved,
-) {
-    let Target::File(folder) = target else {
-        made.add_controller(drops(target, None));
-        return;
-    };
-    made.add_controller(drops(target, Some(pin_edge(made, folder, pin))));
-    reorder::reorderable_when(
-        made,
-        "sidebar",
-        folder.uri().to_string(),
-        on_move,
-        dnd::pins_by_drag,
-    );
 }
 
 fn target_at(store: &gio::ListStore, index: i32) -> Option<Target> {
@@ -219,7 +199,7 @@ pub fn log_emptying_trash() {
 
 /// What the menu of a place offers besides opening it. A file picker only chooses files, so
 /// it changes nothing: no emptying, hiding, unbookmarking or unmounting from a dialog.
-fn commands(picker: bool, section: &str, place: &Place) -> Vec<(&'static str, Command)> {
+fn commands(picker: bool, place: &Place) -> Vec<(&'static str, Command)> {
     const HIDE: &str = noop("Hide from sidebar");
     if picker {
         return Vec::new();
@@ -234,9 +214,6 @@ fn commands(picker: bool, section: &str, place: &Place) -> Vec<(&'static str, Co
             noop("Remove bookmark"),
             Command::RemoveBookmark(folder.clone()),
         )],
-        (None, Target::File(folder)) if section == "pinned" => {
-            vec![(noop("Remove from sidebar"), Command::Unpin(folder.clone()))]
-        }
         (_, target) => {
             let mount = match target {
                 Target::Volume(volume) if volume.get_mount().is_none() && volume.can_mount() => {
@@ -274,7 +251,6 @@ fn menu_at(parent: &impl IsA<gtk::Widget>, x: f64, y: f64) -> (gtk::Popover, gtk
 
 fn row_menu(
     store: &gio::ListStore,
-    section: &'static str,
     open: &OpenPlace,
     run: &Rc<dyn Fn(Command)>,
 ) -> gtk::GestureClick {
@@ -310,7 +286,7 @@ fn row_menu(
             }));
         }
         let in_picker = picker::is_picker(Some(list.clone().upcast()));
-        let commands = commands(in_picker, section, &place);
+        let commands = commands(in_picker, &place);
         if !commands.is_empty() {
             column.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
         }
@@ -357,17 +333,10 @@ impl Sidebar {
             open,
             connect,
             drops,
-            pin,
+            bookmark,
             move_place,
             run,
         } = handlers;
-        let reordering = Rc::clone(pin);
-        let on_move: Moved = Rc::new(move |from, to, after| {
-            reordering(
-                vec![gio::File::for_uri(&from)],
-                Some((gio::File::for_uri(&to), after)),
-            );
-        });
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let current: Rc<RefCell<Option<gio::File>>> = Rc::default();
         let mut lists = Vec::new();
@@ -376,7 +345,6 @@ impl Sidebar {
         let mut connect_button_shown = None;
         let sections = [
             ("places", noop("Places"), &places.places, false),
-            ("pinned", noop("Pinned"), &places.pinned, false),
             ("network", noop("Network"), &places.network, true),
             ("devices", noop("Devices"), &places.devices, false),
         ];
@@ -403,17 +371,19 @@ impl Sidebar {
             list.set_selection_mode(gtk::SelectionMode::None);
             let shown = Rc::clone(&current);
             let drops = Rc::clone(drops);
-            let pinning = (section == "pinned").then(|| (Rc::clone(pin), Rc::clone(&on_move)));
+            let on_edge = Rc::clone(bookmark);
             let move_place = Rc::clone(move_place);
             list.bind_model(Some(store), move |item| match place_of(item) {
                 Some(place) => {
                     let made = row(&place, shown.borrow().as_ref());
-                    match &pinning {
-                        Some((pin, on_move)) => {
-                            pinned_row(&made, &place.target, &drops, pin, on_move)
-                        }
-                        None => made.add_controller(drops(&place.target, None)),
-                    }
+                    // Only the Places section holds bookmarks, so only its edges add them. The
+                    // trash has none: a folder dropped on it anywhere goes to the trash.
+                    let edge = place
+                        .slot
+                        .as_ref()
+                        .filter(|slot| **slot != Slot::Entry("trash"))
+                        .map(|slot| bookmark_edge(&made, slot.name(), &on_edge));
+                    made.add_controller(drops(&place.target, edge));
                     if let Some(slot) = &place.slot {
                         let name = slot.name().to_string();
                         reorder::reorderable(&made, "sidebar-places", name, &move_place);
@@ -444,41 +414,12 @@ impl Sidebar {
                 }
             });
             list.add_controller(middle);
-            list.add_controller(row_menu(store, section, open, run));
-            if section == "pinned" {
-                let appending = Rc::clone(pin);
-                head.add_controller(dnd::pin_target(Rc::new(move |folders| {
+            list.add_controller(row_menu(store, open, run));
+            if section == "places" {
+                let appending = Rc::clone(bookmark);
+                head.add_controller(dnd::bookmark_target(Rc::new(move |folders| {
                     appending(folders, None)
                 })));
-                let dragged_heading = head.downgrade();
-                let pins = store.clone();
-                dnd::watch_folder_drags(move |dragging| {
-                    let Some(heading) = dragged_heading.upgrade() else {
-                        return false;
-                    };
-                    heading.set_visible(dragging && dnd::pins_by_drag() || pins.n_items() > 0);
-                    true
-                });
-                let weak_heading = head.downgrade();
-                let weak_list = list.downgrade();
-                let follow = move |store: &gio::ListStore| {
-                    let any = store.n_items() > 0;
-                    if let Some(heading) = weak_heading.upgrade() {
-                        heading.set_visible(any);
-                    }
-                    if let Some(list) = weak_list.upgrade() {
-                        list.set_visible(any);
-                    }
-                };
-                follow(store);
-                let handler = store.connect_items_changed(move |store, _, _, _| follow(store));
-                let source = store.clone();
-                let handler = std::cell::Cell::new(Some(handler));
-                list.connect_destroy(move |_| {
-                    if let Some(handler) = handler.take() {
-                        source.disconnect(handler);
-                    }
-                });
             }
             column.append(&list);
             shown_sections.push((section, head.clone(), list.clone()));
@@ -507,7 +448,6 @@ impl Sidebar {
                     .iter()
                     .filter(|entry| !matches!(**entry, "network" | "devices"))
                     .any(|entry| sidebar.shows(entry)),
-                "pinned" => !sidebar.pinned.is_empty() && list.row_at_index(0).is_some(),
                 other => sidebar.shows(other),
             };
             heading.set_visible(visible);
@@ -557,7 +497,7 @@ mod tests {
 
     #[test]
     fn each_place_offers_what_can_be_done_with_it() {
-        let titles = |section: &str, slot: Option<Slot>| -> Vec<&'static str> {
+        let titles = |slot: Option<Slot>| -> Vec<&'static str> {
             let place = Place {
                 label: "x".to_string(),
                 icon: gio::ThemedIcon::new("folder-symbolic").upcast(),
@@ -565,24 +505,20 @@ mod tests {
                 mounted: Mounted::Always,
                 slot,
             };
-            commands(false, section, &place)
+            commands(false, &place)
                 .into_iter()
                 .map(|(title, _)| title)
                 .collect()
         };
+        assert_eq!(titles(Some(Slot::Entry("music"))), ["Hide from sidebar"]);
         assert_eq!(
-            titles("places", Some(Slot::Entry("music"))),
-            ["Hide from sidebar"]
-        );
-        assert_eq!(
-            titles("places", Some(Slot::Entry("trash"))),
+            titles(Some(Slot::Entry("trash"))),
             ["Empty the trash…", "Hide from sidebar"]
         );
         assert_eq!(
-            titles("places", Some(Slot::Bookmark("~/x".to_string()))),
+            titles(Some(Slot::Bookmark("~/x".to_string()))),
             ["Remove bookmark"]
         );
-        assert_eq!(titles("pinned", None), ["Remove from sidebar"]);
     }
 
     #[test]
@@ -595,17 +531,13 @@ mod tests {
             slot,
         };
         let folder = || Target::File(gio::File::for_path("/home/u/x"));
-        for (section, shown) in [
-            ("places", place(Some(Slot::Entry("trash")), folder())),
-            ("places", place(Some(Slot::Entry("music")), folder())),
-            (
-                "places",
-                place(Some(Slot::Bookmark("~/x".to_string())), folder()),
-            ),
-            ("pinned", place(None, folder())),
+        for shown in [
+            place(Some(Slot::Entry("trash")), folder()),
+            place(Some(Slot::Entry("music")), folder()),
+            place(Some(Slot::Bookmark("~/x".to_string())), folder()),
         ] {
-            assert!(!commands(false, section, &shown).is_empty());
-            assert!(commands(true, section, &shown).is_empty());
+            assert!(!commands(false, &shown).is_empty());
+            assert!(commands(true, &shown).is_empty());
         }
     }
 

@@ -31,7 +31,6 @@ fn allowed(kind: Kind) -> Option<String> {
             names.join(", ")
         )),
         Kind::Several(names) => Some(format!("any of these names: {}", names.join(", "))),
-        Kind::Paths => Some("full paths, ~/..., or URIs".to_string()),
         Kind::Bool | Kind::Text | Kind::Colour => None,
     }
 }

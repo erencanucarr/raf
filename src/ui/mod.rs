@@ -1,6 +1,7 @@
 mod actions;
 mod archive;
 pub mod blur;
+pub mod bookmarks;
 mod bulk;
 mod clipboard;
 mod conflict;
@@ -15,7 +16,6 @@ pub mod motion;
 pub mod mount_dialog;
 mod open_with;
 pub mod picker;
-mod pins;
 pub mod preferences;
 mod preview;
 mod properties;

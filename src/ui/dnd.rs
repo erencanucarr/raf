@@ -24,12 +24,8 @@ struct LocalDrag {
     drag: Option<gdk::Drag>,
 }
 
-type Watcher = Box<dyn Fn(bool) -> bool>;
-
 thread_local! {
     static DRAGGING: RefCell<Option<LocalDrag>> = const { RefCell::new(None) };
-    static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
-    static PINS_BY_DRAG: Cell<bool> = const { Cell::new(true) };
 }
 
 fn local_drag<T>(drop: Option<gdk::Drop>, read: impl FnOnce(&LocalDrag) -> T) -> Option<T> {
@@ -56,22 +52,6 @@ fn local_folders(target: &gtk::DropTarget) -> Option<Vec<gio::File>> {
         (local.folders && !local.files.is_empty()).then(|| local.files.clone())
     })
     .flatten()
-}
-
-pub fn set_pins_by_drag(allowed: bool) {
-    PINS_BY_DRAG.set(allowed);
-}
-
-pub fn pins_by_drag() -> bool {
-    PINS_BY_DRAG.get()
-}
-
-pub fn watch_folder_drags(watch: impl Fn(bool) -> bool + 'static) {
-    WATCHERS.with(|watchers| watchers.borrow_mut().push(Box::new(watch)));
-}
-
-fn tell_watchers(dragging: bool) {
-    WATCHERS.with(|watchers| watchers.borrow_mut().retain(|watch| watch(dragging)));
 }
 
 pub enum Payload {
@@ -186,15 +166,11 @@ pub fn drag_source(files: impl Fn(f64, f64) -> Option<Dragged> + 'static) -> gtk
         Some(provider)
     });
     source.connect_drag_begin(move |_, drag| {
-        let folders = DRAGGING.with(|local| {
-            let mut local = local.borrow_mut();
-            let local = local.as_mut()?;
-            local.drag = Some(drag.clone());
-            Some(local.folders)
+        DRAGGING.with(|local| {
+            if let Some(local) = local.borrow_mut().as_mut() {
+                local.drag = Some(drag.clone());
+            }
         });
-        if folders == Some(true) {
-            tell_watchers(true);
-        }
         let Some((first_icon, count)) = icon.borrow_mut().take() else {
             return;
         };
@@ -216,7 +192,6 @@ pub fn drag_source(files: impl Fn(f64, f64) -> Option<Dragged> + 'static) -> gtk
     });
     source.connect_drag_end(|_, _, _| {
         DRAGGING.with(|drag| drag.replace(None));
-        tell_watchers(false);
     });
     source
 }
@@ -234,10 +209,12 @@ pub enum Destination {
     Volume(gio::Volume),
 }
 
+/// The top and bottom of a place in the sidebar, where dropped folders become bookmarks
+/// instead of going into the place.
 pub struct Edge {
     pub side: Rc<dyn Fn(f64) -> Option<bool>>,
     pub show: Rc<dyn Fn(Option<bool>)>,
-    pub pin: Rc<dyn Fn(Vec<gio::File>, bool)>,
+    pub bookmark: Rc<dyn Fn(Vec<gio::File>, bool)>,
 }
 
 pub struct Site {
@@ -353,36 +330,36 @@ fn may_drop(files: &[gio::File], folder: &gio::File) -> bool {
         || operations::only_in(files, folder) && !files.is_empty()
 }
 
-fn pin_side(target: &gtk::DropTarget, site: &Site, y: f64) -> Option<bool> {
-    if !pins_by_drag() {
-        return None;
-    }
+fn edge_side(target: &gtk::DropTarget, site: &Site, y: f64) -> Option<bool> {
     let edge = site.edge.as_ref()?;
     local_folders(target)?;
     (edge.side)(y)
 }
 
-fn pin_hover(
+fn edge_hover(
     target: &gtk::DropTarget,
     site: &Site,
     hover: &Hover,
     y: f64,
 ) -> Option<gdk::DragAction> {
     let edge = site.edge.as_ref()?;
-    let side = pin_side(target, site, y);
+    let side = edge_side(target, site, y);
     (edge.show)(side);
     side?;
     hover.clear();
     Some(settle(gdk::DragAction::LINK, offered(target)))
 }
 
-pub fn pin_target(pin: Rc<dyn Fn(Vec<gio::File>)>) -> gtk::DropTarget {
+/// Bookmarks the folders dropped on a heading of the sidebar.
+pub fn bookmark_target(bookmark: Rc<dyn Fn(Vec<gio::File>)>) -> gtk::DropTarget {
     let target = gtk::DropTarget::new(
         gdk::FileList::static_type(),
         gdk::DragAction::COPY | gdk::DragAction::MOVE | gdk::DragAction::LINK,
     );
-    target.connect_accept(|_, drop| {
-        pins_by_drag() && local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false)
+    // The bookmarks file is shared with every app, and a file picker only chooses files.
+    target.connect_accept(|target, drop| {
+        !picker::is_picker(target.widget())
+            && local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false)
     });
     let light = |target: &gtk::DropTarget, on: bool| {
         if let Some(widget) = target.widget() {
@@ -405,7 +382,7 @@ pub fn pin_target(pin: Rc<dyn Fn(Vec<gio::File>)>) -> gtk::DropTarget {
         let Some(folders) = local_folders(target) else {
             return false;
         };
-        pin(folders);
+        bookmark(folders);
         true
     });
     target
@@ -458,7 +435,7 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
             return false;
         }
         let folders = local_drag(Some(drop.clone()), |local| local.folders).unwrap_or(false);
-        if accepting.edge.is_some() && folders && pins_by_drag() {
+        if accepting.edge.is_some() && folders {
             return true;
         }
         match (accepting.resolve)() {
@@ -473,14 +450,14 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
     let entering = Rc::clone(&site);
     let entered = Rc::clone(&hover);
     target.connect_enter(move |target, _, y| {
-        pin_hover(target, &entering, &entered, y)
+        edge_hover(target, &entering, &entered, y)
             .unwrap_or_else(|| hover_over(target, &entering, &entered))
     });
 
     let moving = Rc::clone(&site);
     let moved = Rc::clone(&hover);
     target.connect_motion(move |target, _, y| {
-        if let Some(action) = pin_hover(target, &moving, &moved, y) {
+        if let Some(action) = edge_hover(target, &moving, &moved, y) {
             return action;
         }
         let destination = (moving.resolve)();
@@ -507,10 +484,10 @@ pub fn drop_target(runtime: &Rc<Runtime>, site: Site) -> gtk::DropTarget {
         dropped_hover.clear();
         if let Some(edge) = &site.edge {
             (edge.show)(None);
-            if let Some(after) = pin_side(target, &site, y)
+            if let Some(after) = edge_side(target, &site, y)
                 && let Some(folders) = local_folders(target)
             {
-                (edge.pin)(folders, after);
+                (edge.bookmark)(folders, after);
                 return true;
             }
             if let Some(Destination::Folder(folder)) = (site.resolve)()

@@ -1,9 +1,12 @@
-use toml_edit::{DocumentMut, Item, Table};
+use toml_edit::{DocumentMut, Item, Table, TableLike};
 
 use super::check;
 use super::settings::{self, Kind, Raw, Setting};
 
 fn known(key: &str) -> Result<&'static Setting, String> {
+    if let Some(what) = settings::retired(key) {
+        return Err(format!("{key} is no longer read: {what}"));
+    }
     settings::find(key).ok_or_else(|| {
         let keys = settings::all().iter().map(|setting| setting.key.as_str());
         match settings::suggest(key, keys) {
@@ -64,7 +67,7 @@ pub fn raw_from_input(kind: Kind, input: &str) -> Raw {
             .parse()
             .map_or_else(|_| Raw::Text(text.to_string()), Raw::Int),
         Kind::Choice(_) | Kind::Text | Kind::Colour => Raw::Text(text.to_string()),
-        Kind::Order(_) | Kind::Paths => list_input(text),
+        Kind::Order(_) => list_input(text),
         Kind::Several(_) if !text.is_empty() && !text.contains(['[', ',']) => {
             Raw::Text(text.to_string())
         }
@@ -134,34 +137,42 @@ pub fn set(text: &str, key: &str, input: &str) -> Result<Edited, String> {
 }
 
 pub fn unset(text: &str, key: &str) -> Result<String, String> {
-    let setting = known(key)?;
+    // A retired key can still be removed, which is how the move of pinned folders drops it.
+    let (section, name) = match (settings::retired(key), key.rsplit_once('.')) {
+        (Some(_), Some(parts)) => parts,
+        _ => {
+            let setting = known(key)?;
+            (setting.section(), setting.name())
+        }
+    };
     let mut document: DocumentMut = text
         .parse()
         .map_err(|_| "the config file has a syntax error; run `raf config check`".to_string())?;
-    let mut table = document.as_table_mut();
+    // Table-like, so an inline `sidebar = { ... }` loses the key as a [sidebar] table does.
+    let mut table: &mut dyn TableLike = document.as_table_mut();
     let mut owners: Vec<String> = Vec::new();
-    for name in setting.section().split('.').filter(|name| !name.is_empty()) {
-        match table.get_mut(name).and_then(Item::as_table_mut) {
+    for part in section.split('.').filter(|part| !part.is_empty()) {
+        match table.get_mut(part).and_then(Item::as_table_like_mut) {
             Some(inner) => table = inner,
             None => return Ok(text.to_string()),
         }
-        owners.push(name.to_string());
+        owners.push(part.to_string());
     }
-    if table.remove(setting.name()).is_none() {
+    if table.remove(name).is_none() {
         return Ok(text.to_string());
     }
     while let Some(last) = owners.pop() {
-        let mut parent = document.as_table_mut();
+        let mut parent: &mut dyn TableLike = document.as_table_mut();
         for name in &owners {
             parent = parent
                 .get_mut(name)
-                .and_then(Item::as_table_mut)
+                .and_then(Item::as_table_like_mut)
                 .ok_or_else(|| format!("{name} is not a table"))?;
         }
         let empty = parent
             .get(&last)
-            .and_then(Item::as_table)
-            .is_some_and(Table::is_empty);
+            .and_then(Item::as_table_like)
+            .is_some_and(|table| table.is_empty());
         if !empty {
             break;
         }
@@ -212,6 +223,25 @@ mod tests {
         );
         assert_eq!(unset(text, "view.default").unwrap(), text);
         assert!(unset(text, "nonsense").is_err());
+    }
+
+    #[test]
+    fn retired_keys_can_be_removed_but_not_set() {
+        let text = "[sidebar]\nwidth = 200\npinned = [\"~/a\"]\n";
+        assert_eq!(
+            unset(text, "sidebar.pinned").unwrap(),
+            "[sidebar]\nwidth = 200\n"
+        );
+        assert_eq!(
+            unset("sidebar = { pinned = [], width = 200 }\n", "sidebar.pinned").unwrap(),
+            "sidebar = { width = 200 }\n"
+        );
+        assert_eq!(
+            unset("sidebar = { pinned = [] }\n", "sidebar.pinned").unwrap(),
+            ""
+        );
+        let refused = set(text, "sidebar.drag_to_pin", "true").unwrap_err();
+        assert!(refused.contains("no longer read"), "{refused}");
     }
 
     #[test]

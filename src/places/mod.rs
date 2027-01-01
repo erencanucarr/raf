@@ -111,7 +111,6 @@ const PROBE_EVERY: u32 = 15;
 
 pub struct Places {
     pub places: gio::ListStore,
-    pub pinned: gio::ListStore,
     pub network: gio::ListStore,
     pub devices: gio::ListStore,
     home: gio::File,
@@ -119,7 +118,7 @@ pub struct Places {
     monitor: gio::VolumeMonitor,
     bookmarks: Option<gio::FileMonitor>,
     mountinfo: RefCell<Option<std::fs::File>>,
-    shown: RefCell<[Keys; 4]>,
+    shown: RefCell<[Keys; 3]>,
     pending: Cell<bool>,
     reachable: RefCell<HashMap<PathBuf, bool>>,
     probing: RefCell<HashSet<PathBuf>>,
@@ -245,7 +244,7 @@ fn unescape_hex(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-pub fn pinned_file(text: &str, home: &gio::File) -> gio::File {
+pub fn folder_file(text: &str, home: &gio::File) -> gio::File {
     if text == "~" {
         return home.clone();
     }
@@ -256,7 +255,7 @@ pub fn pinned_file(text: &str, home: &gio::File) -> gio::File {
     }
 }
 
-pub fn pinned_text(file: &gio::File, home: &gio::File) -> String {
+pub fn folder_text(file: &gio::File, home: &gio::File) -> String {
     if file.equal(home) {
         return "~".to_string();
     }
@@ -299,12 +298,64 @@ pub fn parse_bookmarks(text: &str) -> Vec<(String, Option<String>)> {
 /// The bookmarks file without the lines for `folder`; other lines stay as they are.
 pub fn without_bookmark(text: &str, folder: &gio::File) -> String {
     text.split_inclusive('\n')
-        .filter(|line| {
-            !parse_bookmarks(line)
-                .iter()
-                .any(|(uri, _)| gio::File::for_uri(uri).equal(folder))
-        })
+        .filter(|line| !holds(line, folder))
         .collect()
+}
+
+fn holds(line: &str, folder: &gio::File) -> bool {
+    parse_bookmarks(line)
+        .iter()
+        .any(|(uri, _)| gio::File::for_uri(uri).equal(folder))
+}
+
+/// Whether the bookmarks file `text` has a line for `folder`, however its URI is escaped.
+pub fn is_bookmarked(text: &str, folder: &gio::File) -> bool {
+    holds(text, folder)
+}
+
+/// The bookmarks file with a line for each of `folders` it does not hold yet, in their order,
+/// and how many were added. They go beside the line of `anchor` when it is a bookmark, else at
+/// the end. The file is shared with other apps, so every other line, label and comment stays
+/// byte for byte; the URI is written as GTK writes it (`g_file_get_uri`), so other apps read
+/// it and a later removal finds it.
+pub fn with_bookmarks(
+    text: &str,
+    folders: &[gio::File],
+    anchor: Option<(&gio::File, bool)>,
+) -> (String, usize) {
+    let mut lines: Vec<String> = text.split_inclusive('\n').map(str::to_string).collect();
+    let mut added: Vec<&gio::File> = Vec::new();
+    for folder in folders {
+        let known = lines.iter().any(|line| holds(line, folder))
+            || added.iter().any(|other| other.equal(folder));
+        if !known {
+            added.push(folder);
+        }
+    }
+    if added.is_empty() {
+        return (text.to_string(), 0);
+    }
+    let at = anchor
+        .and_then(|(file, after)| {
+            lines
+                .iter()
+                .position(|line| holds(line, file))
+                .map(|index| index + usize::from(after))
+        })
+        .unwrap_or(lines.len());
+    // A last line without its newline would otherwise run into the first added one.
+    if at == lines.len()
+        && let Some(last) = lines.last_mut()
+        && !last.ends_with('\n')
+    {
+        last.push('\n');
+    }
+    let count = added.len();
+    let new = added
+        .into_iter()
+        .map(|folder| format!("{}\n", folder.uri()));
+    lines.splice(at..at, new);
+    (lines.concat(), count)
 }
 
 fn base_name(file: &gio::File) -> String {
@@ -321,7 +372,6 @@ impl Places {
             .ok();
         let this = Rc::new(Self {
             places: gio::ListStore::new::<glib::BoxedAnyObject>(),
-            pinned: gio::ListStore::new::<glib::BoxedAnyObject>(),
             network: gio::ListStore::new::<glib::BoxedAnyObject>(),
             devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
             home: home.clone(),
@@ -335,30 +385,36 @@ impl Places {
             probing: RefCell::default(),
         });
         this.follow_changes();
-        this.probe_pins();
+        this.probe_bookmarks();
         this.rebuild();
         let weak = Rc::downgrade(&this);
         glib::timeout_add_seconds_local(PROBE_EVERY, move || {
             let Some(places) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            places.probe_pins();
+            places.probe_bookmarks();
             glib::ControlFlow::Continue
         });
         this
     }
 
-    fn pinned_paths(&self) -> Vec<PathBuf> {
-        self.sidebar
-            .borrow()
-            .pinned
+    /// The bookmarked folders that have a path: local ones, and GVfs locations through their
+    /// FUSE mount. A `stat` on any of them can freeze on a share that is down.
+    fn bookmark_paths(&self) -> Vec<PathBuf> {
+        if !self.sidebar.borrow().shows("bookmarks") {
+            return Vec::new();
+        }
+        let text = std::fs::read_to_string(bookmarks_file()).unwrap_or_default();
+        parse_bookmarks(&text)
             .iter()
-            .filter_map(|text| pinned_file(text, &self.home).path())
+            .filter_map(|(uri, _)| gio::File::for_uri(uri).path())
             .collect()
     }
 
-    fn probe_pins(self: &Rc<Self>) {
-        for path in self.pinned_paths() {
+    /// Checks every local bookmark on a thread of its own, so one on an NFS or SSHFS share
+    /// that does not answer is hidden instead of freezing the window that draws it.
+    fn probe_bookmarks(self: &Rc<Self>) {
+        for path in self.bookmark_paths() {
             self.probe(path);
         }
     }
@@ -413,7 +469,7 @@ impl Places {
         let weak = Rc::downgrade(self);
         let schedule = move || {
             if let Some(places) = weak.upgrade() {
-                places.probe_pins();
+                places.probe_bookmarks();
                 places.schedule();
             }
         };
@@ -443,7 +499,7 @@ impl Places {
                         let mut drained = Vec::new();
                         let _ = file.rewind().and_then(|_| file.read_to_end(&mut drained));
                     }
-                    places.probe_pins();
+                    places.probe_bookmarks();
                     places.schedule();
                     glib::ControlFlow::Continue
                 },
@@ -470,7 +526,6 @@ impl Places {
     fn rebuild(&self) {
         let lists = [
             (&self.places, self.list_places()),
-            (&self.pinned, self.list_pinned()),
             (&self.network, self.list_network()),
             (&self.devices, self.list_devices()),
         ];
@@ -496,34 +551,11 @@ impl Places {
             return;
         }
         self.sidebar.replace(sidebar.clone());
-        self.probe_pins();
+        self.probe_bookmarks();
         self.rebuild();
     }
 
-    fn list_pinned(&self) -> Vec<Place> {
-        let sidebar = self.sidebar.borrow();
-        let mut seen: Vec<String> = Vec::new();
-        sidebar
-            .pinned
-            .iter()
-            .filter_map(|text| {
-                let file = pinned_file(text, &self.home);
-                let uri = file.uri().to_string();
-                if seen.contains(&uri) || self.is_unreachable(&file) {
-                    return None;
-                }
-                seen.push(uri);
-                let icon = if file.is_native() {
-                    "folder-symbolic"
-                } else {
-                    "folder-remote-symbolic"
-                };
-                Some(Place::folder(&base_name(&file), icon, file))
-            })
-            .collect()
-    }
-
-    /// The configured order, with folders spelled as `pinned_text` spells them.
+    /// The configured order, with folders spelled as `folder_text` spells them.
     pub fn order(&self) -> Vec<String> {
         let sidebar = self.sidebar.borrow();
         sidebar
@@ -533,7 +565,7 @@ impl Places {
                 if PLACE_ENTRIES.contains(&name.as_str()) {
                     name.clone()
                 } else {
-                    pinned_text(&pinned_file(name, &self.home), &self.home)
+                    folder_text(&folder_file(name, &self.home), &self.home)
                 }
             })
             .collect()
@@ -544,7 +576,7 @@ impl Places {
         let text = std::fs::read_to_string(bookmarks_file()).unwrap_or_default();
         parse_bookmarks(&text)
             .iter()
-            .map(|(uri, _)| pinned_text(&gio::File::for_uri(uri), &self.home))
+            .map(|(uri, _)| folder_text(&gio::File::for_uri(uri), &self.home))
             .collect()
     }
 
@@ -577,7 +609,9 @@ impl Places {
             for (uri, label) in parse_bookmarks(&text) {
                 let file = gio::File::for_uri(&uri);
                 let path = file.path();
-                if path.as_ref().is_some_and(|path| seen.contains(path)) {
+                if path.as_ref().is_some_and(|path| seen.contains(path))
+                    || self.is_unreachable(&file)
+                {
                     continue;
                 }
                 let icon = if file.is_native() {
@@ -586,7 +620,7 @@ impl Places {
                     "folder-remote-symbolic"
                 };
                 let label = label.unwrap_or_else(|| base_name(&file));
-                let slot = Slot::Bookmark(pinned_text(&file, &self.home));
+                let slot = Slot::Bookmark(folder_text(&file, &self.home));
                 places.push(Place::folder(&label, icon, file).in_slot(slot));
                 seen.extend(path);
             }
@@ -725,15 +759,15 @@ mod tests {
     }
 
     #[test]
-    fn pinned_folders_round_trip_through_home() {
+    fn bookmarked_folders_round_trip_through_home() {
         let home = gio::File::for_path("/home/u");
         let inside = gio::File::for_path("/home/u/Projects/raf");
-        assert_eq!(pinned_text(&inside, &home), "~/Projects/raf");
-        assert_eq!(pinned_text(&home, &home), "~");
-        assert_eq!(pinned_text(&gio::File::for_path("/srv"), &home), "/srv");
-        assert_eq!(pinned_file("~/Projects/raf", &home).path(), inside.path());
-        assert_eq!(pinned_file("~", &home).path(), home.path());
-        assert_eq!(pinned_file("sftp://h/x", &home).uri(), "sftp://h/x");
+        assert_eq!(folder_text(&inside, &home), "~/Projects/raf");
+        assert_eq!(folder_text(&home, &home), "~");
+        assert_eq!(folder_text(&gio::File::for_path("/srv"), &home), "/srv");
+        assert_eq!(folder_file("~/Projects/raf", &home).path(), inside.path());
+        assert_eq!(folder_file("~", &home).path(), home.path());
+        assert_eq!(folder_file("sftp://h/x", &home).uri(), "sftp://h/x");
     }
 
     #[test]
@@ -782,14 +816,14 @@ mod tests {
     }
 
     #[test]
-    fn the_sidebar_lists_folders_and_follows_bookmarks_and_pins() {
+    fn the_sidebar_lists_folders_and_hides_unreachable_bookmarks() {
         use crate::config::Config;
         use crate::testing::{isolated, wait, with_default_loop};
         let Some(home) = isolated(
             module_path!(),
-            "the_sidebar_lists_folders_and_follows_bookmarks_and_pins",
+            "the_sidebar_lists_folders_and_hides_unreachable_bookmarks",
             |root, _| {
-                for folder in ["Downloads", "marked", "pin", "config/gtk-3.0"] {
+                for folder in ["Downloads", "marked", "second", "config/gtk-3.0"] {
                     std::fs::create_dir_all(root.join(folder)).unwrap();
                 }
                 std::fs::write(
@@ -802,7 +836,12 @@ mod tests {
             return;
         };
         let uri = |name: &str| gio::File::for_path(home.join(name)).uri();
-        let marked = format!("{} Mine\n{}\n", uri("marked"), uri("Downloads"));
+        let marked = format!(
+            "{} Mine\n{}\n{} Gone\n",
+            uri("marked"),
+            uri("Downloads"),
+            uri("gone")
+        );
         std::fs::write(bookmarks_file(), &marked).unwrap();
         let sidebar = |text: &str| Config::read(&format!("[sidebar]\n{text}")).0.sidebar;
         let labels = |store: &gio::ListStore| -> Vec<String> {
@@ -814,25 +853,60 @@ mod tests {
         with_default_loop(|context| {
             let places = Places::new(
                 &gio::File::for_path(&home),
-                &sidebar(
-                    "trash = false\norder = [\"downloads\", \"home\"]\n\
-                     pinned = [\"~/pin\", \"~/gone\", \"~/pin\"]\n",
-                ),
+                &sidebar("trash = false\norder = [\"downloads\", \"home\"]\n"),
             );
-            assert_eq!(labels(&places.places), ["Downloads", "Home", "Mine"]);
-            wait(context, || labels(&places.pinned) == ["pin"]);
+            // A bookmark that does not answer leaves the sidebar once the probe says so.
+            wait(context, || {
+                labels(&places.places) == ["Downloads", "Home", "Mine"]
+            });
             assert!(places.is_unreachable(&gio::File::for_path(home.join("gone"))));
 
             std::fs::create_dir(home.join("gone")).unwrap();
-            std::fs::write(bookmarks_file(), format!("{marked}{} Second\n", uri("pin"))).unwrap();
+            let more = format!("{marked}{} Second\n", uri("second"));
+            std::fs::write(bookmarks_file(), more).unwrap();
             wait(context, || {
-                labels(&places.places) == ["Downloads", "Home", "Mine", "Second"]
-                    && labels(&places.pinned) == ["pin", "gone"]
+                labels(&places.places) == ["Downloads", "Home", "Mine", "Gone", "Second"]
             });
 
             places.set_sidebar(&sidebar("home = false\nbookmarks = false\n"));
             assert_eq!(labels(&places.places), ["Downloads", "Trash"]);
-            assert!(labels(&places.pinned).is_empty());
         });
+    }
+
+    #[test]
+    fn adding_bookmarks_keeps_every_other_line() {
+        let text = "# mine\nfile:///srv/a%20b Media\n\nsftp://h/x X";
+        let at = |path: &str| gio::File::for_path(path);
+        let (added, count) = with_bookmarks(
+            text,
+            &[at("/srv/a b"), at("/srv/new dir"), at("/srv/new dir")],
+            None,
+        );
+        assert_eq!(count, 1);
+        assert_eq!(
+            added,
+            "# mine\nfile:///srv/a%20b Media\n\nsftp://h/x X\nfile:///srv/new%20dir\n"
+        );
+        let (beside, _) = with_bookmarks(
+            text,
+            &[gio::File::for_uri("sftp://h/y")],
+            Some((&at("/srv/a b"), true)),
+        );
+        assert_eq!(
+            beside,
+            "# mine\nfile:///srv/a%20b Media\nsftp://h/y\n\nsftp://h/x X"
+        );
+        let (before, _) = with_bookmarks(text, &[at("/c")], Some((&at("/srv/a b"), false)));
+        assert_eq!(
+            before,
+            "# mine\nfile:///c\nfile:///srv/a%20b Media\n\nsftp://h/x X"
+        );
+        assert_eq!(
+            with_bookmarks(text, &[at("/srv/a b")], None),
+            (text.to_string(), 0)
+        );
+        assert_eq!(with_bookmarks("", &[at("/a")], None).0, "file:///a\n");
+        assert!(is_bookmarked(text, &gio::File::for_uri("sftp://h/x")));
+        assert!(!is_bookmarked(text, &at("/srv")));
     }
 }

@@ -1018,11 +1018,6 @@ flowbox.raf-pref-palettes > flowboxchild {
   border-bottom: none;
 }
 
-.raf-pref-unreachable .raf-pref-title,
-.raf-pref-unreachable .raf-pref-icon {
-  opacity: 0.5;
-}
-
 .raf-convert-list {
   margin-top: 14px;
   background: transparent;

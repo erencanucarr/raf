@@ -17,13 +17,13 @@ use crate::places::network;
 use crate::service::runtime::Runtime;
 use crate::service::terminal;
 use crate::ui::blur;
+use crate::ui::bookmarks;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::location::{display_location, parse_location};
 use crate::ui::picker::Picker;
-use crate::ui::pins;
 use crate::ui::reorder::Moved;
 use crate::ui::sidebar::{
-    Command, ConnectServer, DropOnPlace, Handlers, OpenIn, OpenPlace, Pin, Sidebar,
+    Bookmark, Command, ConnectServer, DropOnPlace, Handlers, OpenIn, OpenPlace, Sidebar,
 };
 use crate::ui::tab::Tab;
 
@@ -387,20 +387,25 @@ impl Window {
                     },
                 )
             });
-            let pinner = weak.clone();
-            let pin: Pin = Rc::new(move |folders, anchor| {
-                let Some(window) = pinner.upgrade() else {
+            let bookmarker = weak.clone();
+            let bookmark: Bookmark = Rc::new(move |folders, anchor| {
+                let Some(window) = bookmarker.upgrade() else {
                     return;
                 };
-                let anchor = anchor.as_ref().map(|(file, after)| (file, *after));
-                if let Err(problem) = pins::place(&window.runtime, &folders, anchor) {
-                    window.status.set_text(&problem);
+                let anchor = anchor.as_ref().map(|(name, after)| (name.as_str(), *after));
+                match bookmarks::add_bookmarks(&window.runtime, &folders, anchor) {
+                    Ok(added) => crate::diagnostics::log::info(
+                        "sidebar",
+                        "bookmarked dropped folders",
+                        &[("dropped", &folders.len()), ("added", &added)],
+                    ),
+                    Err(problem) => window.status.set_text(&problem),
                 }
             });
             let mover = weak.clone();
             let move_place: Moved = Rc::new(move |from, to, after| {
                 if let Some(window) = mover.upgrade()
-                    && let Err(problem) = pins::move_place(&window.runtime, &from, &to, after)
+                    && let Err(problem) = bookmarks::move_place(&window.runtime, &from, &to, after)
                 {
                     window.status.set_text(&problem);
                 }
@@ -417,7 +422,7 @@ impl Window {
                     open,
                     connect,
                     drops,
-                    pin,
+                    bookmark,
                     move_place,
                     run,
                 },
@@ -1480,23 +1485,25 @@ impl Window {
             return;
         }
         let outcome = match command {
-            Command::Hide(entry) => pins::hide(entry).inspect(|()| {
+            Command::Hide(entry) => bookmarks::hide(entry).inspect(|()| {
                 crate::diagnostics::log::info(
                     "sidebar",
                     "hid from the sidebar",
                     &[("entry", &entry)],
                 );
             }),
-            Command::RemoveBookmark(folder) => pins::remove_bookmark(&self.runtime, &folder)
-                .inspect(|()| {
-                    let target = folder.uri();
-                    crate::diagnostics::log::info(
-                        "sidebar",
-                        "removed a bookmark",
-                        &[("target", &target)],
-                    );
-                }),
-            Command::Unpin(folder) => pins::unpin(&self.runtime, &[folder]),
+            Command::RemoveBookmark(folder) => {
+                bookmarks::remove_bookmarks(&self.runtime, std::slice::from_ref(&folder)).inspect(
+                    |()| {
+                        let target = folder.uri();
+                        crate::diagnostics::log::info(
+                            "sidebar",
+                            "removed a bookmark",
+                            &[("target", &target)],
+                        );
+                    },
+                )
+            }
             Command::EmptyTrash => {
                 if let Some(tab) = self.current_tab() {
                     tab.ask_empty_trash();

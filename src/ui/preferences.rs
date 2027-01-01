@@ -15,7 +15,6 @@ use crate::config::palettes::{self, Palette, Palettes};
 use crate::config::settings::{self, Kind, Setting, Value};
 use crate::config::store;
 use crate::locale::{self, fill, heading, noop, tr};
-use crate::places::{Places, pinned_file, pinned_text};
 use crate::ui::blur;
 use crate::ui::motion;
 use crate::ui::reorder::{self, Moved};
@@ -102,10 +101,7 @@ const PAGES: &[PageSpec] = &[
         summary: noop("What the sidebar shows, and how wide it is."),
         holds: |key| key.starts_with("sidebar."),
         groups: &[
-            group(
-                noop("Sidebar"),
-                &["sidebar.show", "sidebar.width", "sidebar.drag_to_pin"],
-            ),
+            group(noop("Sidebar"), &["sidebar.show", "sidebar.width"]),
             compact(
                 noop("Places"),
                 &[
@@ -316,7 +312,6 @@ const TITLES: &[(&str, &str)] = &[
     ),
     ("view.wheel_zoom", noop("Zoom with Ctrl and the wheel")),
     ("sort.keep_scroll", noop("Keep the scroll position")),
-    ("sidebar.drag_to_pin", noop("Pin by dragging")),
     ("mouse.button_4", noop("Mouse button 4")),
     ("mouse.button_5", noop("Mouse button 5")),
     (
@@ -549,8 +544,6 @@ struct SidebarLists {
     places: gtk::Box,
     lines: Vec<(String, gtk::Box)>,
     reset: gtk::Button,
-    pinned: gtk::Box,
-    shown_pins: RefCell<Vec<(String, bool)>>,
 }
 
 struct Editor {
@@ -577,7 +570,6 @@ pub struct Preferences {
     pages: gtk::Stack,
     updating: Cell<bool>,
     sidebar: RefCell<Option<SidebarLists>>,
-    places: Rc<Places>,
     me: RefCell<Weak<Preferences>>,
 }
 
@@ -631,7 +623,7 @@ fn control_for(setting: &Setting) -> Control {
                 .collect();
             Control::Several(buttons, choices)
         }
-        Kind::Text | Kind::Keys | Kind::Order(_) | Kind::Paths => {
+        Kind::Text | Kind::Keys | Kind::Order(_) => {
             let entry = gtk::Entry::new();
             entry.set_width_chars(if setting.kind == Kind::Keys { 32 } else { 22 });
             if setting.kind == Kind::Keys {
@@ -756,7 +748,7 @@ fn card() -> gtk::Box {
 }
 
 impl Preferences {
-    pub fn new(path: PathBuf, palettes: Rc<Palettes>, places: Rc<Places>) -> Rc<Self> {
+    pub fn new(path: PathBuf, palettes: Rc<Palettes>) -> Rc<Self> {
         let window = gtk::Window::new();
         window.set_title(Some(tr("Raf Preferences")));
         blur::register(&window);
@@ -865,30 +857,12 @@ impl Preferences {
             pages,
             updating: Cell::new(false),
             sidebar: RefCell::default(),
-            places,
             me: RefCell::default(),
         });
         this.me.replace(Rc::downgrade(&this));
         this.build_pages(&navigation);
         this.refresh();
-        this.follow_reachability();
         this
-    }
-
-    fn follow_reachability(self: &Rc<Self>) {
-        let weak = Rc::downgrade(self);
-        let store = self.places.pinned.clone();
-        let handler = store.connect_items_changed(move |_, _, _, _| {
-            if let Some(preferences) = weak.upgrade() {
-                preferences.refresh();
-            }
-        });
-        let handler = Cell::new(Some(handler));
-        self.window.connect_destroy(move |_| {
-            if let Some(handler) = handler.take() {
-                store.disconnect(handler);
-            }
-        });
     }
 
     fn show_page(&self, id: &str) {
@@ -986,7 +960,7 @@ impl Preferences {
         let rest: Vec<&'static Setting> = settings::all()
             .iter()
             .filter(|setting| setting.default.is_some())
-            .filter(|setting| !matches!(setting.kind, Kind::Order(_) | Kind::Paths))
+            .filter(|setting| !matches!(setting.kind, Kind::Order(_)))
             .filter(|setting| (page.holds)(&setting.key))
             .filter(|setting| !placed.contains(&setting.key.as_str()))
             .collect();
@@ -1438,69 +1412,11 @@ impl Preferences {
             }
         });
 
-        body.append(&label(&heading("Pinned"), "raf-pref-group"));
-        let pinned = card();
-        body.append(&pinned);
         self.sidebar.replace(Some(SidebarLists {
             places,
             lines,
             reset,
-            pinned,
-            shown_pins: RefCell::default(),
         }));
-    }
-
-    fn pinned_row(&self, text: &str, on_move: &Moved) -> gtk::Box {
-        let home = gtk::gio::File::for_path(glib::home_dir());
-        let file = pinned_file(text, &home);
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-        line.add_css_class("raf-pref-row");
-        line.append(&reorder::handle());
-        let icon = gtk::Image::from_icon_name(if file.is_native() {
-            "folder-symbolic"
-        } else {
-            "folder-remote-symbolic"
-        });
-        icon.add_css_class("raf-pref-icon");
-        line.append(&icon);
-        let words = gtk::Box::new(gtk::Orientation::Vertical, 2);
-        words.set_hexpand(true);
-        words.set_valign(gtk::Align::Center);
-        let name = file
-            .basename()
-            .map(|name| name.to_string_lossy().into_owned())
-            .filter(|name| !name.is_empty() && name != "/")
-            .unwrap_or_else(|| text.to_string());
-        words.append(&label(&name, "raf-pref-title"));
-        let place = label(&pinned_text(&file, &home), "raf-pref-summary");
-        place.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-        words.append(&place);
-        if self.places.is_unreachable(&file) {
-            line.add_css_class("raf-pref-unreachable");
-            let note = label(
-                tr("Not reachable now; it returns to the sidebar when it is."),
-                "raf-pref-summary",
-            );
-            note.set_wrap(true);
-            words.append(&note);
-        }
-        line.append(&words);
-        let remove = gtk::Button::from_icon_name("window-close-symbolic");
-        remove.set_tooltip_text(Some(tr("Remove from sidebar")));
-        remove.set_valign(gtk::Align::Center);
-        remove.add_css_class("raf-pref-reset");
-        line.append(&remove);
-        let weak = self.me.borrow().clone();
-        let gone = text.to_string();
-        remove.connect_clicked(move |_| {
-            if let Some(preferences) = weak.upgrade() {
-                let mut pinned = preferences.list_value("sidebar.pinned");
-                pinned.retain(|item| *item != gone);
-                preferences.write_list("sidebar.pinned", pinned);
-            }
-        });
-        reorder::reorderable(&line, "pinned", text.to_string(), on_move);
-        line
     }
 
     fn show_sidebar_lists(&self, values: &check::Values) {
@@ -1524,51 +1440,6 @@ impl Preferences {
             }
         }
         lists.reset.set_visible(order_set);
-
-        let pins = match values.get("sidebar.pinned") {
-            Some(Value::List(items)) => items.clone(),
-            _ => Vec::new(),
-        };
-        let home = gtk::gio::File::for_path(glib::home_dir());
-        let state: Vec<(String, bool)> = pins
-            .iter()
-            .map(|text| {
-                let unreachable = self.places.is_unreachable(&pinned_file(text, &home));
-                (text.clone(), unreachable)
-            })
-            .collect();
-        if *lists.shown_pins.borrow() == state && lists.pinned.first_child().is_some() {
-            return;
-        }
-        lists.shown_pins.replace(state);
-        while let Some(child) = lists.pinned.first_child() {
-            lists.pinned.remove(&child);
-        }
-        if pins.is_empty() {
-            let empty = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            empty.add_css_class("raf-pref-row");
-            let hint = label(
-                tr("Right-click a folder and choose Pin to sidebar."),
-                "raf-pref-summary",
-            );
-            hint.set_wrap(true);
-            empty.append(&hint);
-            lists.pinned.append(&empty);
-            return;
-        }
-        let weak = self.me.borrow().clone();
-        let on_move: Moved = Rc::new(move |from, to, after| {
-            if let Some(preferences) = weak.upgrade() {
-                let pinned = preferences.list_value("sidebar.pinned");
-                let changed = reorder::moved(&pinned, &from, &to, after);
-                if changed != pinned {
-                    preferences.write_list("sidebar.pinned", changed);
-                }
-            }
-        });
-        for text in &pins {
-            lists.pinned.append(&self.pinned_row(text, &on_move));
-        }
     }
 
     fn build_row(self: &Rc<Self>, setting: &'static Setting, compact: bool) -> gtk::Box {
@@ -2189,12 +2060,11 @@ pub fn present(
     shared: &Shared,
     path: PathBuf,
     palettes: Rc<Palettes>,
-    places: Rc<Places>,
     application: &gtk::Application,
 ) {
     let existing = shared.borrow().clone();
     let preferences = existing.unwrap_or_else(|| {
-        let created = Preferences::new(path, Rc::clone(&palettes), places);
+        let created = Preferences::new(path, Rc::clone(&palettes));
         let holder: Weak<RefCell<Option<Rc<Preferences>>>> = Rc::downgrade(shared);
         created.widget().connect_close_request(move |_| {
             if let Some(holder) = holder.upgrade() {
@@ -2225,11 +2095,10 @@ pub fn rebuild(shared: &Shared, application: &gtk::Application) {
     let draft = open.editor.dirty.get().then(|| open.editor_text());
     let path = open.path.clone();
     let palettes = Rc::clone(&open.palettes.borrow());
-    let places = Rc::clone(&open.places);
     let parent = open.window.transient_for();
     open.window.close();
     drop(open);
-    present(shared, path, palettes, places, application);
+    present(shared, path, palettes, application);
     let Some(fresh) = shared.borrow().clone() else {
         return;
     };

@@ -366,12 +366,12 @@ fn choosing_an_absent_palette_or_icon_theme_warns_but_saves() {
 #[test]
 fn lists_are_set_from_toml_and_bad_keys_change_nothing() {
     let home = tempfile::tempdir().unwrap();
-    let list = "[\"/srv/a\", \"/srv/b\"]";
-    let set = raf(home.path(), &["config", "set", "sidebar.pinned", list]);
-    assert_eq!(stdout(&set), format!("sidebar.pinned = {list}\n"));
+    let list = "[\"files\", \"sidebar\"]";
+    let set = raf(home.path(), &["config", "set", "theme.blur_areas", list]);
+    assert_eq!(stdout(&set), format!("theme.blur_areas = {list}\n"));
     let file = home.path().join("config/raf/config.toml");
     let before = std::fs::read_to_string(&file).unwrap();
-    let mixed = raf(home.path(), &["config", "set", "sidebar.pinned", "[1]"]);
+    let mixed = raf(home.path(), &["config", "set", "theme.blur_areas", "[1]"]);
     assert_eq!(mixed.status.code(), Some(1));
     let unknown = raf(home.path(), &["config", "set", "view.absent", "1"]);
     assert_eq!(unknown.status.code(), Some(1));

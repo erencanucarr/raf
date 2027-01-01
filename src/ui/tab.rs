@@ -27,6 +27,7 @@ use crate::service::runtime::Runtime;
 use crate::service::terminal;
 use crate::ui::actions;
 use crate::ui::archive;
+use crate::ui::bookmarks;
 use crate::ui::clipboard;
 use crate::ui::dnd::{self, Destination, Site};
 use crate::ui::edit;
@@ -35,7 +36,6 @@ use crate::ui::location::{display_location, short_title};
 use crate::ui::menus;
 use crate::ui::open_with;
 use crate::ui::picker::Picker;
-use crate::ui::pins;
 use crate::ui::preview;
 use crate::ui::smooth;
 use crate::ui::thumbnails;
@@ -587,15 +587,14 @@ impl Tab {
                 );
             }
         }
-        if only_folders {
-            let all_pinned = folders
-                .iter()
-                .all(|folder| pins::is_pinned(&self.runtime, folder));
+        // The bookmarks file is shared with every app, and a file picker only chooses files.
+        if only_folders && self.picker.get().is_none() {
+            let all_bookmarked = bookmarks::all_bookmarked(&folders);
             let weak = Rc::downgrade(self);
-            let title = if all_pinned {
-                tr("Remove from sidebar")
+            let title = if all_bookmarked {
+                tr("Remove bookmark")
             } else {
-                tr("Pin to sidebar")
+                tr("Add to bookmarks")
             };
             add(
                 title,
@@ -603,10 +602,23 @@ impl Tab {
                     let Some(tab) = weak.upgrade() else {
                         return;
                     };
-                    let outcome = if all_pinned {
-                        pins::unpin(&tab.runtime, &folders)
+                    let count = folders.len();
+                    let outcome = if all_bookmarked {
+                        bookmarks::remove_bookmarks(&tab.runtime, &folders).map(|()| {
+                            crate::diagnostics::log::info(
+                                "sidebar",
+                                "removed bookmarks",
+                                &[("folders", &count)],
+                            );
+                        })
                     } else {
-                        pins::pin(&tab.runtime, &folders)
+                        bookmarks::add_bookmarks(&tab.runtime, &folders, None).map(|added| {
+                            crate::diagnostics::log::info(
+                                "sidebar",
+                                "added bookmarks",
+                                &[("folders", &count), ("added", &added)],
+                            );
+                        })
                     };
                     if let Err(problem) = outcome {
                         tab.show_notice(problem);

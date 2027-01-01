@@ -117,6 +117,10 @@ impl Service {
     fn start(application: &gtk::Application, as_service: bool, calls: Receiver<Call>) -> Rc<Self> {
         timing::mark("service-startup");
         log::write_to_file();
+        let home = gio::File::for_path(glib::home_dir());
+        // Before the config is read, so a moved sidebar.pinned is gone from it and from the
+        // warnings, and the sidebar starts with the bookmarks it became.
+        crate::ui::bookmarks::migrate_pins(&home);
         let directory = config::config_directory();
         let snapshot = reload::snapshot(&directory);
         report(&snapshot);
@@ -126,7 +130,6 @@ impl Service {
         let cache = &snapshot.config.cache;
         let folders = FolderCache::new(cache.max_folders, cache.max_entries, sender);
         crate::ui::thumbnails::set_budget(cache.thumbnail_memory);
-        let home = gio::File::for_path(glib::home_dir());
         let palettes = RefCell::new(Rc::new(snapshot.palettes));
         let runtime = Rc::new(Runtime::new(snapshot.config, folders, home));
         runtime.replace_actions(snapshot.actions);
@@ -167,7 +170,6 @@ impl Service {
         service.apply_motion();
         service.apply_icon_theme();
         service.apply_keys();
-        crate::ui::dnd::set_pins_by_drag(service.runtime.config().sidebar.drag_to_pin);
         service.follow_config_files(directory);
         service.export_file_manager();
         service.serve_pickers(calls);
@@ -240,7 +242,6 @@ impl Service {
                         &service.preferences,
                         config::config_file(),
                         palettes,
-                        Rc::clone(&service.runtime.places),
                         application,
                     );
                 }
@@ -500,7 +501,6 @@ impl Service {
         self.apply_icon_theme();
         self.apply_keys();
         self.runtime.places.set_sidebar(&current.sidebar);
-        crate::ui::dnd::set_pins_by_drag(current.sidebar.drag_to_pin);
         self.runtime
             .folders
             .set_limits(current.cache.max_folders, current.cache.max_entries);

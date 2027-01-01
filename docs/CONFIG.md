@@ -109,13 +109,11 @@ restart for it.
 | `sidebar.music` | boolean | `true` | Show Music |
 | `sidebar.pictures` | boolean | `true` | Show Pictures |
 | `sidebar.videos` | boolean | `true` | Show Videos |
-| `sidebar.bookmarks` | boolean | `true` | Show your GTK bookmarks |
+| `sidebar.bookmarks` | boolean | `true` | Show your GTK bookmarks, from `~/.config/gtk-3.0/bookmarks`, which Nautilus, Nemo, Thunar and GTK file dialogs share. Right-click folders and choose Add to bookmarks, or drag them into the sidebar. A local bookmark that does not answer within two seconds, or no longer exists, is hidden until it answers again |
 | `sidebar.trash` | boolean | `true` | Show the trash |
 | `sidebar.network` | boolean | `true` | Show the Network section |
 | `sidebar.devices` | boolean | `true` | Show the Devices section |
-| `sidebar.drag_to_pin` | boolean | `true` | Pin folders by dragging them onto Pinned, and reorder pinned folders by dragging them in the sidebar; off, a folder dropped on a pinned folder is copied or moved into it, as on any other place |
-| `sidebar.order` | list of names | the order above | Order of the places: `home`, `desktop`, `downloads`, `templates`, `public`, `documents`, `music`, `pictures`, `videos`, `bookmarks`, `trash`; names you leave out keep their place at the end. A bookmarked folder, as a full path, `~/...` or a URI, can have its own place; the other bookmarks stay where `bookmarks` is. A folder that is not a bookmark is ignored, and removing a bookmark in Raf takes it out of this list too. Dragging places in the sidebar writes this, and always reorders them: `sidebar.drag_to_pin` only covers pinned folders |
-| `sidebar.pinned` | list of folders | `[]` | Folders pinned to the sidebar, as full paths, `~/...` or URIs. A folder that cannot be reached, such as one on a network share that is down, is hidden until it answers again |
+| `sidebar.order` | list of names | the order above | Order of the places: `home`, `desktop`, `downloads`, `templates`, `public`, `documents`, `music`, `pictures`, `videos`, `bookmarks`, `trash`; names you leave out keep their place at the end. A bookmarked folder, as a full path, `~/...` or a URI, can have its own place; the other bookmarks stay where `bookmarks` is. A folder that is not a bookmark is ignored, and removing a bookmark in Raf takes it out of this list too. Dragging places in the sidebar writes this. The name `pinned` was never valid here; it is read as `bookmarks`, with a warning |
 | `history.enabled` | boolean | `true` | Keep a history of file operations on disk; see [History](#history) |
 | `history.keep_days` | 1 to 90 | `7` | Days a finished operation stays in the history |
 | `terminal.command` | a command | `""` | Terminal that `open_terminal` (<kbd>F4</kbd>) and Open in terminal start in the folder, with any arguments, like `"foot"` or `"kitty --single-instance"`. Empty or `"auto"` picks one; see [Terminal](#terminal) |
@@ -127,6 +125,17 @@ restart for it.
 | `service.stay_running` | boolean | `true` | Keep running after the last window closes. Off, Raf quits when its last window closes, once no copy or move runs and nothing it copied is on the clipboard. A service started with the session, by D-Bus or by `raf daemon` always stays |
 | `service.idle_release` | 0 to 1440 | `30` | Minutes without an open window after which Raf lets go of the folders and small pictures it keeps in memory; the hidden window that opens the next one at once stays. `0` keeps them. See [Memory](#memory) |
 | `update.check` | boolean | `false` | Look for a new release once a day and show a notification when one is out, with an Update button for a release archive; see [Updates](#updates) |
+
+`sidebar.pinned` and `sidebar.drag_to_pin` are gone: pinned folders are now GTK bookmarks,
+and dragging folders into the sidebar is always on. On the first start after the update,
+the service appends the folders from `sidebar.pinned` to the bookmarks file in their order,
+skipping ones already bookmarked, then removes both keys from config.toml, so it happens
+once. If the bookmarks file cannot be written, the setting stays and the move is tried
+again on the next start; nothing is lost. A file that still has the keys, such as one
+Home Manager writes from `programs.raf.settings`, which Raf cannot change, only gets a
+warning, not an error: remove them from `programs.raf.settings` yourself.
+`raf config unset sidebar.pinned` and `raf config unset sidebar.drag_to_pin` remove them
+from a file Raf can change.
 
 ## Terminal
 
