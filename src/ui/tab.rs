@@ -28,6 +28,7 @@ use crate::service::runtime::Runtime;
 use crate::service::terminal;
 use crate::ui::actions;
 use crate::ui::archive;
+use crate::ui::band;
 use crate::ui::bookmarks;
 use crate::ui::clipboard;
 use crate::ui::dnd::{self, Destination, Site};
@@ -99,6 +100,8 @@ pub struct Tab {
     connecting_spinner: gtk::Spinner,
     model: EntryListModel,
     selection: gtk::MultiSelection,
+    /// How many items would be selected if the rubber band being dragged were let go now.
+    band: Cell<Option<u64>>,
     subscription: RefCell<Option<Subscription>>,
     back: RefCell<Vec<gio::File>>,
     forward: RefCell<Vec<gio::File>>,
@@ -279,6 +282,7 @@ impl Tab {
             connecting_spinner,
             model,
             selection,
+            band: Cell::new(None),
             subscription: RefCell::default(),
             back: RefCell::default(),
             forward: RefCell::default(),
@@ -328,6 +332,7 @@ impl Tab {
         let finishing = Rc::clone(this);
         let menus = Rc::clone(this);
         ViewHooks {
+            cells: views::Cells::default(),
             menu: Box::new(move |position, widget, point| {
                 if let Some(tab) = tab(&menus) {
                     tab.show_menu(position, widget, f64::from(point.x()), f64::from(point.y()));
@@ -1319,6 +1324,13 @@ impl Tab {
                 move |_, _| tab.adopt_column_sort()
             ));
         }
+        let mut child = self.column_view.first_child();
+        while let Some(widget) = child {
+            if widget.is::<gtk::ListBase>() {
+                self.follow_band(&widget, || 1);
+            }
+            child = widget.next_sibling();
+        }
         self.selection.connect_selection_changed(glib::clone!(
             #[weak(rename_to = tab)]
             self,
@@ -1328,6 +1340,26 @@ impl Tab {
                 tab.notify_changed();
             }
         ));
+    }
+
+    fn follow_band(self: &Rc<Self>, list: &gtk::Widget, across: impl Fn() -> u32 + 'static) {
+        let hooks = Rc::clone(&self.hooks);
+        let shown_in = list.downgrade();
+        let items = move || {
+            let list = shown_in.upgrade();
+            list.map_or_else(Vec::new, |list| hooks.cells.of(&list))
+        };
+        let changed = glib::clone!(
+            #[weak(rename_to = tab)]
+            self,
+            move |count: Option<u64>| {
+                // A picker for one file keeps one, however many the band covers.
+                let most = if tab.picks_one() { 1 } else { u64::MAX };
+                tab.band.set(count.map(|count| count.min(most)));
+                tab.notify_changed();
+            }
+        );
+        band::follow(list, &self.selection, items, across, changed);
     }
 
     fn key_controller(self: &Rc<Self>) -> gtk::EventControllerKey {
@@ -1442,6 +1474,10 @@ impl Tab {
             ));
             grid.add_controller(self.key_controller());
             self.grid_scroller.set_child(Some(&grid));
+            let across = grid.downgrade();
+            self.follow_band(grid.upcast_ref(), move || {
+                across.upgrade().map_or(1, |grid| grid.max_columns())
+            });
             grid
         })
     }
@@ -1522,7 +1558,10 @@ impl Tab {
             return notice.clone();
         }
         let shown = self.model.n_items();
-        let selected = self.selection.selection().size();
+        let selected = self
+            .band
+            .get()
+            .unwrap_or_else(|| self.selection.selection().size());
         let values: [(&str, &dyn std::fmt::Display); 2] =
             [("count", &shown), ("selected", &selected)];
         if let Some(search) = self.search.borrow().as_ref() {
@@ -2417,12 +2456,14 @@ impl Tab {
         self.refresh_trash_bar();
     }
 
-    fn keep_one_selected(&self, position: u32, count: u32) {
-        let one = self
-            .picker
+    fn picks_one(&self) -> bool {
+        self.picker
             .get()
-            .is_some_and(|picker| !picker.is_multiple());
-        if one && self.selection.selection().size() > 1 {
+            .is_some_and(|picker| !picker.is_multiple())
+    }
+
+    fn keep_one_selected(&self, position: u32, count: u32) {
+        if self.picks_one() && self.selection.selection().size() > 1 {
             let added = (position..position + count).find(|at| self.selection.is_selected(*at));
             if let Some(added) = added {
                 self.selection.select_item(added, true);

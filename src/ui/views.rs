@@ -2,7 +2,7 @@ use gtk::glib;
 use gtk::pango;
 use gtk::prelude::*;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::gio;
@@ -78,6 +78,38 @@ pub struct ViewHooks {
     pub spring: Box<dyn Fn(gio::File)>,
     pub menu: Box<MenuAt>,
     pub done: dnd::Finished,
+    pub cells: Cells,
+}
+
+/// The items that have a widget, in every view of the tab.
+#[derive(Default)]
+pub struct Cells(RefCell<Vec<glib::WeakRef<glib::Object>>>);
+
+impl Cells {
+    fn add(&self, item: &glib::Object) {
+        let mut cells = self.0.borrow_mut();
+        cells.retain(|cell| cell.upgrade().is_some());
+        cells.push(item.downgrade());
+    }
+
+    /// The position and the widget of each item shown in `list`.
+    pub fn of(&self, list: &gtk::Widget) -> Vec<(u32, gtk::Widget)> {
+        let cells = self.0.borrow();
+        let items = cells.iter().filter_map(glib::WeakRef::upgrade);
+        items
+            .filter_map(|item| {
+                let position = position_of(&item)?;
+                let mut widget = child_of(&item)?;
+                loop {
+                    let parent = widget.parent()?;
+                    if parent == *list {
+                        return Some((position, widget));
+                    }
+                    widget = parent;
+                }
+            })
+            .collect()
+    }
 }
 
 fn position_of(item: &glib::Object) -> Option<u32> {
@@ -304,6 +336,7 @@ fn name_factory(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::SignalList
             }
         });
         set_child(item, &cell);
+        setup_hooks.cells.add(item.upcast_ref());
     });
     let bind_runtime = Rc::clone(runtime);
     let bind_hooks = Rc::clone(hooks);
@@ -477,6 +510,7 @@ pub fn build_grid_view(runtime: &Rc<Runtime>, hooks: &Rc<ViewHooks>) -> gtk::Gri
         cell.append(&place);
         attach_dnd(cell.upcast_ref(), item, &setup_runtime, &setup_hooks);
         set_child(item, &cell);
+        setup_hooks.cells.add(item.upcast_ref());
     });
     let bind_runtime = Rc::clone(runtime);
     let bind_hooks = Rc::clone(hooks);
