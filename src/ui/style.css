@@ -168,12 +168,14 @@ columnview.raf-list > listview > row:hover {
   background-color: var(--raf-hover);
 }
 
-columnview.raf-list > listview > row:selected {
+columnview.raf-list > listview > row:selected,
+columnview.raf-list > listview > row:active {
   background-color: var(--raf-select);
   color: var(--raf-bright);
 }
 
-columnview.raf-list > listview:focus-within > row:selected {
+columnview.raf-list > listview:focus-within > row:selected,
+columnview.raf-list > listview:focus-within > row:active {
   background-color: var(--raf-select-raised);
 }
 
@@ -186,7 +188,9 @@ columnview.raf-list > listview:focus-within > row:focus-visible {
 }
 
 columnview.raf-list > listview > row:selected .raf-secondary,
-gridview.raf-grid > child:selected .raf-secondary {
+columnview.raf-list > listview > row:active .raf-secondary,
+gridview.raf-grid > child:selected .raf-secondary,
+gridview.raf-grid > child:active .raf-secondary {
   color: color-mix(in srgb, var(--raf-dim) 60%, var(--raf-bright));
 }
 
@@ -207,12 +211,14 @@ gridview.raf-grid > child:hover {
   background-color: var(--raf-hover);
 }
 
-gridview.raf-grid > child:selected {
+gridview.raf-grid > child:selected,
+gridview.raf-grid > child:active {
   background-color: var(--raf-select);
   color: var(--raf-bright);
 }
 
-gridview.raf-grid:focus-within > child:selected {
+gridview.raf-grid:focus-within > child:selected,
+gridview.raf-grid:focus-within > child:active {
   background-color: var(--raf-select-raised);
 }
 

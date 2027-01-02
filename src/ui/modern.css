@@ -89,7 +89,8 @@ columnview.raf-list > listview > row {
 }
 
 columnview.raf-list > listview > row:hover,
-columnview.raf-list > listview > row:selected {
+columnview.raf-list > listview > row:selected,
+columnview.raf-list > listview > row:active {
   box-shadow: inset 0 1px var(--raf-ground), inset 0 -1px var(--raf-ground);
 }
 
@@ -97,11 +98,13 @@ columnview.raf-list > listview > row:hover {
   background-color: var(--raf-hover);
 }
 
-columnview.raf-list > listview > row:selected {
+columnview.raf-list > listview > row:selected,
+columnview.raf-list > listview > row:active {
   background-color: var(--raf-select);
 }
 
-columnview.raf-list > listview:focus-within > row:selected {
+columnview.raf-list > listview:focus-within > row:selected,
+columnview.raf-list > listview:focus-within > row:active {
   background-color: var(--raf-select-raised);
 }
 

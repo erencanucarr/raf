@@ -1,5 +1,6 @@
 mod actions;
 mod archive;
+mod band;
 pub mod blur;
 pub mod bookmarks;
 mod bulk;
